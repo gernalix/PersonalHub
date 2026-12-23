@@ -32,7 +32,6 @@ import com.gernalix.luoghi.data.PlaceEventEntity
 import com.gernalix.luoghi.data.PlaceGeofenceConfigEntity
 import com.gernalix.luoghi.data.PlaceGeofenceTransitionLogEntity
 import com.gernalix.luoghi.data.PlaceRepository
-import com.gernalix.personalhub.core.location.boundaryDistanceM
 import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.database.DatabaseStartupGate
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -468,7 +467,6 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                 var session: String? = null
                 var previousName: String? = null
                 var choiceIds = emptyList<String>()
-                var savedPublicPlace = false
                 var cancel = false
                 var cancelledPrompt: PlaceGeofenceTransitionLogEntity? = null
                 var cancelReason = "SUPERSEDED"
@@ -502,15 +500,9 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                     val results = linkedMapOf<String, PlaceGeofenceResult>()
                     val recordedSignals = hashSetOf<String>()
                     val orderedIds = ids.distinct().sorted()
-                    val public = if (transition == PlaceGeofenceTransition.DWELL && sample != null &&
-                        detected > prefs.recognitionSince && now - detected <= 120_000L)
-                        PublicPlaceGeofences.forArrival(context, dao, sample).associateBy { it.id } else emptyMap()
-                    val nearby = public.mapValues { PublicPlaceGeofences.asCandidate(it.value) }
-                    val places = orderedIds.chunked(400).flatMap { dao.placesByUuids(it) }.associateBy { it.uuid } + nearby
+                    val places = orderedIds.chunked(400).flatMap { dao.placesByUuids(it) }.associateBy { it.uuid }
                     diagnosticPlaces.putAll(places)
-                    // The virtual fence never creates a personal record during discovery.
-                    val configs = dao.enabledGeofenceConfigs().associateBy { it.placeUuid } +
-                        nearby.keys.associateWith { PlaceGeofenceConfigEntity(placeUuid = it) }
+                    val configs = dao.enabledGeofenceConfigs().associateBy { it.placeUuid }
                     // A missed EXIT must not silence an independently verified, distant arrival.
                     val recoveryFrom = if (transition == PlaceGeofenceTransition.DWELL && active != null &&
                         active.timestamp < detected && configs[active.placeId]?.exitEnabled == true &&
@@ -594,7 +586,7 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                         if (transition == PlaceGeofenceTransition.DWELL && sample != null) {
                             // Include unregistered geometry, respecting the user's per-place opt-outs.
                             var correctedThisStay = false
-                            val withinCircle = dao.listPlaces().filter { candidate ->
+                            val plausible = dao.listPlaces().filter { candidate ->
                                 val config = configs[candidate.uuid]
                                 if (config?.enterEnabled != true || candidate.uuid == active?.placeId ||
                                     (config.lastExitAt ?: 0L) >= detected ||
@@ -605,9 +597,6 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                                 if (reason == "RECENT_ZONE_CORRECTION") correctedThisStay = true
                                 reason == null
                             }
-                            val edges = PublicPlaceGeofences.savedEdges(context, dao, sample, withinCircle)
-                            val accuracy = sample.accuracyM ?: 0.0
-                            val plausible = withinCircle.filter { (edges[it.uuid] ?: 0.0) <= accuracy } + nearby.values
                             val plausibleIds = plausible.mapTo(hashSetOf()) { it.uuid }
                             // Rank the whole overlap, including saved places outside the delivered batch.
                             // Only a current, eligible dwell can authorize a visit to the winner.
@@ -617,16 +606,12 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                             val chosenId = plausibleIds.singleOrNull() ?: preferred
                             val confident = eligibleArrivals.firstOrNull {
                                 automatic && !correctedThisStay && it.uuid == chosenId && now - detected <= 120_000L &&
-                                    (it.uuid !in public || GeofenceLearning.precise(sample)) &&
-                                    GeofenceLearning.confident(it, sample) &&
-                                    (edges[it.uuid] ?: public[it.uuid]?.boundaryDistanceM(sample.latitude, sample.longitude)
-                                        ?: Double.NEGATIVE_INFINITY) <= -accuracy
+                                    GeofenceLearning.confident(it, sample)
                             }
                             if (confident != null) {
                                 firstEligible = confident
                                 autoReason = when {
                                     preferred != null -> "MOST_VISITED"
-                                    confident.uuid in public -> "PUBLIC_DWELL"
                                     else -> "UNAMBIGUOUS_DWELL"
                                 }
                             } else {
@@ -636,8 +621,8 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                                     eligibleArrivals.filter { it.uuid in plausibleIds }, sample, preferred)
                                     // In confirmation-only mode the native DWELL may reuse the earlier
                                     // ENTER fix. Preserve a single valid signal, never auto-confirm it.
-                                    ?: eligibleArrivals.singleOrNull()?.takeIf { !automatic && plausible.isEmpty() && edges.isEmpty() }
-                                if (plausible.size > 1 || firstEligible?.uuid in public) {
+                                    ?: eligibleArrivals.singleOrNull()?.takeIf { !automatic && plausible.isEmpty() }
+                                if (plausible.size > 1) {
                                     choiceIds = plausible.sortedWith(compareBy<PlaceEntity> { it.uuid != preferred }
                                         .thenBy { GeofenceLearning.importedPlaceholder(it) }
                                         .thenBy { GeofenceLearning.distance(it, sample) ?: Double.MAX_VALUE }
@@ -734,20 +719,13 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                     }
                     if (place != null && blocked == null && autoReason != null && sample != null) {
                         val repository = PlaceRepository(context, db, dao)
-                        val venue = public[place.uuid]
-                        val targetId = venue?.let { repository.materializePublicPlace(it) } ?: place.uuid
-                        val event = repository.recordAutomaticGeofenceVisit(targetId, transition, detected, sample, recoveryFrom?.uuid)
-                        if (venue != null) {
-                            // Roll back promotion and tag writes if the visit is rejected.
-                            checkNotNull(event)
-                            savedPublicPlace = true
-                        }
+                        val event = repository.recordAutomaticGeofenceVisit(place.uuid, transition, detected, sample, recoveryFrom?.uuid)
                         if (event != null) {
                             automaticEvent = event
                             automaticDuration = if (transition == PlaceGeofenceTransition.EXIT) active?.let { detected - it.timestamp } else null
                             name = place.nickname
                             outcomes[place.uuid] = if (transition == PlaceGeofenceTransition.EXIT) "AUTO_CHECK_OUT_$autoReason" else "AUTO_CHECK_IN_$autoReason"
-                            dao.insertGeofenceTransitionLog(PlaceGeofenceTransitionLogEntity(placeUuid = targetId,
+                            dao.insertGeofenceTransitionLog(PlaceGeofenceTransitionLogEntity(placeUuid = place.uuid,
                                 transition = if (transition == PlaceGeofenceTransition.EXIT) "AUTO_CHECK_OUT" else "AUTO_CHECK_IN",
                                 bucket = -detected, createdAt = now))
                             if (recoveryFrom != null) dao.insertGeofenceTransitionLog(PlaceGeofenceTransitionLogEntity(
@@ -774,8 +752,8 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                     if (profile == DatabaseProfiles.activeProfileId(context)) {
                         PlaceGeofenceNotifier.showAutomatic(context, event, name, profile,
                             prefs.notificationMinutes * 60_000L, automaticDuration)
-                        if (savedPublicPlace || PlaceGeofenceRegistrar.coverage.value?.let { it.eligible > it.monitored } == true)
-                            requestRestore(context, refreshAnchor = savedPublicPlace)
+                        if (PlaceGeofenceRegistrar.coverage.value?.let { it.eligible > it.monitored } == true)
+                            requestRestore(context)
                     }
                 }
                 offer?.let { row ->

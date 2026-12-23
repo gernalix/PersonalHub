@@ -1,13 +1,14 @@
 # Luoghi — identità canonica e duplicati
 
-Obiettivo: un solo luogo fisico nelle ricerche, nei check-in e nelle statistiche, anche quando Google Timeline usa nomi o identificativi diversi. Nessun servizio remoto o AI necessario.
+La ricerca, i check-in e le statistiche usano l’identità del luogo salvato.
+Il modulo funziona anche senza servizi remoti.
 
 ## Comportamento
 
-- L'identificativo Google già collegato prevale. Senza quel collegamento, l'importatore cerca un match univoco per nome normalizzato o alias, coordinate valide e indirizzo non contraddittorio. Il limite è 40 m per nome identico con indirizzo mancante, 60 m con indirizzo identico; varianti di categoria/località richiedono indirizzo identico e 25 m. Il solo indirizzo o GPS non prova l'identità.
+- L’utente salva i nuovi luoghi. La dismissione dell’importatore rimuove i suoi identificativi esterni con il [Data Bridge](DATA_BRIDGE.md). I luoghi visitati mantengono UUID, provenienza e visite. L’archiviazione esclude il luogo dai nuovi rilevamenti.
 - I nomi alternativi restano ricercabili in place_aliases. La creazione manuale non sovrascrive i campi di un luogo corrispondente: avvisa che esiste già.
 - Da Luoghi → Unisci luoghi, si possono esaminare candidati vicini, confermare tutte le coppie ad alta affidabilità isolate o scegliere manualmente due luoghi e il nome da conservare. Niente fusioni transitive o fusioni silenziose basate soltanto sulla distanza.
-- Prima di scrivere: verifica di staleness, conflitti e backup privato verificato. Il batch è transazionale; gli eventi mantengono event_uuid, session_uuid e timestamp. Il vecchio UUID diventa alias canonico; link Google, tag, contesti, riferimenti finanziari, alert e geofence seguono la destinazione. Gli audit originali restano storici. Le cache percorso sono invalidabili.
+- Prima di scrivere: verifica di staleness, conflitti e backup privato verificato. Il batch è transazionale; gli eventi mantengono event_uuid, session_uuid e timestamp. Il vecchio UUID diventa alias canonico; collegamenti, tag, contesti, riferimenti finanziari, alert e geofence seguono la destinazione. Gli audit originali restano storici. Le cache percorso sono invalidabili.
 - Foto diverse, raggi incompatibili, configurazioni geofence incompatibili, catene finanziarie incompatibili, collisioni dei contatori o visite identiche su entrambe le identità bloccano la relativa fusione. Non eliminare eventi per far passare un controllo.
 - Per il grafo di persistenza, vedere DATABASE_RELATIONS.md e il manifesto JSON; per l'implementazione, PlaceIdentity, PlaceMergeService e PlaceCanonicalMerge.
 
@@ -24,7 +25,7 @@ Le prove seguenti sono checkpoint datati della release 94, non stato
 dell'installazione di oggi. I blocchi intermedi sono superati dalla chiusura
 della release riportata in fondo.
 
-Test host: PlaceIdentityTest, GoogleTimelineImportTest, PlaceCanonicalMergeTest, PlaceMergeServiceTest, PlaceTagsLifecycleTest, PlaceSearchTest. Compilazione app e relazione del database richieste prima dell'integrazione. Il collaudo del Pixel e la correzione dei dati reali sono separati: nessun PASS del dispositivo senza una verifica effettiva. NV non cambia per il checkpoint di sviluppo.
+Test host: PlaceIdentityTest, PlacesImportRetirementTest, PlaceCanonicalMergeTest, PlaceMergeServiceTest, PlaceTagsLifecycleTest, PlaceSearchTest. Compilazione app e relazione del database richieste prima dell'integrazione. Il collaudo del Pixel e la correzione dei dati reali sono separati: nessun PASS del dispositivo senza una verifica effettiva. NV non cambia per il checkpoint di sviluppo.
 
 La prova con un export reale deve usare una copia coerente, mai il database originale. Verificare cardinalità e identità degli eventi, link, foreign key, registry e integrity_check prima/dopo. I dati privati e le prove del dispositivo restano fuori da Git.
 

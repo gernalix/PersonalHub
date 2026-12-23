@@ -3,7 +3,7 @@ package com.gernalix.luoghi.hub
 import android.content.Context
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.gernalix.luoghi.capsules.geofence.PlaceGeofenceReceiver
-import com.gernalix.luoghi.data.PlaceHistoryMigration
+import com.gernalix.luoghi.data.PlaceImportRetirement
 import com.gernalix.luoghi.data.DatabaseMutationCoordinator
 import com.gernalix.luoghi.data.PlaceMergeService
 import com.gernalix.personalhub.core.database.DatabaseVault
@@ -13,22 +13,26 @@ import kotlinx.coroutines.sync.withLock
 object PlacesDataEdits {
     suspend fun <T> serializeMerge(block: suspend () -> T): T = DatabaseMutationCoordinator.mutex.withLock { block() }
 
-    /** The caller owns the Places lock, operation ID and profile. Recheck under the Room writer. */
-    class ImportHistory(keys: List<String>, batch: String, revert: Boolean) {
-        private val migration = PlaceHistoryMigration(keys, batch, revert)
+    fun reviewImports(db: SupportSQLiteDatabase) = PlaceImportRetirement.review(db)
 
-        fun eligible(db: SupportSQLiteDatabase) = migration.eligible(db)
+    /** The caller owns the Places lock, operation ID and profile. Recheck under the Room writer. */
+    class RetireImports(archive: List<String>, revision: String) {
+        private val retirement = PlaceImportRetirement(archive, revision)
+
+        fun eligible(db: SupportSQLiteDatabase) = retirement.eligible(db)
 
         fun prepare(context: Context, preview: Boolean): String? {
             val image = if (preview) DatabaseVault.backupCurrent(context)
-                else PlaceMergeService.preserveBeforeHistory(context)
-            return if (migration.rehearse(context, image)) image.name else null
+                else PlaceMergeService.preserveBeforeRetirement(context)
+            return if (retirement.rehearse(context, image)) image.name else null
         }
 
-        fun apply(db: SupportSQLiteDatabase) = migration.apply(db)
+        fun apply(db: SupportSQLiteDatabase) = retirement.apply(db)
+
+        fun verify(effects: List<Triple<String, String, String>>) = retirement.verify(effects)
     }
 
-    fun reconcileAfterHistory(context: Context) = PlaceGeofenceReceiver.requestRestore(context, refreshAnchor = true)
+    fun reconcileAfterRetirement(context: Context) = PlaceGeofenceReceiver.requestRestore(context, refreshAnchor = true)
 
     fun preserveBeforeMerge(context: Context): String = PlaceMergeService.preserveBeforeMerge(context)
 

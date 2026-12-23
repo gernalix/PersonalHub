@@ -21,7 +21,6 @@ import com.gernalix.luoghi.data.PlaceRepository
 import com.gernalix.personalhub.core.alerts.HubNotificationPlatform
 import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
-import com.gernalix.personalhub.core.location.PublicPlace
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
@@ -37,7 +36,6 @@ internal data class GeofenceChoice(
 ) {
     enum class Result { CHOSEN, NONE, STALE }
     private data class Decision(val result: Result, val target: String? = null)
-    private data class Option(val place: PlaceEntity, val venue: PublicPlace? = null)
 
     fun pendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, GeofenceChoiceActivity::class.java).apply {
@@ -61,7 +59,7 @@ internal data class GeofenceChoice(
         if (!prefs.enabled || at <= prefs.enabledSince || now - at !in 0 until PROMPT_LIFETIME_MS) return null
         val prompt = dao.pendingGeofencePrompt()?.takeIf { it.id == rowId && it.bucket == -at && it.placeUuid == anchor }
             ?: return null
-        if (PublicPlaceGeofences.inactiveAnchor(context, dao, anchor)) return null
+        if (dao.getPlace(anchor)?.archived != false) return null
         if ((dao.latestVisitTime() ?: 0L) >= at) return null
         val active = CheckInPolicy.activeVisit(dao.listActiveVisitCandidates())
         when (prompt.transition) {
@@ -77,23 +75,15 @@ internal data class GeofenceChoice(
         return prompt
     }
 
-    private suspend fun options(context: Context, dao: PlaceDao): List<Option> {
-        val catalog = if (sample != null && ids.any { it.startsWith("osm:") })
-            PublicPlaceGeofences.forArrival(context, dao, sample).associateBy { it.id } else emptyMap()
-        val saved = ids.filterNot { it.startsWith("osm:") }.chunked(400)
-            .flatMap { dao.placesByUuids(it) }.associateBy { it.uuid }
+    private suspend fun options(dao: PlaceDao): List<PlaceEntity> {
+        val saved = ids.chunked(400).flatMap { dao.placesByUuids(it) }.associateBy { it.uuid }
         val configs = dao.enabledGeofenceConfigs().associateBy { it.placeUuid }
-        val edges = if (sample != null) PublicPlaceGeofences.savedEdges(context, dao, sample, saved.values.toList())
-            else emptyMap()
         return ids.mapNotNull { id ->
-            val venue = catalog[id]
-            if (venue != null) return@mapNotNull Option(PublicPlaceGeofences.asCandidate(venue), venue)
             val place = saved[id] ?: return@mapNotNull null
             val config = configs[id] ?: return@mapNotNull null
             if (place.archived || !config.enterEnabled || (config.lastExitAt ?: 0L) >= at ||
-                (sample != null && (!GeofenceLearning.possible(place, sample) ||
-                    (edges[id] ?: 0.0) > (sample.accuracyM ?: 0.0)))) return@mapNotNull null
-            Option(place)
+                (sample != null && !GeofenceLearning.possible(place, sample))) return@mapNotNull null
+            place
         }
     }
 
@@ -103,7 +93,7 @@ internal data class GeofenceChoice(
             val db = PersonalHubDatabase.get(context)
             db.withTransaction {
                 val dao = db.placeDao()
-                if (current(context, dao, now) == null) emptyList() else options(context, dao).map { it.place }
+                if (current(context, dao, now) == null) emptyList() else options(dao)
             }
         }
 
@@ -125,12 +115,12 @@ internal data class GeofenceChoice(
             val dao = db.placeDao()
             val decision = db.withTransaction {
                 val prompt = current(context, dao, now) ?: return@withTransaction stale
-                val candidates = options(context, dao)
+                val candidates = options(dao)
                 if (candidates.isEmpty()) return@withTransaction stale
                 val kind = prompt.transition.removeSuffix("_PENDING")
                 if (draft == null && selected == null) {
                     // A second callback from another fence in this group must not ask again.
-                    for (id in ids) if (id != anchor) dao.insertGeofenceTransitionLog(
+                    for (id in candidates.map { it.uuid }) if (id != anchor) dao.insertGeofenceTransitionLog(
                         PlaceGeofenceTransitionLogEntity(placeUuid = id, transition = "DECLINED_$kind",
                             bucket = -at, createdAt = now))
                     check(dao.resolveGeofencePrompt(rowId, "DECLINED_$kind", now) == 1)
@@ -140,8 +130,7 @@ internal data class GeofenceChoice(
                 val target = if (draft != null) {
                     repo.createForGeofenceVisit(draft, sample)
                 } else {
-                    val option = candidates.singleOrNull { it.place.uuid == selected } ?: return@withTransaction stale
-                    option.venue?.let { repo.materializePublicPlace(it) } ?: option.place.uuid
+                    candidates.singleOrNull { it.uuid == selected }?.uuid ?: return@withTransaction stale
                 }
                 if (prompt.transition == SWITCH_PENDING) {
                     val from = requireNotNull(repo.activeVisitEvent())

@@ -6,7 +6,6 @@ import com.gernalix.personalhub.contracts.database.HubTagNamespaces
 import com.gernalix.personalhub.contracts.database.HubTagProvenance
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.hubcontext.SharedTagEngine
-import com.gernalix.personalhub.core.location.PublicPlace
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -34,10 +33,9 @@ internal class PlaceTagAutomation(db: PersonalHubDatabase) {
         return (0 until values.length()).mapTo(mutableSetOf()) { values.getString(it) }
     }
 
-    suspend fun assign(place: PlaceEntity, raw: String? = null, match: PublicPlace? = null,
-        recurring: Map<String, Set<String>> = emptyMap()) {
+    suspend fun assign(place: PlaceEntity, raw: String? = null) {
         val previous = seen(place.uuid)
-        val suggestions = PlaceAutoTags.fromSaved(place.nickname, raw, match, recurring)
+        val suggestions = PlaceAutoTags.fromSaved(place.nickname, raw)
             .map(SharedTagEngine::normalize).filter { it.isNotBlank() && it !in previous }.distinct()
         if (suggestions.isEmpty()) return
         val target = HubEntityRef("places", "place", place.uuid)

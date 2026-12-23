@@ -80,7 +80,7 @@ class PlaceGeofenceRegistrar(
         if (!prefs.enabled) return Registration(null, PlaceGeofenceResult.Success)
         val configs = dao.enabledGeofenceConfigs().associateBy { it.placeUuid }
         val places = dao.listPlaces()
-        val saved = places.mapNotNull { place ->
+        val candidates = places.mapNotNull { place ->
             val config = configs[place.uuid] ?: return@mapNotNull null
             val lat = place.lat ?: return@mapNotNull null
             val lon = place.lon ?: return@mapNotNull null
@@ -94,39 +94,25 @@ class PlaceGeofenceRegistrar(
                 fence(place.uuid, lat, lon, radius, transitions, prefs.dwellMinutes * 60_000)
         }
         val active = CheckInPolicy.activeVisit(dao.listActiveVisitCandidates())?.placeId
-        val recognize = PublicPlaceGeofences.allowed(appContext, prefs)
-        val fix = if (saved.size > MAX_GEOFENCES || recognize) (location ?: initialLocation())?.takeIf {
+        val overflow = candidates.size > MAX_GEOFENCES
+        val anchor = if (overflow) (location ?: initialLocation())?.takeIf {
             OsmAndMapPlan.valid(it.latitude, it.longitude)
         } else null
-        val inRegion = recognize && fix != null && PublicPlaceGeofences.inRegion(fix)
-        val anchor = fix?.takeIf { saved.size > MAX_GEOFENCES || inRegion }
-        val public = if (inRegion && anchor != null)
-            PublicPlaceGeofences.forRegistration(appContext, dao, anchor, saved.size) else emptyList()
-        val publicCandidates = public.map(PublicPlaceGeofences::asCandidate)
-        val candidates = saved + publicCandidates.map { place ->
-            val lat = requireNotNull(place.lat)
-            val lon = requireNotNull(place.lon)
-            val radius = CheckInPolicy.effectiveRadiusM(place).toFloat()
-            GeofenceCoverage.Candidate(place.uuid, lat, lon, radius, 0L) to fence(
-                place.uuid, lat, lon, radius, Geofence.GEOFENCE_TRANSITION_DWELL, prefs.dwellMinutes * 60_000,
-            )
-        }
-        val overflow = candidates.size > if (anchor == null) MAX_GEOFENCES else MAX_GEOFENCES - 1
         val selection = GeofenceCoverage.select(candidates.map { it.first }, anchor, retained, active)
         val distances = selection.distancesToEdge
         val byCandidateId = candidates.associate { (zone, fence) -> zone.id to fence }
         val selectedPlaces = selection.orderedIds.take(selection.placeLimit).map(byCandidateId::getValue)
         val monitored = if (anchor == null) selectedPlaces else selectedPlaces +
-            fence(RENEWAL_FENCE, anchor.latitude, anchor.longitude, if (inRegion) 200f else requireNotNull(selection.renewalRadiusM), Geofence.GEOFENCE_TRANSITION_EXIT, 0)
+            fence(RENEWAL_FENCE, anchor.latitude, anchor.longitude, requireNotNull(selection.renewalRadiusM), Geofence.GEOFENCE_TRANSITION_EXIT, 0)
         val request = if (monitored.isEmpty()) null else request(monitored)
         val result = when {
-            (overflow || recognize) && fix == null -> PlaceGeofenceResult.WaitingForLocation
+            overflow && anchor == null -> PlaceGeofenceResult.WaitingForLocation
             overflow -> PlaceGeofenceResult.CapacityExceeded
             else -> PlaceGeofenceResult.Success
         }
         // Preserve the actual ordering, including confident containment and the retention bonus.
         val selected = monitored.mapTo(hashSetOf()) { it.requestId }
-        val byId = (places + publicCandidates).associateBy { it.uuid }
+        val byId = places.associateBy { it.uuid }
         val ranked = selection.orderedIds.mapIndexed { index, id -> id to (index + 1) }.toMap()
         fun summary(id: String): JSONObject {
             val place = byId.getValue(id)
@@ -149,14 +135,13 @@ class PlaceGeofenceRegistrar(
         val excluded = JSONArray()
         var excludedCount = 0
         var excludedBytes = 0
-        for (place in places + publicCandidates) {
+        for (place in places) {
             val id = place.uuid
             if (id in selected) continue
             excludedCount++
             val config = configs[id]
             val radius = CheckInPolicy.effectiveRadiusM(place)
             val reason = when {
-                id.startsWith("osm:") -> "CAPACITY"
                 config == null -> "NOT_ENABLED"
                 place.lat == null || place.lon == null || !OsmAndMapPlan.valid(place.lat!!, place.lon!!) -> "INVALID_COORDINATES"
                 !radius.isFinite() || radius <= 0 -> "INVALID_RADIUS"
@@ -235,8 +220,7 @@ class PlaceGeofenceRegistrar(
             refreshAnchor -> "REFRESH_REQUEST"
             else -> "RECONCILE"
         }
-        val passiveWanted = enabled && canRegister &&
-            (plan.eligible > MAX_GEOFENCES || PublicPlaceGeofences.allowed(appContext))
+        val passiveWanted = enabled && canRegister && plan.eligible > MAX_GEOFENCES
         if (!passiveWanted) syncPassiveCoverage(profile, false)
         if (fences.isNotEmpty() && !canRegister) {
             installed = null
@@ -440,18 +424,17 @@ class PlaceGeofenceRegistrar(
             now: Long, source: String, nativeBoundary: Boolean = false): Boolean {
             if (BuildConfig.PLAY_DISTRIBUTION || profile != DatabaseProfiles.activeProfileId(context) ||
                 !GeofencePreferences(context).enabled || !hasBackgroundLocationPermission(context)) return false
-            val arrivingInRegion = PublicPlaceGeofences.inRegion(sample) && PublicPlaceGeofences.allowed(context)
             val current = installed?.takeIf { it.profile == profile }
             val boundary = current?.fences?.firstOrNull { it.requestId == RENEWAL_FENCE }
             var anchor = current?.anchor
             var radius = boundary?.radius?.toDouble()
             if (current != null) {
-                if (boundary == null && !arrivingInRegion && coverageState.value?.waitingForLocation != true) return false
+                if (boundary == null && coverageState.value?.waitingForLocation != true) return false
             } else {
                 // Use acknowledged coverage to reject obsolete callbacks even if they
                 // are the first event in a cold process after a newer registration.
                 val health = GeofenceRegistrationHealth(context).read(profile)
-                if ((health?.state == GeofenceHealthState.REGISTERED && !arrivingInRegion) ||
+                if (health?.state == GeofenceHealthState.REGISTERED ||
                     health?.state == GeofenceHealthState.DISABLED ||
                     health?.state == GeofenceHealthState.PERMISSION_MISSING) return false
                 val last = GeofenceDiagnosticJournal.latestAcknowledgedCoverage(context, profile, now)

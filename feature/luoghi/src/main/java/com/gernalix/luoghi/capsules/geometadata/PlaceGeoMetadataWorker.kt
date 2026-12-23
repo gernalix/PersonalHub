@@ -37,7 +37,7 @@ class PlaceGeoMetadataWorker(context: Context, parameters: WorkerParameters) :
             val lat = place.lat ?: return Result.failure()
             val lon = place.lon ?: return Result.failure()
             val metadata = try {
-                repo.localMetadata(place) ?: when (val response = NominatimReverse.fetch(applicationContext, lat, lon)) {
+                when (val response = NominatimReverse.fetch(applicationContext, lat, lon)) {
                     is NominatimReverse.Response.Found -> PlaceGeoMetadataCodec.found(place, response.json)
                     NominatimReverse.Response.NoMatch -> PlaceGeoMetadataCodec.noMatch(place)
                 }

@@ -55,6 +55,11 @@ jobs:
           if [[ -n "$FORBID" ]]; then
             /usr/bin/python3 tools/android_consumer_preflight.py gate --forbid="$FORBID"
           fi
+      - name: Guard against retired Places import and catalog consumers
+        run: |
+          /usr/bin/python3 tools/android_consumer_preflight.py gate \
+            --forbid=GoogleTimelineImport --forbid=PublicPlaceCatalog --forbid=PublicPlaceGeofences \
+            --forbid=PlaceCatalogUpdates --forbid=onImportTimeline --forbid=PlaceCollection.HISTORICAL
       - name: Install verified dependencies for synthetic archive tests
         run: |
           /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install \
@@ -79,7 +84,7 @@ jobs:
             test_android_journeys test_auto_export_benchmark test_ph_data_bridge \
             test_deliver_personalhub_apk test_verify_apk_version test_smoke_large_apk_delivery \
             test_archive_personalhub_history test_cleanup_hub_git_noop_events \
-            test_places_collection test_play_subscriptions_browser \
+            test_play_subscriptions_browser \
             test_verify_backup_key_custody test_artifact_size
       - name: Check every external migration against synthetic databases
         run: python3 -m unittest discover -s tools -p 'test_migrate_personalhub_v*.py'

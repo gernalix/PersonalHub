@@ -78,10 +78,8 @@ data class PlaceFormState(
     val sourceApp: String = "Luoghi",
     val locationSource: PlaceLocationSource = PlaceLocationSource.ADDRESS,
     val tagStatus: PlaceEditorTagStatus = PlaceEditorTagStatus.Ready,
-    val publicPlaceId: String? = null,
     val radiusEdited: Boolean = false,
     val radiusSuggested: Boolean = false,
-    val suggestedNickname: String? = null,
 ) {
     /** A typed address is not a resolved location. Existing records retain their original fix. */
     internal fun canSave(state: AddressAutocompleteState): Boolean =
@@ -92,7 +90,7 @@ data class PlaceFormState(
     fun withAddressText(value: String): PlaceFormState =
         if (uuid == null && locationSource == PlaceLocationSource.ADDRESS) {
             withSuggestedRadius(SavedPlaceRadius.suggested(nickname))
-                .copy(address = value, lat = null, lon = null, publicPlaceId = null)
+                .copy(address = value, lat = null, lon = null)
         } else {
             copy(address = value)
         }
@@ -102,16 +100,6 @@ data class PlaceFormState(
             radiusM = (meters ?: CheckInPolicy.DEFAULT_RADIUS_M.toInt()).toString(),
             radiusSuggested = meters != null,
         )
-
-    internal fun withSuggestion(suggestion: AddressSuggestion): PlaceFormState {
-        if (uuid != null || locationSource != PlaceLocationSource.ADDRESS) return this
-        val public = suggestion.source == com.gernalix.luoghi.capsules.addressautocomplete.AddressSuggestionSource.PublicPlace
-        val fillName = nickname.isBlank() || nickname == suggestedNickname
-        val autoName = suggestion.primaryText.takeIf { public && fillName }
-        val label = autoName ?: if (fillName) "" else nickname
-        return copy(nickname = label, publicPlaceId = suggestion.placeId.takeIf { public }, suggestedNickname = autoName)
-            .withSuggestedRadius(suggestion.suggestedRadiusM ?: SavedPlaceRadius.suggested(label))
-    }
 
     fun withResolvedAddress(value: String, latitude: Double?, longitude: Double?): PlaceFormState =
         if (uuid == null && locationSource == PlaceLocationSource.ADDRESS) {
@@ -234,7 +222,6 @@ data class HomeUiState(
     val dataLoaded: Boolean = false,
     val placeQuery: String = "",
     val collection: PlaceCollection = PlaceCollection.SAVED,
-    val historicalIds: Set<String> = emptySet(),
     val places: List<PlaceEntity> = emptyList(),
     val placeItems: List<PlaceListUiModel> = emptyList(),
     val visits: List<VisitUiModel> = emptyList(),
@@ -304,7 +291,7 @@ class LuoghiHomeViewModel(
     // selection) and check-in diagnostics. Journal stage updates must not rescan
     // the complete visit history while the user is waiting for a GPS fix.
     private val placeAggregate = combine(
-        combine(container.places.collectionSnapshot, container.places.tagAssignments, container.places.tags,
+        combine(container.places.allPlaces, container.places.tagAssignments, container.places.tags,
             container.places.geoMetadata, container.places.canonicalAliases) { places, assignments, tags, geo, aliases ->
             Triple(places, assignments, tags) to (geo to aliases)
         },
@@ -315,7 +302,7 @@ class LuoghiHomeViewModel(
     ) { placeData, eventSnapshot, globalStatsState, requestedNowMs, _ ->
         val events = eventSnapshot.first
         val (placeTriple, _) = placeData
-        val places = placeTriple.first.places
+        val places = placeTriple.first
         val nowMs = maxOf(requestedNowMs, System.currentTimeMillis())
         val visits = VisitMapper.map(events, places, nowMs, HubContextRuntime.temporalFacts())
         val stats = container.stats.snapshot(places, events, globalStatsState, nowMs, visits)
@@ -330,8 +317,7 @@ class LuoghiHomeViewModel(
         val (nowMs, visits, stats) = computed
         val (placeTriple, metadata) = placeData
         val (geo, aliases) = metadata
-        val (snapshot, tagAssignments, tags) = placeTriple
-        val places = snapshot.places
+        val (places, tagAssignments, tags) = placeTriple
         val aliasesByUuid = aliases.groupBy({ it.placeUuid }, { it.alias })
         val geoByUuid = geo.associateBy { it.placeUuid }
         val placeTagIds = tagAssignments.filter { it.moduleId == "places" && it.entityKind == "place" }
@@ -340,7 +326,7 @@ class LuoghiHomeViewModel(
         val selectedTags = state.selectedPlaceTagIds.intersect(activeTagIds)
         val tagNames = tags.associate { it.id to it.name }
         val visiblePlaces = places.filter { place ->
-            if (place.collection(snapshot.historicalIds) != state.collection) return@filter false
+            if (place.collection() != state.collection) return@filter false
             val assigned = placeTagIds[place.uuid].orEmpty()
             com.gernalix.luoghi.capsules.places.PlaceSearch.matchesTags(assigned, selectedTags, state.placesWithoutTags) && com.gernalix.luoghi.capsules.places.PlaceSearch.matches(
                 place, assigned.mapNotNull(tagNames::get), state.placeQuery,
@@ -350,7 +336,6 @@ class LuoghiHomeViewModel(
         state.copy(
             dataLoaded = true,
             places = places,
-            historicalIds = snapshot.historicalIds,
             geofenceConfigs = geofenceConfigs.associateBy { it.placeUuid },
             visits = visits,
             checkIn = state.checkIn.withDerivedVisit(places, events, activeVisit).copy(recentAttempts = attempts),
@@ -506,8 +491,8 @@ class LuoghiHomeViewModel(
 
     fun updateNickname(value: String) {
         mutableState.update { current ->
-            val form = current.form.copy(nickname = value, suggestedNickname = null)
-            current.copy(form = if (form.publicPlaceId == null) form.withSuggestedRadius(SavedPlaceRadius.suggested(value)) else form)
+            val form = current.form.copy(nickname = value)
+            current.copy(form = form.withSuggestedRadius(SavedPlaceRadius.suggested(value)))
         }
     }
 
@@ -601,7 +586,7 @@ class LuoghiHomeViewModel(
             mutableState.update { current ->
                 current.copy(
                     form = if (location != null) current.form.copy(
-                        lat = location.latitude, lon = location.longitude, publicPlaceId = null,
+                        lat = location.latitude, lon = location.longitude,
                         locationSource = PlaceLocationSource.CURRENT_LOCATION,
                     ) else current.form,
                     addressAutocomplete = current.addressAutocomplete.copy(
@@ -619,7 +604,7 @@ class LuoghiHomeViewModel(
         addressLatestGate.invalidate()
         lastAddressSearchQuery = null
         mutableState.update { it.copy(form = it.form.copy(
-            lat = null, lon = null, locationSource = PlaceLocationSource.ADDRESS, publicPlaceId = null,
+            lat = null, lon = null, locationSource = PlaceLocationSource.ADDRESS,
         )) }
         updateAddress(mutableState.value.form.address)
     }
@@ -719,7 +704,7 @@ class LuoghiHomeViewModel(
                     if (!addressLatestGate.isLatest(request, mutableState.value.form.address)) return@onSuccess
                     mutableState.update {
                         it.copy(
-                            form = it.form.withSuggestion(suggestion).withResolvedAddress(
+                            form = it.form.withResolvedAddress(
                                 resolved.address,
                                 resolved.latitude,
                                 resolved.longitude,
@@ -790,7 +775,6 @@ class LuoghiHomeViewModel(
                 notes = form.notes,
                 photoUri = form.photoUri.ifBlank { null },
                 tagNames = tagNames,
-                publicPlaceId = form.publicPlaceId,
                 explicitRadius = form.radiusEdited,
                 sourceApp = if (originalPlace != null) originalPlace.sourceApp.orEmpty() else form.sourceApp,
             )

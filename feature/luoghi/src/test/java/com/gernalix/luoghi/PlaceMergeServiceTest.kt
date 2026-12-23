@@ -7,7 +7,6 @@ import com.gernalix.luoghi.data.PlaceEventEntity
 import com.gernalix.luoghi.data.PlaceEntity
 import com.gernalix.luoghi.data.PlaceMergeService
 import com.gernalix.luoghi.data.PlaceRepository
-import com.gernalix.luoghi.data.GoogleTimelineImport
 import com.gernalix.luoghi.capsules.places.PlaceEditConflict
 import com.gernalix.luoghi.capsules.places.PlaceEditRejected
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -74,7 +73,7 @@ class PlaceMergeServiceTest {
         sql.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
     }
 
-    @Test fun mergeRetainsAliasAndImportReusesCanonicalIdentity() = runBlocking {
+    @Test fun mergeRetainsAliasAndRejectsDuplicateManualPlace() = runBlocking {
         val db = PersonalHubDatabase.get(context)
         val dao = db.placeDao()
         val a = PlaceEntity(uuid = UUID.randomUUID().toString(), nickname = "Lidl",
@@ -87,16 +86,9 @@ class PlaceMergeServiceTest {
         assertEquals(0, result.blocked)
         assertTrue(File(context.noBackupFilesDir, requireNotNull(result.backup)).length() > 0)
         assertNull(dao.getPlace(b.uuid))
-        val json = """
-            {"semanticSegments":[{"startTime":"2026-01-01T10:00:00Z","endTime":"2026-01-01T11:00:00Z","visit":{"topCandidate":{"placeId":"SyntheticGoogleId01","placeName":"Local grocery","placeAddress":"Testvej 1, 2200 København, Denmark","placeLocation":{"latLng":"55.67°, 12.56°"}}}}]}
-        """.trimIndent()
-        val first = GoogleTimelineImport.importFrom(context, json.byteInputStream())
-        assertEquals(0, first.places)
-        assertEquals(1, first.visits)
         assertEquals(a.uuid, dao.listPlaces().single().uuid)
-        assertTrue(dao.listEvents().all { it.placeId == a.uuid })
-        assertEquals(0, GoogleTimelineImport.importFrom(context, json.byteInputStream()).visits)
-        assertEquals(2, dao.listEvents().size)
+        assertTrue(dao.aliasesForPlace(a.uuid).any { it.alias == b.nickname })
+        assertTrue(dao.listEvents().isEmpty())
         val rejected = runCatching {
             PlaceRepository(context, db).savePlace(null, "Local grocery", a.address, a.lat, a.lon, null, null, "Luoghi")
         }.exceptionOrNull() as? PlaceEditRejected

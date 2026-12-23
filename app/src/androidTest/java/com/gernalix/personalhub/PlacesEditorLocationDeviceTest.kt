@@ -143,45 +143,18 @@ class PlacesEditorLocationDeviceTest {
         return compose.onNode(matcher)
     }
 
-    @Test fun publicCatalogAddsRealShopWithTagsAndRadiusWithoutInventingAVisit() {
-        val app = context()
-        val repo = PlaceRepository(app)
-        val dao = PersonalHubDatabase.get(app).placeDao()
-        val before = dao.listPlacesBlocking().mapTo(mutableSetOf()) { it.uuid }
-        val eventCount = dao.countEventsBlocking()
-        val address = "Axel Heides Gade 7C, 2300 København S"
-        fun created() = dao.listPlacesBlocking().filter { it.uuid !in before && it.address == address }
-        try {
-            awaitNode(hasTestTag("places-public")).performClick()
-            awaitNode(hasTestTag("places-public-search")).performTextReplacement("Netto Axel Heides")
-            hideKeyboard()
-            awaitNode(hasTestTag("public-osm:n677512543")).performClick()
-            awaitNode(hasText("alimentari", substring = true)).assertExists()
-            compose.onNodeWithText(app.getString(PlacesR.string.public_add)).performClick()
-            awaitNode(hasSetTextAction() and hasText("Netto")).assertExists()
-            compose.onNode(hasSetTextAction() and hasText("35")).assertExists()
-            awaitNode(hasText(app.getString(PlacesR.string.save)) and isEnabled()).performClick()
-            compose.waitUntil(10_000) { created().isNotEmpty() }
-            val place = created().single()
-            assertEquals("Netto", place.nickname)
-            assertEquals(35.0, requireNotNull(place.radiusM), 0.001)
-            assertEquals(55.6601982, requireNotNull(place.lat), 0.000001)
-            assertEquals(12.5727309, requireNotNull(place.lon), 0.000001)
-            runBlocking {
-                val tags = repo.tagsForPlace(place.uuid).map { it.name }
-                assertTrue(tags.toString(), tags.containsAll(listOf("netto", "alimentari", "negozio")))
-                val meta = dao.catalogSnapshots(listOf(place.uuid)).single()
-                assertTrue(meta.rawJson.contains("osm:n677512543"))
-            }
-            assertEquals(eventCount, dao.countEventsBlocking())
-        } finally {
-            runBlocking { created().forEach { repo.deletePlace(it.uuid) } }
-        }
+    @Test fun savedPlacesHaveNoCatalogOrImportActions() {
+        context()
+        awaitNode(hasTestTag("places-explore"))
+        compose.onNodeWithTag("places-public").assertDoesNotExist()
+        compose.onNodeWithTag("places-home-menu").performClick()
+        awaitNode(hasTestTag("places-where-was-i"))
+        compose.onNodeWithTag("places-import-google-timeline").assertDoesNotExist()
     }
 
     @Test fun overlapNotificationOpensCandidatesAndNewPlaceSavesOriginalVisitOnce() {
         val app = context()
-        awaitNode(hasTestTag("places-public"))
+        awaitNode(hasTestTag("places-explore"))
         val dao = PersonalHubDatabase.get(app).placeDao()
         val repo = PlaceRepository(app)
         val manager = app.getSystemService(NotificationManager::class.java)
@@ -240,73 +213,27 @@ class PlacesEditorLocationDeviceTest {
         }
     }
 
-    @Test fun firstPublicDwellCreatesOneVisitWithStoreMetadata() {
+    @Test fun obsoleteDownloadsAndOptInsAreRemovedWithoutChangingAddressOrVisitPreferences() {
         val app = context()
-        awaitNode(hasTestTag("places-public"))
-        val dao = PersonalHubDatabase.get(app).placeDao()
-        val repo = PlaceRepository(app)
-        val stamp = System.currentTimeMillis() - 1_000
-        val fix = LocationSample(55.6601982, 12.5727309, 4.0, capturedAt = stamp)
-        val ids = listOf("osm:n677512543")
-        val before = dao.listPlacesBlocking().mapTo(hashSetOf()) { it.uuid }
-        val eventsBefore = dao.countEventsBlocking()
-        fun added() = dao.listPlacesBlocking().filter { it.uuid !in before &&
-            it.nickname == "Netto" && it.address.orEmpty().startsWith("Axel Heides Gade 7C") }
-        try {
-            runBlocking {
-                repeat(2) {
-                    PlaceGeofenceReceiver.handleTransitions(app, ids, PlaceGeofenceTransition.DWELL, stamp, fix)
-                }
-            }
-            val saved = added().single()
-            val visit = dao.listEventsBlocking().single { it.placeId == saved.uuid }
-            assertEquals(eventsBefore + 1, dao.countEventsBlocking())
-            assertEquals(stamp, visit.timestamp)
-            assertEquals(35.0, requireNotNull(saved.radiusM), 0.0)
-            runBlocking {
-                assertTrue(dao.catalogSnapshots(listOf(saved.uuid)).single().rawJson.contains("opening_hours"))
-                assertTrue(repo.tagsForPlace(saved.uuid).map { it.name }.containsAll(listOf("netto", "alimentari", "negozio")))
-            }
-        } finally {
-            runBlocking {
-                added().forEach { place ->
-                    dao.listEventsBlocking().filter { it.placeId == place.uuid }.forEach { repo.deleteHistoryEvent(it.id) }
-                    repo.deletePlace(place.uuid)
-                }
-            }
+        val prefs = app.getSharedPreferences("places_geocoding", Context.MODE_PRIVATE)
+        val rules = app.getSharedPreferences("places_geofence_settings", Context.MODE_PRIVATE)
+        val directory = app.noBackupFilesDir.resolve("places-catalog").apply { mkdirs() }
+        val download = directory.resolve("greater-copenhagen.tsv.gzip")
+        download.writeText("test")
+        val enabled = rules.getBoolean("automatic_visits", true)
+        val address = prefs.getBoolean("google_places_for_unmatched_searches", false)
+        prefs.edit().putString("offline_catalog_generation", "test").commit()
+        rules.edit().putBoolean("recognize_public_places", true).commit()
+        repeat(2) { com.gernalix.luoghi.hub.PlacesProfileRuntime.retireCatalog(app) }
+        assertFalse(prefs.contains("offline_catalog_generation"))
+        assertFalse(rules.contains("recognize_public_places"))
+        assertFalse(download.exists())
+        assertEquals(enabled, rules.getBoolean("automatic_visits", true))
+        assertEquals(address, prefs.getBoolean("google_places_for_unmatched_searches", false))
+        for (part in listOf("places", "addresses")) {
+            assertTrue(WorkManager.getInstance(app).getWorkInfosForUniqueWork("places-offline-catalog-$part")
+                .get(5, java.util.concurrent.TimeUnit.SECONDS).none { !it.state.isFinished })
         }
-    }
-
-    @Test fun updatesAreOptInAndTurningThemOffCancelsBothTasks() {
-        val app = context()
-        awaitNode(hasTestTag("places-public"))
-        val work = WorkManager.getInstance(app)
-        fun scheduled(part: String) = work.getWorkInfosForUniqueWork("places-offline-catalog-$part")
-            .get(5, java.util.concurrent.TimeUnit.SECONDS).count { !it.state.isFinished }
-        compose.runOnIdle {
-            compose.activity.setContent {
-                androidx.compose.material3.MaterialTheme {
-                    com.gernalix.personalhub.capsules.settings.HubSettings {}
-                }
-            }
-        }
-        val updates = awaitNode(hasTestTag("places-catalog-updates"))
-        updates.performScrollTo().assertIsOff()
-        compose.onNodeWithTag("places-google-unmatched").assertIsOff()
-        val catalogs = listOf("places", "addresses")
-        assertTrue(catalogs.all { scheduled(it) == 0 })
-        try {
-            updates.performClick()
-            compose.waitUntil(10_000) { catalogs.all { scheduled(it) == 1 } }
-            awaitNode(hasTestTag("places-catalog-updates") and isEnabled()).assertIsOn()
-            compose.onNodeWithTag("places-google-unmatched").assertIsOff()
-        } finally {
-            if (compose.onAllNodes(hasTestTag("places-catalog-updates") and isOn()).fetchSemanticsNodes().isNotEmpty()) {
-                updates.performScrollTo().performClick()
-            }
-        }
-        compose.waitUntil(10_000) { catalogs.all { scheduled(it) == 0 } }
-        awaitNode(hasTestTag("places-catalog-updates") and isEnabled()).assertIsOff()
     }
 
     @Test fun currentGpsCreatesAPlaceAndLaterAddressEditingKeepsItsCoordinates() {

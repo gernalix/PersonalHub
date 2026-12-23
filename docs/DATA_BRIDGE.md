@@ -55,6 +55,7 @@ Per individuare tabelle, chiavi e colonne esatte, usa lo [schema dei moduli](DAT
 | `status` | — | Connessione, schema, permessi e profilo |
 | `schema` | — | Entità, colonne, chiavi, collegamenti e argomenti delle azioni supportate |
 | `search` | `entity`, facoltativi `q`, `field` + `equals`, `after`, `limit` | Record e revisioni, fino a 50 per pagina. `after` è la chiave dell'ultimo record, come stringa |
+| `places_review` | nessuno | Conteggi e revisioni di luoghi e visite, indici dismessi e numero di candidati all’archiviazione |
 | `read` | `entity`, `key` | Record, revisione e relazioni dirette con i relativi record. Luoghi include anche `graph_revision` |
 | `preview` | `id`, `changes` | Simulazione sul database interno con rollback. Gli ID delle righe create in anteprima sono provvisori |
 | `apply` | Identico all'input di `preview` | Commit atomico, ricevuta History e readback |
@@ -147,25 +148,25 @@ existing bridge still requires the Pixel's authorized transport and grant.
   canonici e i riferimenti del modulo. L'inverso automatico della fusione
   non è disponibile.
 
-- `places.import_history` è un'azione esclusiva per migrare solo gli UUID
-  già approvati dopo la simulazione. Fornisci `profile`, `keys` (da 1 a 300
-  UUID distinti in ordine crescente) e `revision`. Quest'ultima è lo SHA-256
-  esadecimale minuscolo della concatenazione UTF-8 delle righe
-  `uuid:revision\n` con LF finale, usando le revisioni Places correnti.
-  Confronta le schede con la copia approvata prima di generare la richiesta.
-  Anteprima e applicazione verificano il profilo e l'idoneità di ogni UUID,
-  creano un backup con DatabaseVault e provano l'operazione su una copia.
-  Prima di applicare verifica due sole mutazioni per UUID in `preview`,
-  un UPDATE del solo `archived` e un INSERT della preferenza di collezione.
-  Usa lo stesso ID e contenuto per `apply`. Conserva `pre_history_backup`,
-  poi verifica con `receipt` e `verify`. In caso di timeout rileggi la ricevuta
-  prima di qualsiasi altra azione.
-- `places.revert_import_history` richiede un nuovo ID, gli stessi campi con
-  revisione aggiornata e `batch` uguale all'ID originale. Ripristina soltanto
-  il flag ed elimina il marcatore creato da quel lotto. Una scelta successiva
-  sullo stato blocca la compensazione per l'intero elenco. Le nuove visite
-  restano intatte. Usa ancora anteprima, applicazione e verifica. Il modulo
-  richiede il riallineamento dei geofence dopo il commit in entrambe le direzioni.
+- `places.retire_imports` è un'azione esclusiva per smantellare gli indici di
+  importazione senza eliminare luoghi o visite. Verifica prima il profilo,
+  l'elenco completo dei luoghi con `search` e il risultato di `places_review`.
+  Fermati se `unvisited_imports` è diverso da zero. Questi casi richiedono un
+  esame separato prima di rimuovere i collegamenti di origine.
+  Fornisci `profile`, `revision` dalla lettura e `archive` con i soli UUID
+  approvati, distinti e ordinati, da zero a 300. Il luogo da archiviare deve
+  avere origine e collegamento Google, almeno un evento, nessuna precedente
+  scelta di collezione e risultare attivo. Un link su un luogo personale
+  non lo rende importato.
+  Sia `preview` sia `apply` verificano lo stato e provano l'operazione su una
+  copia di DatabaseVault. Controlla le chiavi e gli effetti nell'anteprima.
+  Sono consentiti solo il flag `archived`, le rimozioni indicate da `remove`
+  e la conservazione delle regole disabilitate tramite `USER_OPT_OUT`.
+  Confronta `places_revision` (campi escluso il flag) ed `events_revision`
+  prima e dopo. Riusa ID e contenuto per `apply`. Conserva il riferimento
+  privato `pre_retirement_backup` e verifica `receipt` e `verify`. In caso
+  di timeout leggi la ricevuta prima di qualsiasi altra azione. Non c’è
+  annullamento automatico. Il recupero richiede il backup verificato.
 
 Una richiesta `apply` accetta da 1 a 16 azioni compatibili. Il bridge
 rifiuta azioni su moduli privi di un adapter. L'importazione strutturata usa

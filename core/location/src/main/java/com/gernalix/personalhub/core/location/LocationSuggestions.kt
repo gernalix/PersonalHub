@@ -20,7 +20,6 @@ enum class LocationSuggestionSource {
     Google,
     AndroidGeocoder,
     Copenhagen,
-    PublicPlace,
 }
 
 data class LocationSuggestion(
@@ -31,7 +30,6 @@ data class LocationSuggestion(
     val resolvedAddress: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val suggestedRadiusM: Int? = null,
 )
 
 data class ResolvedLocation(

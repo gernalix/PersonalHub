@@ -1,7 +1,6 @@
 package com.gernalix.luoghi.capsules.places
 
 import com.gernalix.personalhub.core.location.PlaceRadius
-import com.gernalix.personalhub.core.location.PublicPlace
 import org.json.JSONObject
 
 /** For saved entries without a mapped outline, use only category evidence or a personal label. */
@@ -9,12 +8,10 @@ internal object SavedPlaceRadius {
     fun suggested(
         name: String,
         raw: String? = null,
-        match: PublicPlace? = null,
-        tags: Set<String> = PlaceAutoTags.fromSaved(name, raw, match),
+        tags: Set<String> = PlaceAutoTags.fromSaved(name, raw),
     ): Int? {
-        if (match != null) return match.radiusM
         val info = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-        if (info != null && (info.has("catalog_id") || info.optString("name").equals(name.trim(), true))) {
+        if (info != null && info.optString("name").equals(name.trim(), true)) {
             val kind = info.optString("category")
             val type = info.optString("type")
             if (kind.isNotBlank() && type.isNotBlank() && type !in setOf("house", "road", "residential", "yes")) {

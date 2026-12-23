@@ -113,7 +113,7 @@ internal object PlaceMergeService {
 
     fun preserveBeforeMerge(context: Context) = backup(context).name
 
-    fun preserveBeforeHistory(context: Context): File = backup(context, "history")
+    fun preserveBeforeRetirement(context: Context): File = backup(context, "retirement")
 
     private fun backup(context: Context, purpose: String = "merge"): File {
         val original = DatabaseVault.backupCurrent(context)

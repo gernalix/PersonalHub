@@ -11,7 +11,6 @@ import android.util.Log
 import androidx.room.withTransaction
 import com.gernalix.personalhub.contracts.database.PlaceReferenceReader
 import com.gernalix.luoghi.BuildConfig
-import com.gernalix.luoghi.capsules.geofence.PublicPlaceGeofences
 import com.gernalix.luoghi.capsules.geometadata.PlaceGeoMetadataWorker
 import com.gernalix.luoghi.capsules.checkin.HistoryMutationResult
 import com.gernalix.luoghi.capsules.checkin.HistorySessionAnomaly
@@ -45,11 +44,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.gernalix.luoghi.capsules.places.PlaceAutoTags
 import com.gernalix.luoghi.capsules.places.SavedPlaceRadius
-import com.gernalix.personalhub.core.location.PublicPlace
-import com.gernalix.personalhub.core.location.PublicPlaceCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -72,7 +68,7 @@ class PlaceRepository(
     private val placeReferences: PlaceReferenceReader = database,
 ) {
     val places: Flow<List<PlaceEntity>> = dao.observePlaces()
-    internal val collectionSnapshot = dao.observePlaceCollections().distinctUntilChanged().map { it.collectionSnapshot() }
+    internal val allPlaces = dao.observeAllPlaces()
     internal val classificationInputs get() = dao.observeClassificationInputs()
     val geoMetadata: Flow<List<PlaceGeoMetadataEntity>> = dao.observeGeoMetadata()
     internal val canonicalAliases = dao.observeCanonicalPlaceAliases()
@@ -80,27 +76,13 @@ class PlaceRepository(
     suspend fun placesNeedingGeoMetadata(limit: Int): List<PlaceEntity> =
         dao.placesNeedingGeoMetadata(limit)
 
-    /** A name by itself is never enough to select a branch for reverse lookup. */
-    internal suspend fun localMetadata(place: PlaceEntity): PlaceGeoMetadataEntity? {
-        val lat = place.lat ?: return null
-        val lon = place.lon ?: return null
-        if (lat !in 55.50..56.00 || lon !in 12.1..12.85) return null
-        val aliases = dao.aliasesForPlace(place.uuid)
-            .filter { it.appScope == null || it.appScope == "Google Timeline" }.map { it.alias }
-        return PublicPlaceCatalog.get(context).matchingVenue(place, aliases)?.snapshot(place)
-    }
-
-    /** Discard outdated coordinates and remote responses that lost a race with local recognition. */
+    /** Discard responses for a deleted place or outdated coordinates. */
     suspend fun saveGeoMetadataIfUnchanged(metadata: PlaceGeoMetadataEntity) {
         val refresh = DatabaseMutationCoordinator.mutex.withLock {
             database.withTransaction {
                 val current = dao.getPlace(metadata.placeUuid) ?: return@withTransaction false
-                if (current.lat != metadata.latitudeSnapshot || current.lon != metadata.longitudeSnapshot)
+                if (current.archived || current.lat != metadata.latitudeSnapshot || current.lon != metadata.longitudeSnapshot)
                     return@withTransaction false
-                if (metadata.source != PUBLIC_METADATA_SOURCE &&
-                    dao.catalogSnapshots(listOf(current.uuid)).any {
-                        it.latitudeSnapshot == current.lat && it.longitudeSnapshot == current.lon
-                    }) return@withTransaction false
                 dao.upsertGeoMetadata(metadata)
                 PlaceTagAutomation(database).run {
                     assign(current, metadata.rawJson)
@@ -115,47 +97,36 @@ class PlaceRepository(
         if (refresh) PlaceGeofenceReceiver.requestRestore(context, refreshAnchor = true)
     }
 
-    /** Re-evaluate imports and pre-existing records in short batches, away from the UI thread. */
+    /** Re-evaluate saved records in short batches, away from the UI thread. */
     internal suspend fun backfillAutoTags() = withContext(Dispatchers.IO) {
-        val places = dao.listAllPlacesForBackup()
+        val places = dao.listPlaces()
         if (places.isEmpty()) return@withContext
         val metadata = dao.observeGeoMetadata().first().associateBy { it.placeUuid }
-        val catalog = PublicPlaceCatalog.get(context)
-        val recurring = PlaceAutoTags.recurringTags(catalog.places, places.map { it.nickname })
-        val aliases = dao.listAliasesForBackup()
-            .filter { it.appScope == null || it.appScope == "Google Timeline" }
-            .groupBy({ it.placeUuid }, { it.alias })
         val ledger = PlaceTagAutomation(database)
         val radii = PlaceRadiusState(database)
         var refresh = false
         data class PendingEnrichment(
-            val place: PlaceEntity, val raw: String?, val match: PublicPlace?,
-            val details: PlaceGeoMetadataEntity?, val radius: Int?,
+            val place: PlaceEntity, val raw: String?, val radius: Int?,
         )
         val pending = places.mapNotNull { place ->
             val lat = place.lat
             val lon = place.lon
             val cached = metadata[place.uuid]?.takeIf { it.latitudeSnapshot == lat && it.longitudeSnapshot == lon }
             val raw = cached?.rawJson
-            val match = catalog.matchingVenue(place, aliases[place.uuid].orEmpty())
-            val details = if (match != null && (cached == null || cached.status == "NO_MATCH" ||
-                    cached.source == PUBLIC_METADATA_SOURCE)) match.snapshot(place).takeIf { it.rawJson != raw }
-                else null
-            val tags = PlaceAutoTags.fromSaved(place.nickname, raw, match, recurring)
-            val suggested = SavedPlaceRadius.suggested(place.nickname, raw, match, tags)
+            val tags = PlaceAutoTags.fromSaved(place.nickname, raw)
+            val suggested = SavedPlaceRadius.suggested(place.nickname, raw, tags)
             val resize = suggested != null && suggested.toDouble() != place.radiusM && radii.automatic(place)
-            if (resize || ledger.needs(place.uuid, tags) || details != null)
-                PendingEnrichment(place, raw, match, details, suggested) else null
+            if (resize || ledger.needs(place.uuid, tags))
+                PendingEnrichment(place, raw, suggested) else null
         }
         for (batch in pending.chunked(32)) {
             DatabaseMutationCoordinator.mutex.withLock {
                 database.withTransaction {
                     val updates = PlaceTagAutomation(database)
                     val sizes = PlaceRadiusState(database)
-                    for ((place, raw, match, details, radius) in batch) {
+                    for ((place, raw, radius) in batch) {
                         if (dao.getPlace(place.uuid) != place) continue
-                        if (details != null) dao.upsertGeoMetadata(details)
-                        updates.assign(place, raw, match, recurring)
+                        updates.assign(place, raw)
                         if (sizes.adjust(dao, place, radius)) refresh = true
                     }
                     updates.flush()
@@ -171,27 +142,7 @@ class PlaceRepository(
         require(draft.uuid == null && draft.nickname.isNotBlank())
         val located = if (draft.lat == null || draft.lon == null) draft.copy(lat = fix?.latitude, lon = fix?.longitude)
             else draft
-        val selected = located.publicPlaceId?.let { PublicPlaceCatalog.get(context).find(it) }
-            ?.takeIf { it.latitude == located.lat && it.longitude == located.lon }
-        return persistPlace(located, venue = selected)
-    }
-
-    /** Called inside the geofence transaction only after dwell or an explicit choice. */
-    internal suspend fun materializePublicPlace(venue: PublicPlace): String {
-        require(venue.isVenue)
-        return persistPlace(PlaceMutation(
-            uuid = null, nickname = venue.title, address = venue.address,
-            lat = venue.latitude, lon = venue.longitude, radiusM = venue.fenceRadius, notes = null,
-            sourceApp = "OpenStreetMap", publicPlaceId = venue.id, explicitRadius = false,
-        ), venue = venue)
-    }
-
-    internal suspend fun insideMappedPlaces(places: List<PlaceEntity>, location: LocationSample): List<PlaceEntity> {
-        val active = places.filterNot { it.archived }
-        val possible = active.filter { GeofenceLearning.possible(it, location) }
-        val distances = PublicPlaceGeofences.savedEdges(context, dao, location, possible)
-        val tolerance = (location.accuracyM ?: 0.0).coerceIn(0.0, 50.0)
-        return if (distances.isEmpty()) active else active.filter { (distances[it.uuid] ?: 0.0) <= tolerance }
+        return persistPlace(located)
     }
 
     private val sharedTags = SharedTagEngine(database)
@@ -269,13 +220,10 @@ class PlaceRepository(
     }
 
     internal suspend fun savePlace(mutation: PlaceMutation, baseline: PlaceEditBaseline? = null): String {
-        val venue = mutation.publicPlaceId?.takeIf { mutation.uuid == null }?.let {
-            PublicPlaceCatalog.get(context).find(it)
-        }?.takeIf { it.latitude == mutation.lat && it.longitude == mutation.lon }
         val (uuid, refreshGeofences) = DatabaseMutationCoordinator.mutex.withLock {
             database.withTransaction {
                 val previous = mutation.uuid?.let { dao.getPlace(it) }
-                val saved = persistPlace(mutation, baseline, venue)
+                val saved = persistPlace(mutation, baseline)
                 val geometryChanged = previous == null || !previous.archived &&
                     (previous.lat != mutation.lat || previous.lon != mutation.lon || previous.radiusM != mutation.radiusM)
                 val hasGeofence = geometryChanged && dao.geofenceConfig(saved)?.let { config ->
@@ -285,7 +233,7 @@ class PlaceRepository(
             }
         }
         if (refreshGeofences) PlaceGeofenceReceiver.requestRestore(context, refreshAnchor = true)
-        if (venue == null) enqueueGeoMetadata(mutation.lat, mutation.lon)
+        enqueueGeoMetadata(mutation.lat, mutation.lon)
         return uuid
     }
 
@@ -312,7 +260,7 @@ class PlaceRepository(
     }
 
     private suspend fun persistPlace(
-        mutation: PlaceMutation, baseline: PlaceEditBaseline? = null, venue: PublicPlace? = null,
+        mutation: PlaceMutation, baseline: PlaceEditBaseline? = null,
     ): String {
         val now = System.currentTimeMillis()
         val existing = mutation.uuid?.takeIf { it.isNotBlank() }?.let { dao.getPlace(it) }
@@ -331,12 +279,9 @@ class PlaceRepository(
                 dao.listPlaces(), dao.listAliasesForBackup(),
             ).isNotEmpty()
         ) throw PlaceEditRejected(PlaceEditConflict.Duplicate)
-        if (venue != null && PublicPlaceGeofences.unclaimed(dao, listOf(venue)).isEmpty()) {
-            throw PlaceEditRejected(PlaceEditConflict.Duplicate)
-        }
-        val uuid = existing?.uuid ?: venue?.savedUuid ?: mutation.uuid?.takeIf { isValidUuid(it) } ?: UUID.randomUUID().toString()
+        val uuid = existing?.uuid ?: mutation.uuid?.takeIf { isValidUuid(it) } ?: UUID.randomUUID().toString()
         val radius = if (existing == null && !mutation.explicitRadius) {
-            SavedPlaceRadius.suggested(mutation.nickname, match = venue)?.toDouble() ?: mutation.radiusM
+            SavedPlaceRadius.suggested(mutation.nickname)?.toDouble() ?: mutation.radiusM
         } else mutation.radiusM
         if (mutation.explicitRadius || (existing == null && radius != null && radius != CheckInPolicy.DEFAULT_RADIUS_M)) {
             PlaceRadiusState(database).run {
@@ -367,9 +312,8 @@ class PlaceRepository(
         mutation.tagNames?.let { replacePlaceTagNames(uuid, it) }
         if (existing == null) {
             val place = requireNotNull(dao.getPlace(uuid))
-            if (venue != null) dao.upsertGeoMetadata(venue.snapshot(place))
             PlaceTagAutomation(database).run {
-                assign(place, match = venue)
+                assign(place)
                 flush()
             }
         }
@@ -491,7 +435,7 @@ class PlaceRepository(
         val result = DatabaseMutationCoordinator.mutex.withLock {
             database.withTransaction {
                 val place = dao.getPlace(uuid) ?: return@withTransaction PlaceDeleteResult.NotFound
-                if (placeReferences.referenceCount(uuid) > 0 || dao.linksForPlace(uuid).isNotEmpty()) {
+                if (dao.hasPlaceEvents(uuid) || placeReferences.referenceCount(uuid) > 0 || dao.linksForPlace(uuid).isNotEmpty()) {
                     dao.setPlaceArchived(uuid, archived = true, updatedAt = System.currentTimeMillis())
                     PlaceDeleteResult.ArchivedBecauseReferenced
                 } else if (dao.deletePlaceByUuid(place.uuid) > 0) {
@@ -520,9 +464,14 @@ class PlaceRepository(
             database.withTransaction {
                 if (dao.getPlace(uuid) == null) return@withTransaction 0
                 dao.setPlaceInactive(uuid, destination != PlaceCollection.SAVED)
-                dao.putPlaceCollection(uuid, destination.encode())
                 if (destination == PlaceCollection.SAVED && !BuildConfig.PLAY_DISTRIBUTION) {
-                    dao.insertMissingGeofenceDefaults(System.currentTimeMillis(), uuid)
+                    val now = System.currentTimeMillis()
+                    if (dao.geofenceConfig(uuid)?.enabled == false) {
+                        dao.insertGeofenceTransitionLog(PlaceGeofenceTransitionLogEntity(
+                            placeUuid = uuid, transition = "USER_OPT_OUT", bucket = 0, createdAt = now,
+                        ))
+                    }
+                    dao.insertMissingGeofenceDefaults(now, uuid)
                 }
                 1
             }
@@ -611,7 +560,7 @@ class PlaceRepository(
         val withdrawn = database.withTransaction {
             val prompt = dao.pendingGeofencePrompt() ?: return@withTransaction null
             val active = activeVisitEvent()
-            val inactive = PublicPlaceGeofences.inactiveAnchor(context, dao, prompt.placeUuid) ||
+            val inactive = dao.getPlace(prompt.placeUuid)?.archived != false ||
                 (prompt.transition == SWITCH_PENDING && active != null && dao.getPlace(active.placeId)?.archived != false)
             val obsolete = inactive || when (prompt.transition) {
                 CHECK_IN_PENDING -> active != null

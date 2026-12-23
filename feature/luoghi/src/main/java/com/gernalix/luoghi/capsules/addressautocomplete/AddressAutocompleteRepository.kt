@@ -5,7 +5,6 @@ import com.gernalix.luoghi.capsules.googlecredentials.GoogleCredentialKind
 import com.gernalix.luoghi.capsules.googlecredentials.GoogleCredentialStore
 import com.gernalix.personalhub.core.location.AndroidGeocoderLocationProvider
 import com.gernalix.personalhub.core.location.CopenhagenAddressProvider
-import com.gernalix.personalhub.core.location.PublicPlaceProvider
 import com.gernalix.personalhub.core.location.GooglePlacesLocationProvider
 import com.gernalix.personalhub.core.location.LocationSuggestion
 import com.gernalix.personalhub.core.location.LocationSuggestionProvider
@@ -23,7 +22,6 @@ data class AddressSuggestion(
     val resolvedAddress: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val suggestedRadiusM: Int? = null,
 )
 
 data class ResolvedAddress(
@@ -37,7 +35,6 @@ enum class AddressSuggestionSource {
     Google,
     AndroidGeocoder,
     Copenhagen,
-    PublicPlace,
 }
 
 interface AddressAutocompleteSource {
@@ -51,7 +48,6 @@ class AddressAutocompleteRepository internal constructor(
     private val google: LocationSuggestionProvider,
     private val geocoder: LocationSuggestionProvider,
     private val directory: LocationSuggestionProvider? = null,
-    private val publicPlaces: LocationSuggestionProvider? = null,
     private val googleAllowed: () -> Boolean = { true },
 ) : AddressAutocompleteSource {
     constructor(context: Context, allowGoogle: Boolean? = null) : this(
@@ -63,14 +59,13 @@ class AddressAutocompleteRepository internal constructor(
         ),
         geocoder = AndroidGeocoderLocationProvider(context),
         directory = CopenhagenAddressProvider(context),
-        publicPlaces = PublicPlaceProvider(context),
         googleAllowed = googlePreference(context.applicationContext, allowGoogle),
     )
 
     @Volatile private var useGeocoder = false
 
     val isGoogleConfigured: Boolean get() = google.isConfigured
-    override val isConfigured: Boolean get() = directory != null || publicPlaces != null ||
+    override val isConfigured: Boolean get() = directory != null ||
         geocoder.isConfigured || (isGoogleConfigured && googleAllowed())
 
     override suspend fun search(query: String): List<AddressSuggestion> {
@@ -85,29 +80,18 @@ class AddressAutocompleteRepository internal constructor(
                     LocationSuggestionSource.Google -> AddressSuggestionSource.Google
                     LocationSuggestionSource.AndroidGeocoder -> AddressSuggestionSource.AndroidGeocoder
                     LocationSuggestionSource.Copenhagen -> AddressSuggestionSource.Copenhagen
-                    LocationSuggestionSource.PublicPlace -> AddressSuggestionSource.PublicPlace
                     LocationSuggestionSource.ExistingPlace -> error("Unexpected saved place in address search")
                 },
                 resolvedAddress = suggestion.resolvedAddress,
                 latitude = suggestion.latitude,
                 longitude = suggestion.longitude,
-                suggestedRadiusM = suggestion.suggestedRadiusM,
             )
         }
     }
 
     private suspend fun predictions(text: String): List<LocationSuggestion> {
         val streets = directory?.search(text).orEmpty()
-        val names = publicPlaces?.search(text).orEmpty()
-        if (streets.isNotEmpty() || names.isNotEmpty()) {
-            val byName = names.firstOrNull()?.primaryText?.equals(text, ignoreCase = true) == true
-            return when {
-                streets.isEmpty() -> names
-                names.isEmpty() -> streets
-                byName -> names.take(4) + streets
-                else -> streets.take(4) + names + streets.drop(4)
-            }
-        }
+        if (streets.isNotEmpty()) return streets
         if (!isGoogleConfigured || !googleAllowed() || useGeocoder) {
             return if (geocoder.isConfigured) geocoder.search(text) else emptyList()
         }
@@ -134,7 +118,6 @@ class AddressAutocompleteRepository internal constructor(
             AddressSuggestionSource.Google -> google
             AddressSuggestionSource.AndroidGeocoder -> geocoder
             AddressSuggestionSource.Copenhagen -> requireNotNull(directory)
-            AddressSuggestionSource.PublicPlace -> requireNotNull(publicPlaces)
             AddressSuggestionSource.Local -> error("Saved places resolve separately")
         }
         val resolved = provider.resolve(

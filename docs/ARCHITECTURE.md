@@ -66,12 +66,11 @@ Cross-module mechanics that would otherwise drift between feature capsules are o
   `PendingIntent` flags, posting/cancellation and common alarm scheduling/fallbacks. Feature
   modules still own *when* an alert/reminder should fire, its domain text and any genuinely
   specialized behavior such as Timer full-screen alarms.
-- `:core:location` owns saved, offline, Google and Android suggestion providers, the
-  [Copenhagen catalog](../core/location/ADDRESSES.md), spatial index and footprint calculations.
-  People uses saved places. Places searches the offline catalog first and routes selections
-  back to their source. The feature owns provider preferences, optional public feed downloads,
-  per-profile tags, geofence registration, notification choices and visit transactions.
-  Public snapshots contain no private records. The existing OsmAnd bridge displays maps.
+- `:core:location` owns saved, Google and Android suggestion providers, the
+  [offline street address index](../core/location/ADDRESSES.md) and radius estimates.
+  The user saves places explicitly. The feature owns per-profile tags, geofence
+  registration for active saved places, notification choices and visit transactions.
+  The existing OsmAnd bridge displays maps. Archive retains places with visit history.
 - `:core:hub-context` owns `HubSearchQuery`, `HubSearchEngine` and the canonical saved-search
   store. Feature `HubEntityAdapter.search` methods remain bounded domain providers; cross-module
   filtering, ranking and saved-query representation are shared.

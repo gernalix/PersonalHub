@@ -3229,17 +3229,9 @@
       "source": "place_geofence_transition_log",
       "columns": ["place_uuid"],
       "discriminator_columns": ["place_uuid"],
-      "target_contract": "places.uuid or a historical alias for local rules, external catalog ID for osm:* public candidates",
+      "target_contract": "places.uuid or a historical alias for local rules",
       "navigation": "dispatch_and_reverse_filter",
       "description": "Luogo del geofence. Nelle nuove righe bucket conserva il timestamp con segno invertito. Le righe storiche conservano il numero di intervallo. ENTER, DWELL ed EXIT sono segnali. Risolvere una proposta preserva bucket e registra in created_at il momento della decisione."
-    },
-    {
-      "source": "hub_preferences",
-      "columns": ["namespace"],
-      "discriminator_columns": ["namespace"],
-      "target_contract": "places.collection.v1:<uuid> identifies places.uuid or the retained hub_entity_aliases.alias_canonical_id after a merge",
-      "navigation": "dispatch_and_reverse_filter",
-      "description": "Explicit collection choice in the profile. The history marker is only effective with archived=1. A batch identifies a reversible offline change."
     },
     {
       "source": "finance_attachments",
@@ -3383,7 +3375,7 @@
       ],
       "target_contract": "source-dependent; consult module registry and lifecycle",
       "navigation": "dispatch_and_reverse_filter",
-      "description": "Proprietario specifico del modulo, non identificabile con una sola tabella SQL. Per Google Timeline, più place ID possono puntare allo stesso places.uuid; la fusione rialloca i link senza cambiare owner_id."
+      "description": "Proprietario specifico del modulo, non identificabile con una sola tabella SQL. I collegamenti alle visite conservano il contesto dei candidati. La fusione rialloca i link senza cambiare owner_id."
     },
     {
       "source": "since_when_counters",

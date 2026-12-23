@@ -237,27 +237,25 @@ responsabilità in `docs/ALERTS.md`. Consegna Android verificata soltanto
 sull'AVD isolato, non sull'installazione personale.
 
 
-## Catalogo locale, raggi e scelta della visita del 14 dicembre 2026
+## Places usa i luoghi salvati dall’utente
 
-Places → Public permette di cercare i luoghi dell’area di Copenaghen. I
-[dati pubblici](../core/location/ADDRESSES.md) includono punti, contorni
-quando disponibili e indirizzi. L’apertura della mappa resta affidata a OsmAnd.
-La ricerca prova prima i dati locali. I due consensi per aggiornare il catalogo
-e usare Google Places sono indipendenti e disattivati all’origine.
+Saved contiene i luoghi attivi. Archive conserva le schede e la cronologia
+delle visite. Un singolo evento, anche importato o parziale, impedisce di
+cancellare il luogo. L’archiviazione impedisce nuovi rilevamenti e permette
+di riattivare il luogo senza perdere le scelte individuali.
 
-Le regole dei tag si applicano a tutti i luoghi salvati. Il raggio deriva
-dall’estensione rilevata oppure dalla tipologia. I vecchi valori mancanti o
-pari al precedente default di 75 m possono essere adattati. Le nuove scelte
-manuali, anche a 75 m, prevalgono. Per i contorni disponibili il rilevamento
-verifica la posizione rispetto al bordo tenendo conto della precisione.
+L’inserimento richiede un salvataggio esplicito. La ricerca di un
+[indirizzo](../core/location/ADDRESSES.md), una sosta e la ricezione di
+un segnale esterno non creano luoghi. La ricerca Google per gli indirizzi
+resta facoltativa. Il catalogo di destinazioni, gli aggiornamenti periodici
+e le importazioni Maps e Timeline sono dismessi. La pulizia dei riferimenti
+tecnici nel profilo richiede backup e [Data Bridge](DATA_BRIDGE.md).
 
-Nella versione privata il riconoscimento dei luoghi pubblici richiede i
-permessi e le visite automatiche. Condivide il limite Android con i luoghi
-personali. Una sosta attendibile e univoca può creare il luogo e la visita.
-Quando serve conferma, la notifica apre l’elenco completo dei candidati.
-Scegliere un luogo o confermare “Save and check in”
-registra la visita all’ora della rilevazione. “None of these” la rifiuta.
-Aggiungere un luogo direttamente dal catalogo resta indipendente dalle visite.
+Le regole dei tag e dei raggi usano nome e metadati del luogo salvato.
+Il raggio esplicito prevale. I check-in automatici si applicano ai soli
+luoghi attivi. Quando serve conferma, la notifica offre i candidati salvati.
+Scegliere un luogo o confermare “Save and check in” registra la visita
+all’ora della rilevazione. “None of these” la rifiuta.
 
 ## Ingressi manuali e affidabilità del geofence
 
@@ -283,8 +281,7 @@ visita. La modalità di conferma esplicita resta disponibile.
 
 ## Geofence di Luoghi attivo per impostazione predefinita
 
-La versione privata attiva il rilevamento per i luoghi salvati, anche dopo un
-import dalla cronologia. Il controllo generale, i permessi Android e le scelte
+La versione privata attiva il rilevamento per i luoghi salvati. Il controllo generale, i permessi Android e le scelte
 individuali continuano a determinare la registrazione effettiva. Un luogo
 archiviato o senza coordinate valide resta fuori dalla registrazione. Il
 ripristino completa le configurazioni mancanti e riattiva i vecchi valori
@@ -303,14 +300,7 @@ degli slot disponibili può lasciare temporaneamente luoghi fuori dalla
 selezione. Il rinnovo usa eventi di Play Services e un fix su richiesta per
 l'ancoraggio iniziale.
 
-## Places, ricerche Maps e rinnovo di zona
-
-L'azione di import Places accetta anche Google Takeout **My Activity → Maps** in
-JSON. Crea un luogo con geofence logicamente attivo quando la ricerca indica un
-pin nelle coordinate del link. Il centro della mappa, il contesto della ricerca
-(`locationInfos`) e il solo nome non identificano un punto da monitorare.
-L'import mantiene backup e deduplicazione e non genera eventi di visita. I
-record Timeline con visite continuano a seguire il percorso precedente.
+## Places e rinnovo di zona
 
 Oltre 100 luoghi eleggibili, 99 slot sono per i luoghi e uno per il macro-geofence.
 Il raggio obiettivo è 1 km. Si accorcia fino a 200 m in prossimità delle zone
@@ -320,7 +310,7 @@ visita aperta precede comunque la classifica. Solo i geofence aggiunti,
 rimossi o modificati sono aggiornati in Play Services.
 
 All'EXIT del macro si applica il fix più recente disponibile. All'avvio, dopo
-modifiche del catalogo o se il fix di uscita è obsoleto, si usa prima la cache e
+modifiche dei luoghi salvati o se il fix di uscita è obsoleto, si usa prima la cache e
 poi una singola richiesta in modalità bilanciata con timeout. In assenza di una
 posizione utile, WorkManager riprova con backoff da due minuti. In aree molto
 dense e durante spostamenti più rapidi della consegna dei segnali Android, un
@@ -328,5 +318,4 @@ luogo può restare fuori dagli slot fino al prossimo rinnovo. La UI mostra il
 conteggio del monitoraggio. Le prove AVD verificano eventi e registrazioni,
 senza misurare il consumo del dispositivo fisico.
 
-- [Google My Activity: formato di esportazione](https://developers.google.com/data-portability/schema-reference/my_activity)
 - [Android: geofence ampi e rinnovo dei geofence locali](https://developer.android.com/develop/sensors-and-location/location/battery/scenarios#long_running_background_location_updates_tied_to_geographical_areas)

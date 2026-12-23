@@ -171,7 +171,6 @@ fun PlaceDetailScreen(
                         PlaceCollection.entries.filterNot { it == collection }.forEach { target ->
                             val label = when (target) {
                                 PlaceCollection.SAVED -> R.string.places_save_place
-                                PlaceCollection.HISTORICAL -> R.string.places_move_to_history
                                 PlaceCollection.ARCHIVE -> R.string.places_archive_place
                             }
                             FilledTonalButton(onClick = { onMove(target) }, modifier = Modifier.fillMaxWidth()) {

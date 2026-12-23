@@ -83,7 +83,7 @@ abstract class PlacesQaScenario {
         compose.onNodeWithTag("places-import-google-timeline").assertDoesNotExist()
         compose.onNodeWithTag("places-merge").assertDoesNotExist()
         compose.onNodeWithTag("places-home-menu").performClick()
-        compose.onNodeWithTag("places-import-google-timeline").assertIsDisplayed()
+        compose.onNodeWithTag("places-import-google-timeline").assertDoesNotExist()
         compose.onNodeWithTag("places-merge").assertIsDisplayed()
         compose.onNodeWithTag("places-where-was-i").assertIsDisplayed().performClick()
         compose.onNodeWithText(context.getString(PlacesR.string.close)).performClick()

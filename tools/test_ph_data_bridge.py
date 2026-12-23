@@ -59,11 +59,15 @@ class DataBridgeTests(unittest.TestCase):
                 )
                 self.assertEqual(check.returncode == 0, valid)
 
-    def test_rehearsal_timeout_is_scoped_to_history(self):
-        for action in ("places.import_history", "places.revert_import_history", "places.merge"):
+    def test_places_review_needs_no_input(self):
+        self.assertIn("places_review", bridge.COMMANDS)
+        self.assertEqual(bridge.payload("places_review", None), b'{"cmd":"places_review"}')
+
+    def test_rehearsal_timeout_is_scoped_to_retirement(self):
+        for action in ("places.retire_imports", "places.import_history", "places.merge"):
             body = json.dumps({"changes": [{"action": action}]}).encode()
             for cmd in ("preview", "apply", "read"):
-                expected = 16 if action == "places.merge" or cmd == "read" else 130
+                expected = 130 if action == "places.retire_imports" and cmd != "read" else 16
                 self.assertEqual(expected, bridge.response_timeout(bridge.payload(cmd, io.BytesIO(body))))
 
     def test_socket_success_and_disconnection_cleanup(self):

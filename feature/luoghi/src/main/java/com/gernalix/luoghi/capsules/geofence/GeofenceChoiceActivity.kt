@@ -23,8 +23,6 @@ import com.gernalix.luoghi.PlaceFormState
 import com.gernalix.luoghi.PlaceLocationSource
 import com.gernalix.luoghi.R
 import com.gernalix.luoghi.data.PlaceEntity
-import com.gernalix.luoghi.ui.place.AddressResultsCredit
-import com.gernalix.luoghi.capsules.addressautocomplete.AddressSuggestionSource
 import com.gernalix.luoghi.ui.theme.LuoghiTheme
 import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.database.DatabaseStartupGate
@@ -124,16 +122,13 @@ private fun VisitChoiceDialog(choice: GeofenceChoice, onClose: () -> Unit, onAdd
                                         val lat = place.lat
                                         val lon = place.lon
                                         val details = place.address?.takeIf { it.isNotBlank() }
-                                            ?: if (lat != null && lon != null) stringResource(R.string.public_coords, lat, lon) else ""
+                                            ?: if (lat != null && lon != null) stringResource(R.string.place_coordinates, lat, lon) else ""
                                         Text(details)
                                     },
                                     modifier = Modifier.testTag("candidate-${place.uuid}")
                                         .clickable(enabled = !busy) { decide(place.uuid) },
                                 )
                                 HorizontalDivider()
-                            }
-                            if (candidates.any { it.uuid.startsWith("osm:") }) {
-                                item { AddressResultsCredit(AddressSuggestionSource.PublicPlace) }
                             }
                         }
                     }

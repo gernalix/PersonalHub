@@ -1,9 +1,5 @@
 package com.gernalix.personalhub.core.location
 
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.min
-
 /** Radius in metres. A known footprint wins within sensible bounds for that destination.
  * Maps without outlines use a type estimate. GPS accuracy is applied separately at detection. */
 object PlaceRadius {
@@ -36,40 +32,4 @@ object PlaceRadius {
         }
         return (extent.coerceAtMost(maximum) + 4).coerceIn(15, maximum)
     }
-
-    internal const val NORTH = 111_195.0
-    internal fun east(latitude: Double) = NORTH * cos(Math.toRadians(latitude))
-}
-
-/** Signed distance from a fix to the nearest mapped edge. Negative inside, positive outside.
- * Coordinates are metre offsets from the venue point. Slashes separate disconnected lines. */
-fun PublicPlace.boundaryDistanceM(lat: Double, lon: Double): Double? {
-    if (outline.isEmpty()) return null
-    val x = (lon - longitude) * PlaceRadius.east(latitude)
-    val y = (lat - latitude) * PlaceRadius.NORTH
-    var inside = false
-    var nearest = Double.POSITIVE_INFINITY
-    for (line in outline.splitToSequence('/')) {
-        var first = true
-        var a = 0.0
-        var b = 0.0
-        for (vertex in line.splitToSequence(';')) {
-            val c = vertex.substringBefore(',').toDouble()
-            val d = vertex.substringAfter(',').toDouble()
-            if (!first) {
-                val dx = c - a
-                val dy = d - b
-                if ((b > y) != (d > y) && x < a + dx * (y - b) / dy) inside = !inside
-                val length2 = dx * dx + dy * dy
-                if (length2 > 0.0) {
-                    val t = (((x - a) * dx + (y - b) * dy) / length2).coerceIn(0.0, 1.0)
-                    nearest = min(nearest, hypot(x - a - t * dx, y - b - t * dy))
-                }
-            }
-            a = c
-            b = d
-            first = false
-        }
-    }
-    return if (!nearest.isFinite()) null else if (inside) -nearest else nearest
 }

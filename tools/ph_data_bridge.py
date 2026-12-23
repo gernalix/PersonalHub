@@ -28,7 +28,7 @@ DOMAIN = b"PersonalHub Data Bridge v1\0"
 MAX_REQUEST = 32 * 1024
 MAX_RESPONSE = 512 * 1024
 APP = "com.gernalix.personalhub"
-COMMANDS = ("public-key", "pair", "status", "schema", "search", "read", "preview", "apply", "latest", "receipt", "verify", "undo", "geofence_history")
+COMMANDS = ("public-key", "pair", "status", "schema", "places_review", "search", "read", "preview", "apply", "latest", "receipt", "verify", "undo", "geofence_history")
 EXIT_CODES = {
     "invalid_request": 2, "unsupported_command": 2, "unsupported_action": 2,
     "unsupported_entity": 2, "duplicate_target": 2,
@@ -160,7 +160,7 @@ def response_timeout(body: bytes) -> int:
     changes = request.get("changes")
     if (request.get("cmd") in ("preview", "apply") and isinstance(changes, list) and len(changes) == 1
             and isinstance(changes[0], dict)
-            and changes[0].get("action") in ("places.import_history", "places.revert_import_history")):
+            and changes[0].get("action") == "places.retire_imports"):
         return 130  # The device validates a consistent snapshot and rehearses on a copy.
     return 16
 
@@ -215,7 +215,7 @@ def unique_object(pairs: list[tuple]) -> dict:
 
 def payload(command: str, stdin) -> bytes:
     params = {}
-    if command not in ("status", "schema", "latest"):
+    if command not in ("status", "schema", "latest", "places_review"):
         try:
             raw = stdin.read(MAX_REQUEST + 1)
             if len(raw) > MAX_REQUEST:

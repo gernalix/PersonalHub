@@ -12,8 +12,8 @@ internal fun HubPlaceAddress.placeFields(): List<HubValue> = buildList {
     val info = metadata ?: return@buildList
     val brand = (info.optJSONObject("extratags")?.opt("brand") as? String)?.trim().orEmpty()
     val provider = (info.opt("name") as? String).orEmpty()
-    // A reverse geocoder can return a neighbouring shop. Require a verified catalog or name match.
-    if (!info.has("catalog_id") && (name.isBlank() || listOf(provider, brand).none { hubValueName(it) == hubValueName(name) })) {
+    // A reverse geocoder can return a neighbouring shop. Require a name match.
+    if (name.isBlank() || listOf(provider, brand).none { hubValueName(it) == hubValueName(name) }) {
         return@buildList
     }
     val category = (info.opt("category") as? String).orEmpty()
@@ -94,8 +94,8 @@ internal fun HubPlaceAddress.extraLocationValues(): List<HubValue> = buildList {
         attribute("district", R.string.links_district, area, "city_district","district",scope="$nation/${hubValueName(city)}")
     }
     val extra = info.optJSONObject("extratags")
-    if (!info.has("catalog_id") && (name.isBlank() || listOf(info.optString("name"), extra?.optString("brand").orEmpty())
-        .none { hubValueName(it) == hubValueName(name) })) return@buildList
+    if (name.isBlank() || listOf(info.optString("name"), extra?.optString("brand").orEmpty())
+        .none { hubValueName(it) == hubValueName(name) }) return@buildList
     attribute("category", R.string.links_category, info, "category","class")
     attribute("operator", R.string.links_operator, extra, "operator")
     attribute("cuisine", R.string.links_cuisine, extra, "cuisine")

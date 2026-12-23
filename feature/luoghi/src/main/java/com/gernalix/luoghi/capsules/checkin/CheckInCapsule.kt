@@ -26,8 +26,8 @@ class CheckInCapsule(
     fun choosePlace(places: List<PlaceEntity>, location: LocationSample): CheckInMatchDecision =
         CheckInPolicy.choosePlace(places, location)
 
-    internal suspend fun chooseMappedPlace(places: List<PlaceEntity>, location: LocationSample): CheckInMatchDecision =
-        choosePlace(repository.insideMappedPlaces(places, location), location)
+    internal fun chooseMappedPlace(places: List<PlaceEntity>, location: LocationSample): CheckInMatchDecision =
+        choosePlace(places.filterNot { it.archived }, location)
 
     suspend fun checkIn(
         placeUuid: String,

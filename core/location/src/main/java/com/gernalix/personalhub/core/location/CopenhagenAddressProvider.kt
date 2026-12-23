@@ -2,6 +2,7 @@ package com.gernalix.personalhub.core.location
 
 import android.content.Context
 import java.io.IOException
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -12,14 +13,10 @@ class CopenhagenAddressProvider(context: Context) : LocationSuggestionProvider {
     private val app = context.applicationContext
 
     // Parse only the street index up front. House numbers and coordinates stay packed until matched.
-    private var loadedAt = -1L
-    private var cached = emptyList<Street>()
-    @Synchronized private fun streets(): List<Street> {
-        val stamp = PlaceCatalogFile.ADDRESSES.updatedAt(app)
-        if (stamp == loadedAt) return cached
-        cached = try {
-            PlaceCatalogFile.ADDRESSES.read(app) { stream ->
-                stream.bufferedReader().useLines { lines ->
+    private val streets by lazy {
+        try {
+            app.assets.open("addresses/copenhagen.tsv.gzip").use { asset ->
+                GZIPInputStream(asset).bufferedReader().useLines { lines ->
                     lines.map { line ->
                         val row = line.split('\t', limit = 3)
                         require(row.size == 3 && row.all(String::isNotBlank))
@@ -30,8 +27,6 @@ class CopenhagenAddressProvider(context: Context) : LocationSuggestionProvider {
         } catch (_: IOException) {
             emptyList() // A missing asset must not prevent a platform lookup.
         }
-        loadedAt = stamp
-        return cached
     }
 
     override suspend fun search(query: String): List<LocationSuggestion> = withContext(Dispatchers.IO) {
@@ -40,7 +35,7 @@ class CopenhagenAddressProvider(context: Context) : LocationSuggestionProvider {
         val district = searchKey(query.substringAfter(',', "").substringBefore(','))
         val number = input.substringAfterLast(' ', "").takeIf { it.firstOrNull()?.isDigit() == true }
         val road = if (number == null) input else input.substringBeforeLast(' ')
-        val candidates = streets().asSequence().filter { street ->
+        val candidates = streets.asSequence().filter { street ->
             (street.key == road || (number == null && street.key.startsWith(road))) &&
                 (district.isEmpty() || searchKey(street.district).contains(district))
         }
@@ -85,5 +80,8 @@ class CopenhagenAddressProvider(context: Context) : LocationSuggestionProvider {
 
     private companion object {
         const val LIMIT = 6
+        private val separators = Regex("[^\\p{L}\\p{N}]+")
+        private fun searchKey(value: String): String = value.lowercase().replace(separators, " ").trim()
+            .replace('ø', 'o').replace('å', 'a').replace("æ", "ae")
     }
 }

@@ -18,7 +18,6 @@ data class PlaceMutation(
     val sourceApp: String = "Luoghi",
     // A null value leaves existing assignments alone. An empty set clears them.
     val tagNames: Set<String>? = emptySet(),
-    val publicPlaceId: String? = null,
     val explicitRadius: Boolean = radiusM != null,
 )
 
@@ -29,7 +28,7 @@ internal enum class PlaceEditConflict { Missing, Changed, Duplicate }
 internal class PlaceEditRejected(val conflict: PlaceEditConflict) : IllegalStateException(conflict.name)
 
 class PlacesCapsule(private val repository: PlaceRepository) {
-    internal val collectionSnapshot = repository.collectionSnapshot
+    internal val allPlaces = repository.allPlaces
     internal suspend fun changeCollection(uuid: String, destination: PlaceCollection) =
         repository.changeCollection(uuid, destination)
 

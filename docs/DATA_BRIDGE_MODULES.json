@@ -82,11 +82,11 @@
       },
       "bridge_actions": [
         "places.merge",
-        "places.import_history",
-        "places.revert_import_history"
+        "places.retire_imports"
       ],
       "bridge_read_commands": [
-        "geofence_history"
+        "geofence_history",
+        "places_review"
       ],
       "namespace_references": [
         "places.geofence.learning.v1"

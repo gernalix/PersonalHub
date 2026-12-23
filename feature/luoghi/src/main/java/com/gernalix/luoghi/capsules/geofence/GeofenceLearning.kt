@@ -174,7 +174,7 @@ internal class GeofenceLearning(private val db: PersonalHubDatabase) {
             return distance(place, sample)?.let { it + accuracy <= CheckInPolicy.effectiveRadiusM(place) } == true
         }
 
-        /** These names are placeholders emitted by historical/current Maps imports.
+        /** These names are placeholders emitted by legacy Maps imports.
          * They may still represent legitimate saved places. Never merge them,
          * remove their geofences, or use their name alone as evidence for auto-arrival.
          */

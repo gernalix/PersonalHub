@@ -13,7 +13,6 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-data class PlaceCollectionRow(@Embedded val place: PlaceEntity, val collectionJson: String?)
 
 private const val ACTIVE_RULES = """
     SELECT c.* FROM place_geofence_configs c JOIN places p ON p.uuid = c.place_uuid
@@ -57,27 +56,16 @@ data class CheckInAttemptDiagnostic(
     val candidates: List<CheckInAttemptCandidateEntity>,
 )
 
-/** Inputs for local classification, including archived imports. No notes or photos needed. */
+/** Inputs for local classification, including the manual archive. No notes or photos needed. */
 data class PlaceClassificationInput(val uuid: String, val nickname: String, val lat: Double?, val lon: Double?)
 
 @Dao
 interface PlaceDao {
-    @Query("""
-        SELECT p.*, h.json AS collectionJson FROM places p
-        LEFT JOIN hub_preferences h ON h.namespace = 'places.collection.v1:' || p.uuid
-        ORDER BY p.updated_at DESC, p.nickname COLLATE NOCASE ASC
-    """)
-    fun observePlaceCollections(): Flow<List<PlaceCollectionRow>>
+    @Query("SELECT * FROM places ORDER BY updated_at DESC, nickname COLLATE NOCASE ASC")
+    fun observeAllPlaces(): Flow<List<PlaceEntity>>
 
     @Query("UPDATE places SET archived = :inactive WHERE uuid = :uuid AND archived <> :inactive")
     suspend fun setPlaceInactive(uuid: String, inactive: Boolean): Int
-
-    @Query("INSERT OR REPLACE INTO hub_preferences(namespace, json) VALUES ('places.collection.v1:' || :uuid, :state)")
-    suspend fun putPlaceCollection(uuid: String, state: String)
-
-    @Query("SELECT alias_canonical_id FROM hub_entity_aliases WHERE canonical_id IN (SELECT uuid FROM places)")
-    suspend fun mergedPlaceIds(): List<String>
-
 
     @Query("SELECT uuid, nickname, lat, lon FROM places ORDER BY uuid")
     fun observeClassificationInputs(): Flow<List<PlaceClassificationInput>>
@@ -205,12 +193,6 @@ interface PlaceDao {
 
     @Query("SELECT * FROM place_geo_metadata ORDER BY place_uuid")
     fun observeGeoMetadata(): Flow<List<PlaceGeoMetadataEntity>>
-
-    @Query("SELECT * FROM place_geo_metadata WHERE place_uuid IN (:ids) AND source = 'OpenStreetMap / Fødevarestyrelsen'")
-    suspend fun catalogSnapshots(ids: List<String>): List<PlaceGeoMetadataEntity>
-
-    @Query("SELECT raw_json FROM place_geo_metadata WHERE source = 'OpenStreetMap / Fødevarestyrelsen'")
-    suspend fun publicPlaceSnapshots(): List<String>
 
     @Query("""
         SELECT places.* FROM places
@@ -346,6 +328,9 @@ interface PlaceDao {
         recalculateStatsBaselinesBlocking()
         return id
     }
+
+    @Query("SELECT EXISTS(SELECT 1 FROM place_events WHERE place_id = :uuid)")
+    suspend fun hasPlaceEvents(uuid: String): Boolean
 
     @Query("SELECT * FROM place_events ORDER BY timestamp DESC, id DESC")
     fun observeEvents(): Flow<List<PlaceEventEntity>>

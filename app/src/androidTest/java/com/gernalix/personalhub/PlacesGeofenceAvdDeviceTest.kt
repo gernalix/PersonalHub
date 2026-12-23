@@ -1,11 +1,9 @@
 package com.gernalix.personalhub
 
 import android.app.NotificationManager
-import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.provider.MediaStore
 import android.util.Log
 import androidx.room.withTransaction
 import androidx.work.WorkInfo
@@ -20,7 +18,6 @@ import com.gernalix.luoghi.capsules.geofence.PlaceGeofenceReceiver
 import com.gernalix.luoghi.capsules.geofence.PlaceGeofenceResult
 import com.gernalix.luoghi.capsules.geofence.PlaceGeofenceTransition
 import com.gernalix.luoghi.capsules.location.LocationSample
-import com.gernalix.luoghi.data.GoogleTimelineImport
 import com.gernalix.luoghi.data.PlaceDao
 import com.gernalix.luoghi.data.PlaceEntity
 import com.gernalix.luoghi.data.PlaceGeofenceConfigEntity
@@ -87,26 +84,21 @@ class PlacesGeofenceAvdDeviceTest {
             }
             Log.i(TAG, "Defaults restored for legacy Casa, Biblioteca and Archivio; explicit opt-out excluded")
 
-            val search = importMapsActivityFromPicker(device, dao)
-            val repeat = GoogleTimelineImport.importFrom(context, mapsActivityFixture.byteInputStream())
-            assertEquals(0, repeat.visits)
-            assertEquals(0, repeat.places)
-            assertNull(repeat.backupFile)
-
-            val library = repo.savePlace(null, "Biblioteca QA", null, 36.04, -30.0, 210.0, null, null)
-            val imported = GoogleTimelineImport.importFrom(context, timelineFixture.byteInputStream())
-            assertEquals(1, imported.visits)
-            val archive = dao.listAllPlacesForBackup().single { it.nickname == "Archivio QA" }
-            assertEquals("Google Timeline", archive.sourceApp)
-            assertTrue(archive.archived)
+            val search = legacyPlace("Solo ricerca QA", 36.4, 75.0).copy(archived = true)
+            val archive = legacyPlace("Archivio QA", 36.105, 75.0).copy(archived = true)
+            database.withTransaction {
+                dao.upsertPlace(search)
+                dao.upsertPlace(archive)
+            }
+            val library = repo.savePlace(null, "Biblioteca QA", null, 36.04, -30.0, 210.0, null, "Luoghi")
             dao.restoreGeofenceDefaults(System.currentTimeMillis())
             assertNull(dao.geofenceConfig(archive.uuid))
             assertNull(dao.geofenceConfig(search.uuid))
             for (place in listOf(archive, search)) assertEquals(1, repo.archivePlace(place.uuid, archived = false))
-            assertEquals(listOf("CHECK_IN", "CHECK_OUT"), dao.listEvents().sortedBy { it.timestamp }.map { it.eventType })
+            assertTrue(dao.listEvents().isEmpty())
             val ids = legacy.map { it.uuid } + listOf(library, archive.uuid, search.uuid)
             assertTrue(ids.all { dao.geofenceConfig(it)?.enabled == true })
-            await("all six fences registered after saving imported places", providers, OUTSIDE) {
+            await("all six fences registered after restoring saved places", providers, OUTSIDE) {
                 val dump = geofencer()
                 ids.all { registered(dump, it) } && !registered(dump, optedOut.uuid)
             }
@@ -353,7 +345,7 @@ class PlacesGeofenceAvdDeviceTest {
             Log.i(TAG, "QUICK screen-off checkout notification latency_ms=$latency; adaptive evidence; no native fence; no automatic visit mutation")
             confirmQuestion()
             hold(longitude + 0.004, 20_000L) { dao.listEvents().size == 2 && question == null && !monitoring() }
-            assertEquals(listOf("CHECK_IN", "CHECK_OUT"), dao.listEvents().sortedBy { it.timestamp }.map { it.eventType })
+            assertTrue(dao.listEvents().isEmpty())
             assertEquals(1, dao.listGeofenceTransitionLogForBackup().count { it.transition == "EXIT_ADAPTIVE" })
             Log.i(TAG, "QUICK confirmation recorded once; foreground monitoring stopped")
         } finally {
@@ -807,46 +799,6 @@ class PlacesGeofenceAvdDeviceTest {
         check(!shell("dumpsys location").contains("provider [mock]"))
     }
 
-    private suspend fun importMapsActivityFromPicker(device: UiDevice, dao: PlaceDao): PlaceEntity {
-        val filename = "Maps-MyActivity-QA-${UUID.randomUUID()}.json"
-        val resolver = context.contentResolver
-        val fixture = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }))
-        try {
-            requireNotNull(resolver.openOutputStream(fixture)).use { it.write(mapsActivityFixture.toByteArray()) }
-            assertEquals(1, resolver.update(fixture,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null))
-            shell("am start -n ${context.packageName}/com.gernalix.personalhub.shortcut.PlacesShortcutActivity")
-            val appImport = requireNotNull(device.wait(Until.findObject(By.text("Import Google Maps or Timeline (JSON)")), 25_000))
-            appImport.click()
-            var file = device.wait(Until.findObject(By.text(filename)), 5_000)
-            if (file == null) {
-                val roots = device.wait(Until.findObject(By.desc("Show roots")), 10_000)
-                    ?: device.findObject(By.desc("Open from"))
-                requireNotNull(roots).click()
-                requireNotNull(device.wait(Until.findObject(By.text("Downloads")), 10_000)).click()
-                file = device.wait(Until.findObject(By.text(filename)), 15_000)
-            }
-            requireNotNull(file).click()
-            assertTrue(device.wait(Until.hasObject(By.textContains("Imported 0 visits and 1 places")), 25_000))
-            val search = dao.listAllPlacesForBackup().single { it.nickname == "Solo ricerca QA" }
-            assertEquals("Google Maps", search.sourceApp)
-            assertTrue(search.archived)
-            assertNull(dao.geofenceConfig(search.uuid))
-            assertTrue(dao.listEvents().isEmpty())
-            requireNotNull(device.findObject(By.text("OK"))).click()
-            assertTrue(device.pressHome())
-            Log.i(TAG, "Places import button and Android file picker read Maps MyActivity.json: one historical place, zero visit events")
-            return search
-        } finally {
-            resolver.delete(fixture, null, null)
-        }
-    }
-
     private suspend fun verifyOverlap(
         dao: PlaceDao, repo: PlaceRepository, home: String, library: String, providers: List<String>,
     ) {
@@ -1025,14 +977,5 @@ class PlacesGeofenceAvdDeviceTest {
     private companion object {
         const val TAG = "PlacesGeofenceAvd"
         const val OUTSIDE = 36.15
-        val mapsActivityFixture = """
-            [{"header":"Maps","title":"Searched for Solo ricerca QA","titleUrl":"https://www.google.com/maps/search/?api=1&query=36.400000%2C-30.0",
-            "time":"2025-03-09T10:00:00Z","products":["Maps"],"activityControls":["Web & App Activity"]}]
-        """.trimIndent()
-        val timelineFixture = """
-            {"semanticSegments":[{"startTime":"2025-03-09T10:00:00Z","endTime":"2025-03-09T11:00:00Z",
-            "visit":{"topCandidate":{"placeId":"ChIJ_SYNTHETIC_GEOFENCE_QA_ARCHIVE","placeName":"Archivio QA",
-            "placeLocation":{"latLng":"36.105°, -30°"}}}}]}
-        """.trimIndent()
     }
 }

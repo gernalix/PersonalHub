@@ -1,10 +1,9 @@
 package com.gernalix.luoghi.capsules.places
 
-import com.gernalix.personalhub.core.location.PublicPlace
 import java.text.Normalizer
 import org.json.JSONObject
 
-/** User tags are data. Use the same Italian vocabulary for public results and saved Places. */
+/** User tags are data. Use the same Italian vocabulary for saved places. */
 object PlaceAutoTags {
     private val punctuation = Regex("[^\\p{L}\\p{N}]+")
     private fun key(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC)
@@ -101,49 +100,7 @@ object PlaceAutoTags {
         "highway" to "trasporti",
     )
 
-    fun from(place: PublicPlace): Set<String> = classify(place.name, place.category, place.type, place.brand)
-
-    /**
-     * A saved name can identify a brand without identifying a branch. Intersect the labels
-     * across matching businesses and keep no location data. Do not guess a category for an
-     * ambiguous name, a personal nickname, or a common short abbreviation.
-     */
-    fun recurringTags(places: List<PublicPlace>, names: Collection<String>): Map<String, Set<String>> {
-        val keys = names.map(::key).filterTo(hashSetOf()) { it.length >= 3 }
-        if (keys.isEmpty()) return emptyMap()
-        val index = recurringIndex(places)
-        return buildMap { for (word in keys) index[word]?.let { put(word, it) } }
-    }
-
-    private var indexed: java.lang.ref.WeakReference<List<PublicPlace>>? = null
-    private var common: Map<String, Set<String>> = emptyMap()
-
-    // The immutable public snapshot changes only after an update. Keep no personal names here.
-    @Synchronized private fun recurringIndex(places: List<PublicPlace>): Map<String, Set<String>> {
-        if (indexed?.get() === places) return common
-        val first = HashMap<String, PublicPlace>()
-        val result = HashMap<String, Set<String>>()
-        for (place in places) {
-            if (place.missingSince != 0L || place.name.isBlank()) continue
-            val business = key(place.brand)
-            val label = key(place.name)
-            for (word in listOf(business, label).distinct()) {
-                if (word.length < 3) continue
-                val other = first.putIfAbsent(word, place)
-                if (other == null && business != word) continue
-                val current = classify(word, place.category, place.type, word)
-                val previous = result[word] ?: other?.let { classify(word, it.category, it.type, word) }
-                result[word] = previous?.intersect(current) ?: current
-            }
-        }
-        indexed = java.lang.ref.WeakReference(places)
-        common = result.filterValues { it.size > 1 }
-        return common
-    }
-
-    fun fromSaved(name: String, metadata: String?, match: PublicPlace?,
-        recurring: Map<String, Set<String>> = emptyMap()): Set<String> {
-        if (match != null) return from(match)
+    fun fromSaved(name: String, metadata: String?): Set<String> {
         val label = key(name)
         if (label in setOf("casa", "home", "hjem")) return setOf("casa")
         if (label in setOf("lavoro", "work", "arbejde")) return setOf("lavoro")
@@ -153,10 +110,8 @@ object PlaceAutoTags {
         val brand = info?.optJSONObject("extratags")?.optString("brand").orEmpty()
         // A reverse geocoder can return the building next door. Only trust a matching business.
         val named = key(info?.optString("name").orEmpty())
-        val knownProvider = info?.has("catalog_id") == true
-        if (knownProvider || (named.isNotBlank() && (named == label || key(brand) == label) &&
-            (category in byCategory || type in byType))) return classify(name, category, type, brand)
-        recurring[label]?.let { return it }
+        if (named.isNotBlank() && (named == label || key(brand) == label) &&
+            (category in byCategory || type in byType)) return classify(name, category, type, brand)
         val words = label.split(' ').toSet()
         val inferred = when {
             words.any { it in groceries } -> "supermarket"

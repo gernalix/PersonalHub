@@ -55,7 +55,7 @@ private fun PlacesPreview(active: Boolean, narrow: Boolean = false) {
             onSortPlaces = { _, _ -> }, onPlaceQueryChange = {}, onRefreshLocation = {},
             onToggleTagFilter = {}, onExplore = {}, onGlobalMap = {}, onGlobalStats = {},
             onHistorySearch = {}, onOpenVisits = {}, onNewPlace = {}, onManualCheckIn = {},
-            onImportTimeline = {}, onMergePlaces = {},
+            onMergePlaces = {},
         )
     }
 }

@@ -107,11 +107,11 @@ class DataBridgeProvider : ContentProvider() {
             BridgeAuthorization.withGrant(app) { grant ->
                 bridgeRequire(BridgeProtocol.verifies(grant.key, challenge, body, proof), "authentication")
                 val request = BridgeProtocol.parse(body)
-                // Only a signed history operation needs time for a complete database rehearsal.
-                val history = grant.write && request.optString("cmd") in setOf("preview", "apply") &&
-                    BridgeOperations.hasHistoryAction(request)
-                rehearsing.set(history)
-                withTimeout(if (history) 120_000L else 12_000L) {
+                // Only a signed Places retirement needs time for a complete database rehearsal.
+                val retirement = grant.write && request.optString("cmd") in setOf("preview", "apply") &&
+                    BridgeOperations.hasRetirement(request)
+                rehearsing.set(retirement)
+                withTimeout(if (retirement) 120_000L else 12_000L) {
                     BridgeProtocol.success(BridgeOperations.execute(app, grant, request, body))
                 }
             }

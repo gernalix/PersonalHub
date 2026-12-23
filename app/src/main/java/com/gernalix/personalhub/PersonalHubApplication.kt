@@ -87,6 +87,7 @@ class PersonalHubApplication : Application(), Configuration.Provider {
     private fun prepareDatabase(): Boolean {
         // Retire persisted upload jobs even if database recovery blocks the UI or no Activity opens.
         traceStartup("PH.retireGitData") { RetiredGitDataWork.cancel(this) }
+        com.gernalix.luoghi.hub.PlacesProfileRuntime.retireCatalog(this)
         // This is the only cleanup boundary: no live transfer in this process yet.
         val stagingClean = runCatching {
             com.gernalix.personalhub.core.database.capsules.backup.BackupPrivateStaging.cleanupOnMainProcessStart(this)

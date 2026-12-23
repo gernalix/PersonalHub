@@ -133,10 +133,10 @@ risolvendo i riferimenti secondo il manifesto.
   `session_uuid`, `event_type` e `timestamp`. Tentativi d'identificazione,
   geofence, alias, collegamenti e tag restano nelle entità dedicate.
   Metadati geocodificati e distanze memorizzate sono calcolati dal modulo.
-- Gli storici restano in Places con `archived=1` e una preferenza
-  `places.collection.v1:<uuid>` in stato `HISTORICAL`. L'archivio manuale
-  è distinto. Per una migrazione approvata usa solo `places.import_history`.
-  La compensazione `places.revert_import_history` richiede il lotto originale.
+- `archived=1` identifica l’archivio. Anche un singolo evento impedisce
+  l’eliminazione del luogo. `places_review` e `places.retire_imports`
+  consentono la rimozione verificata degli indici di importazione dismessi
+  e l’archiviazione dei soli luoghi approvati. Vedi [Data Bridge](DATA_BRIDGE.md).
 - `places.merge` modifica la topologia. Distingui la direzione (conserva
   `key`, incorpora `source`) e controlla i riferimenti. In presenza di
   geofence o alert attivi usa il percorso interattivo.

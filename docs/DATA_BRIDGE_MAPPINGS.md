@@ -131,11 +131,10 @@ omessi vengono trattati come stringhe vuote dal bridge.
 ]
 ```
 
-Per spostare importazioni verificate tra gli storici usa una sola azione
-`places.import_history` per l'elenco approvato. Per ripristinarne lo stato
-usa `places.revert_import_history` con l'identificativo del lotto. Calcola
-la revisione aggregata come indicato in [DATA_BRIDGE.md](DATA_BRIDGE.md).
-Nessuna delle due azioni fonde luoghi o riscrive visite.
+Per dismettere gli indici delle vecchie importazioni usa `places_review`
+e la sola azione `places.retire_imports` secondo [DATA_BRIDGE.md](DATA_BRIDGE.md).
+Includi in `archive` solo gli UUID approvati. Nessun luogo o evento viene
+eliminato. Le conferme di creazione e modifica dei luoghi restano in Places.
 
 L’array raccoglie esempi indipendenti. Il primo è per una richiesta che
 fornisce solo il nome. Mantieni aggiornate queste mappature quando

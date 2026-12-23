@@ -21,14 +21,10 @@ internal class GeofencePreferences(private val context: Context) {
     val quickDepartureEnabled get() = prefs.getBoolean("quick_departure_enabled", true)
     val recognitionSince get() = prefs.getLong("recognition_since", 0)
     val automaticVisits get() = prefs.getBoolean("automatic_visits", true)
-    val recognizePublicPlaces get() = prefs.getBoolean("recognize_public_places", true)
     val notificationMinutes get() = prefs.getInt("visit_notification_minutes", 30).coerceIn(1, 120)
 
-    suspend fun setAutomaticVisits(enabled: Boolean) = setMode("automatic_visits", enabled)
-
-    suspend fun setRecognizePublicPlaces(enabled: Boolean) = setMode("recognize_public_places", enabled)
-
-    private suspend fun setMode(key: String, enabled: Boolean) = DatabaseMutationCoordinator.mutex.withLock {
+    suspend fun setAutomaticVisits(enabled: Boolean) = DatabaseMutationCoordinator.mutex.withLock {
+        val key = "automatic_visits"
         if (prefs.getBoolean(key, true) == enabled) return@withLock
         check(DatabaseStartupGate.status(context).ready)
         val profile = DatabaseProfiles.activeProfileId(context)
@@ -50,7 +46,6 @@ internal class GeofencePreferences(private val context: Context) {
         require(minutes in 1..120)
         check(prefs.edit().putInt("visit_notification_minutes", minutes).commit())
     }
-
 
     fun setQuickDeparture(enabled: Boolean) {
         check(prefs.edit().putBoolean("quick_departure_enabled", enabled).commit())

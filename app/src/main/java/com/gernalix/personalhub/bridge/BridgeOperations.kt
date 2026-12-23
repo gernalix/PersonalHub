@@ -40,14 +40,12 @@ internal object BridgeOperations {
         "place_tag_cross_ref", "place_geofence_transition_log", "check_in_attempts", "check_in_attempt_candidates",
         "since_when_counters", "hub_context_members", "hub_entity_bindings", "hub_tag_assignments",
         "hub_external_identities", "hub_entity_aliases", "place_geo_metadata")
-    private const val IMPORT_HISTORY = "places.import_history"
-    private const val REVERT_HISTORY = "places.revert_import_history"
+    private const val RETIRE_IMPORTS = "places.retire_imports"
     private val journalTables = undoTables + placeMergeTables + "hub_preferences"
     private val actions = mapOf(
         "finance.set_amount" to listOf("key", "revision", "amount"),
         "people.create" to listOf("name", "note"),
-        IMPORT_HISTORY to listOf("profile", "keys", "revision"),
-        REVERT_HISTORY to listOf("profile", "keys", "revision", "batch"),
+        RETIRE_IMPORTS to listOf("profile", "archive", "revision"),
         "places.merge" to listOf("key", "revision", "source", "source_revision", "graph_revision"),
         "timer.set_closed_times" to listOf("key", "revision", "start_ms", "end_ms"),
         "people.save_local_field" to listOf("key", "revision", "definition", "title", "value", "description"),
@@ -85,7 +83,7 @@ internal object BridgeOperations {
         }
         val database = PersonalHubDatabase.get(context)
         val merge = command in setOf("preview", "apply") && hasPlaceMerge(request)
-        val history = if (command in setOf("preview", "apply")) historyRequest(request, grant.profile) else null
+        val retirement = if (command in setOf("preview", "apply")) retirementRequest(request, grant.profile) else null
         suspend fun run(): Any {
             var timerChanged = false
             val result = database.withTransaction {
@@ -101,10 +99,15 @@ internal object BridgeOperations {
                     "schema" -> {
                         request.fields("cmd")
                         JSONObject().put("entities", BridgeRead.schema(db)).put("actions", JSONObject(actions))
-                            .put("read_commands", JSONObject().put("geofence_history", JSONObject()
+                            .put("read_commands", JSONObject().put("places_review", JSONObject())
+                                .put("geofence_history", JSONObject()
                                 .put("required", JSONArray(listOf("kind")))
                                 .put("optional", JSONArray(listOf("from_ms", "to_ms", "q", "before", "limit")))
                                 .put("kinds", JSONArray(listOf("coverage", "transition", "notification", "visit")))))
+                    }
+                    "places_review" -> {
+                        request.fields("cmd")
+                        PlacesDataEdits.reviewImports(db)
                     }
                     "search" -> BridgeRead.query(db, request)
                     "read" -> {
@@ -115,7 +118,7 @@ internal object BridgeOperations {
                         JSONObject().put("record", row).put("relations", BridgeRead.relations(db, table, row))
                             .also { if (table == "places") it.put("graph_revision", BridgeRead.historyHead(db)) }
                     }
-                    "preview", "apply" -> apply(context, database, db, request, body, command == "preview", history)
+                    "preview", "apply" -> apply(context, database, db, request, body, command == "preview", retirement)
                         .also { timerChanged = touchesTimer(it) }
                     "latest" -> {
                         request.fields("cmd")
@@ -141,8 +144,8 @@ internal object BridgeOperations {
             return result
         }
         return try {
-            if (merge || history != null) PlacesDataEdits.serializeMerge {
-                val needsBackup = (command == "apply" || history != null) && database.withTransaction {
+            if (merge || retirement != null) PlacesDataEdits.serializeMerge {
+                val needsBackup = (command == "apply" || retirement != null) && database.withTransaction {
                     DatabaseVault.requireReplacementAvailable(context)
                     bridgeRequire(DatabaseProfiles.activeProfileId(context) == grant.profile, "wrong_profile")
                     val db = database.openHelper.writableDatabase
@@ -150,20 +153,20 @@ internal object BridgeOperations {
                     val existing = LocalHistoryStore.byTransaction(db, APPLY + operation)
                     if (existing.isEmpty()) {
                         bridgeRequire(LocalHistoryStore.byTransaction(db, UNDO + operation).isEmpty(), "id_conflict")
-                        if (history != null) history.validate(db) else validatePlaceMerge(db, request)
+                        if (retirement != null) retirement.validate(db) else validatePlaceMerge(db, request)
                     }
                     existing.isEmpty()
                 }
                 val backup = when {
                     !needsBackup -> null
-                    history != null -> history.owner.prepare(context, command == "preview") ?: throw BridgeFailure("stale")
+                    retirement != null -> retirement.owner.prepare(context, command == "preview") ?: throw BridgeFailure("stale")
                     else -> PlacesDataEdits.preserveBeforeMerge(context)
                 }
                 currentCoroutineContext().ensureActive()
                 val result = run() as JSONObject
-                if (backup != null) result.put(if (history != null) "pre_history_backup" else "pre_merge_backup", backup)
-                if (history != null && needsBackup && command == "apply") {
-                    PlacesDataEdits.reconcileAfterHistory(context)
+                if (backup != null) result.put(if (retirement != null) "pre_retirement_backup" else "pre_merge_backup", backup)
+                if (retirement != null && needsBackup && command == "apply") {
+                    PlacesDataEdits.reconcileAfterRetirement(context)
                 }
                 result
             } else run()
@@ -172,67 +175,44 @@ internal object BridgeOperations {
         }
     }
 
-    internal fun hasHistoryAction(request: JSONObject): Boolean {
+    internal fun hasRetirement(request: JSONObject): Boolean {
         val changes = request.optJSONArray("changes") ?: return false
-        return (0 until changes.length()).any {
-            val action = changes.optJSONObject(it)?.opt("action")
-            action == IMPORT_HISTORY || action == REVERT_HISTORY
-        }
+        return (0 until changes.length()).any { changes.optJSONObject(it)?.opt("action") == RETIRE_IMPORTS }
     }
 
-    private class HistoryRequest(
-        val keys: List<String>, private val revision: String, val batch: String, val revert: Boolean,
-    ) {
-        val owner = PlacesDataEdits.ImportHistory(keys, batch, revert)
+    private class RetirementRequest(archive: List<String>, revision: String) {
+        val owner = PlacesDataEdits.RetireImports(archive, revision)
 
-        fun validate(db: SupportSQLiteDatabase) {
-            val accumulated = buildString {
-                for (key in keys) {
-                    val current = BridgeRead.record(db, "places", key) ?: throw BridgeFailure("not_found")
-                    append(key).append(':').append(current.getString("revision")).append('\n')
-                }
-            }
-            bridgeRequire(BridgeProtocol.sha256(accumulated.toByteArray()) == revision && owner.eligible(db), "stale")
-        }
+        fun validate(db: SupportSQLiteDatabase) = bridgeRequire(owner.eligible(db), "stale")
 
         fun verifyEffects(rows: List<LocalHistoryChange>) {
-            // Exactly two journal entries per distinct UUID. No other preference can be targeted.
-            bridgeRequire(rows.size == 2 * keys.size, "unexpected_effect")
-            val expected = keys.toMutableSet()
-            val markers = keys.mapTo(mutableSetOf()) { "places.collection.v1:$it" }
-            for (row in rows) {
-                val key = LocalHistoryStore.decodeValues(checkNotNull(row.afterKey ?: row.beforeKey)).single()
-                bridgeRequire(key is String && when (row.table) {
-                    "places" -> row.operation == "UPDATE" && row.columns == listOf("archived") && expected.remove(key)
-                    "hub_preferences" -> row.operation == (if (revert) "DELETE" else "INSERT") &&
-                        row.columns.toSet() == setOf("namespace", "json") && markers.remove(key)
-                    else -> false
-                }, "unexpected_effect")
+            val effects = rows.map { row ->
+                val key = LocalHistoryStore.decodeValues(checkNotNull(row.afterKey ?: row.beforeKey)).singleOrNull()
+                bridgeRequire(key != null, "unexpected_effect")
+                if (row.table == "places") bridgeRequire(row.columns == listOf("archived"), "unexpected_effect")
+                Triple(row.table, row.operation, key.toString())
             }
-            bridgeRequire(expected.isEmpty() && markers.isEmpty(), "unexpected_effect")
+            bridgeRequire(owner.verify(effects), "unexpected_effect")
         }
     }
 
-    private fun historyRequest(request: JSONObject, profile: String): HistoryRequest? {
-        if (!hasHistoryAction(request)) return null
+    private fun retirementRequest(request: JSONObject, profile: String): RetirementRequest? {
+        if (!hasRetirement(request)) return null
         request.fields("cmd", "id", "changes")
         val changes = request.getJSONArray("changes")
         bridgeRequire(changes.length() == 1)
         val change = changes.getJSONObject(0)
-        val action = change.string("action")
-        change.fields("action", *actions.getValue(action).toTypedArray())
+        change.fields("action", *actions.getValue(RETIRE_IMPORTS).toTypedArray())
         bridgeRequire(change.string("profile") == profile, "wrong_profile")
-        val ids = change.optJSONArray("keys") ?: throw BridgeFailure("invalid_request")
-        bridgeRequire(ids.length() in 1..300)
+        val ids = change.optJSONArray("archive") ?: throw BridgeFailure("invalid_request")
+        bridgeRequire(ids.length() <= 300)
         val keys = (0 until ids.length()).map {
             val key = ids.opt(it) as? String ?: throw BridgeFailure("invalid_request")
             bridgeRequire(identifier.matches(key))
             key
         }
         bridgeRequire(keys == keys.distinct().sorted(), "duplicate_target")
-        val revert = action == REVERT_HISTORY
-        val batch = if (revert) operationId(change, "batch") else operationId(request)
-        return HistoryRequest(keys, change.string("revision", 64), batch, revert)
+        return RetirementRequest(keys, change.string("revision", 64))
     }
 
     private fun hasPlaceMerge(request: JSONObject): Boolean {
@@ -263,7 +243,7 @@ internal object BridgeOperations {
         request: JSONObject,
         body: ByteArray,
         preview: Boolean,
-        history: HistoryRequest?,
+        retirement: RetirementRequest?,
     ): JSONObject {
         request.fields("cmd", "id", "changes")
         val operation = operationId(request)
@@ -278,7 +258,7 @@ internal object BridgeOperations {
 
         val changes = request.optJSONArray("changes") ?: throw BridgeFailure("invalid_request")
         bridgeRequire(changes.length() in 1..16)
-        history?.validate(db)
+        retirement?.validate(db)
         val placeMerge = if (hasPlaceMerge(request)) validatePlaceMerge(db, request) else null
         GitDataTracking.setEditContext(db, ACTOR, SOURCE, hash, group)
         val targets = JSONArray()
@@ -300,12 +280,7 @@ internal object BridgeOperations {
                     SoldiDataEdits.changeLedgerAmount(database, key, amount)
                     BridgeRead.record(db, table, key)
                 }
-                IMPORT_HISTORY, REVERT_HISTORY -> {
-                    val selection = checkNotNull(history)
-                    selection.owner.apply(db)
-                    JSONObject().put("batch", selection.batch).put("count", selection.keys.size)
-                        .put("archived", !selection.revert)
-                }
+                RETIRE_IMPORTS -> checkNotNull(retirement).owner.apply(db) ?: throw BridgeFailure("stale")
                 "places.merge" -> {
                     val (target, source) = checkNotNull(placeMerge)
                     bridgeRequire(PlacesDataEdits.mergeWithoutScheduledEffects(context, database, target, source), "place_merge_conflict")
@@ -363,12 +338,15 @@ internal object BridgeOperations {
         val rows = LocalHistoryStore.byTransaction(db, group)
         bridgeRequire(rows.isNotEmpty(), "no_change")
         bridgeRequire(rows.all { it.actor == ACTOR && it.source == SOURCE && it.reason == hash }, "unexpected_effect")
-        if (history != null) history.verifyEffects(rows) else {
+        if (retirement != null) retirement.verifyEffects(rows) else {
             val allowed = if (placeMerge == null) undoTables else placeMergeTables
             bridgeRequire(rows.size <= 512 && rows.all { it.table in allowed }, "unexpected_effect")
         }
         currentCoroutineContext().ensureActive()
         val result = receipt(rows).put("targets", targets).put("preview", preview)
+        if (retirement != null) {
+            bridgeRequire(result.toString().toByteArray().size < BridgeProtocol.MAX_RESPONSE - 1024, "response_too_large")
+        }
         if (preview) throw Preview(result)
         bridgeRequire(verify(db, rows), "verification_failed")
         return result.put("verified", true)

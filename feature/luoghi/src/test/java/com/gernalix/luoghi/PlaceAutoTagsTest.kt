@@ -5,13 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.gernalix.luoghi.capsules.addressautocomplete.AddressAutocompleteRepository
 import com.gernalix.luoghi.capsules.addressautocomplete.AddressSuggestionSource
 import com.gernalix.luoghi.capsules.places.PlaceAutoTags
-import com.gernalix.luoghi.capsules.places.PlaceMutation
 import com.gernalix.luoghi.data.PlaceEntity
 import com.gernalix.luoghi.data.PlaceRepository
 import com.gernalix.personalhub.contracts.database.HubTagProvenance
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
-import com.gernalix.personalhub.core.location.PublicPlace
-import com.gernalix.personalhub.core.location.PublicPlaceCatalog
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -37,56 +34,25 @@ class PlaceAutoTagsTest {
 
     @Test fun classifyMultipleBusinessTypesAndPersonalPlaces() {
         fun tags(name: String, category: String, type: String, brand: String = "") =
-            PlaceAutoTags.from(PublicPlace("n1", name, category, type, "", "", 55.67, 12.56,
-                """{"brand":"$brand"}"""))
+            PlaceAutoTags.fromSaved(name, """{"name":"$name","category":"$category","type":"$type","extratags":{"brand":"$brand"}}""")
         assertEquals(grocery, tags("Netto Østerbro", "shop", "supermarket", "Netto"))
         assertEquals(setOf("alimentari", "negozio", "lidl"), tags("Lidl", "shop", "supermarket"))
         assertEquals(setOf("apotek", "farmacia", "salute"), tags("Apotek", "amenity", "pharmacy"))
         assertTrue("cultura" in tags("Library", "amenity", "library"))
         assertTrue("trasporti" in tags("Nørreport", "railway", "station"))
         assertTrue("istruzione" in tags("Skole", "amenity", "school"))
-        assertEquals(setOf("casa"), PlaceAutoTags.fromSaved("Home", """{"type":"supermarket"}""", null))
-        assertEquals(grocery, PlaceAutoTags.fromSaved("Netto København", null, null))
-        assertFalse("netto" in PlaceAutoTags.fromSaved("Nettopris", null, null))
+        assertEquals(setOf("casa"), PlaceAutoTags.fromSaved("Home", """{"type":"supermarket"}"""))
+        assertEquals(grocery, PlaceAutoTags.fromSaved("Netto København", null))
+        assertFalse("netto" in PlaceAutoTags.fromSaved("Nettopris", null))
     }
 
-    @Test fun fullPublicAssetHasCoordinatesAndTagsAndOfflineAutocomplete() = runBlocking {
-        val catalog = PublicPlaceCatalog.get(context)
-        assertTrue(catalog.places.size >= 25_000)
-        assertEquals(catalog.places.size, catalog.places.distinctBy { it.id }.size)
-        val stores = catalog.places.filter { it.name == "Netto" }
-        assertTrue(stores.size >= 150)
-        for (place in catalog.places) {
-            val tags = PlaceAutoTags.from(place)
-            assertTrue(place.id, tags.isNotEmpty() && tags.all { it.isNotBlank() })
-            if (place.name == "Netto" || place.brand == "Netto") assertTrue(place.id, tags.containsAll(grocery))
-        }
-        assertTrue(catalog.places.map { it.type }.distinct().size > 500)
+    @Test fun manualAddressSuggestionsDoNotCreatePlacesOrVisits() = runBlocking {
         val suggestions = AddressAutocompleteRepository(context)
-        val streets = suggestions.search("Christians")
-        assertTrue(streets.toString(), streets.any { it.source == AddressSuggestionSource.Copenhagen })
-        val venue = suggestions.search("Netto Axel Heides").single()
-        assertEquals(AddressSuggestionSource.PublicPlace, venue.source)
-        assertEquals("osm:n677512543", venue.placeId)
-        val location = suggestions.resolve(venue)
-        assertTrue(location.address.startsWith("Axel Heides Gade 7C"))
-        assertEquals(55.6601982, location.latitude!!, 0.00001)
-        assertEquals(12.5727309, location.longitude!!, 0.00001)
-    }
-
-    @Test fun localMatchPrecedesReverseLookupAndSurvivesDelayedResponse() = runBlocking {
-        val shop = PlaceEntity(nickname = "Netto", lat = 55.6601982, lon = 12.5727309, radiusM = 75.0)
-        dao.upsertPlace(shop)
-        val local = requireNotNull(repo.localMetadata(shop))
-        assertTrue(local.rawJson.contains("osm:n677512543"))
-        assertNull(repo.localMetadata(shop.copy(nickname = "Wrong place")))
-        assertNull(repo.localMetadata(shop.copy(lat = null, lon = null)))
-        repo.saveGeoMetadataIfUnchanged(local)
-        repo.saveGeoMetadataIfUnchanged(local.copy(source = "OpenStreetMap/Nominatim",
-            rawJson = """{"name":"Netto","category":"leisure","type":"park"}"""))
-        assertEquals(local.rawJson, dao.observeGeoMetadata().first().single().rawJson)
-        assertEquals(35.0, dao.getPlace(shop.uuid)?.radiusM)
-        assertEquals(grocery, repo.tagsForPlace(shop.uuid).map { it.name }.toSet())
+        val streets = suggestions.search("Rådhuspladsen")
+        assertTrue(streets.isNotEmpty())
+        assertTrue(streets.all { it.source == AddressSuggestionSource.Copenhagen })
+        assertNotNull(suggestions.resolve(streets.first()).latitude)
+        assertTrue(dao.listAllPlacesForBackup().isEmpty())
         assertTrue(dao.listEvents().isEmpty())
     }
 
@@ -105,7 +71,7 @@ class PlaceAutoTagsTest {
         assertTrue(dao.listEvents().isEmpty())
     }
 
-    @Test fun existingImportedPlacesKeepManualTagsAndRespectExplicitRemoval() = runBlocking {
+    @Test fun savedPlacesKeepManualTagsAndRespectExplicitRemoval() = runBlocking {
         val place = PlaceEntity(nickname = "Netto", lat = 55.6601982, lon = 12.5727309)
         val gym = PlaceEntity(nickname = "Fitness Club")
         dao.upsertPlace(place)
@@ -121,9 +87,9 @@ class PlaceAutoTagsTest {
             assertEquals(provenance, assigned[tag.id]?.provenance)
         }
         assertTrue(repo.tagsForPlace(gym.uuid).any { it.name == "palestra" })
-        val meta = dao.observeGeoMetadata().first().single()
-        assertTrue(meta.rawJson.contains("opening_hours"))
-        assertTrue(meta.rawJson.contains("osm:n677512543"))
+        assertTrue(dao.observeGeoMetadata().first().isEmpty())
+        val meta = com.gernalix.luoghi.capsules.geometadata.PlaceGeoMetadataCodec.found(place,
+            """{"name":"Netto","category":"shop","type":"supermarket"}""")
         repo.setPlaceTags(place.uuid, listOf("Weekly"))
         repo.backfillAutoTags()
         repo.saveGeoMetadataIfUnchanged(meta)
@@ -131,7 +97,7 @@ class PlaceAutoTagsTest {
         assertTrue(dao.listEvents().isEmpty())
     }
 
-    @Test fun archivedOnlyImportIsVisibleToClassificationButStaysOutOfTheActiveList() = runBlocking {
+    @Test fun archivedPlaceIsVisibleToClassificationButStaysOutOfTheActiveList() = runBlocking {
         val archived = PlaceEntity(nickname = "Bibliotek", archived = true)
         dao.upsertPlace(archived)
         assertTrue(repo.places.first().isEmpty())
@@ -142,14 +108,12 @@ class PlaceAutoTagsTest {
         assertTrue(dao.listEvents().isEmpty())
     }
 
-    @Test fun importsAcrossCategoriesGetSemanticTagsWithoutInventingLocations() = runBlocking {
+    @Test fun savedPlacesGetSemanticTagsWithoutInventingLocations() = runBlocking {
         val examples = mapOf(
-            "Lagkagehuset" to setOf("lagkagehuset", "panificio", "alimentari", "negozio"),
-            "Normal" to setOf("normal", "cura personale", "negozio"),
-            "Nordea" to setOf("nordea", "banca"),
-            "Imerco" to setOf("imerco", "casa", "negozio"),
-            "McDonald's" to setOf("mcdonald s", "ristorante", "ristorazione"),
-            "Rema 1000" to setOf("rema 1000", "alimentari", "negozio"),
+            "Bakery" to setOf("panificio", "alimentari", "negozio"),
+            "Pharmacy" to setOf("farmacia", "salute"),
+            "Museum" to setOf("museo", "cultura"),
+            "Rema 1000" to setOf("rema", "alimentari", "negozio"),
             "Bibliotek" to setOf("biblioteca", "cultura"),
             "Scuola" to setOf("istruzione"),
             "Home" to setOf("casa"),
@@ -160,7 +124,7 @@ class PlaceAutoTagsTest {
         }
         repo.backfillAutoTags()
         val all = dao.listAllPlacesForBackup()
-        assertEquals(40, all.size)
+        assertEquals(4 * examples.size, all.size)
         for (place in all) {
             val tags = repo.tagsForPlace(place.uuid).map { it.name }.toSet()
             assertTrue("${place.nickname} got $tags", tags.containsAll(examples.getValue(place.nickname)))
@@ -169,15 +133,5 @@ class PlaceAutoTagsTest {
         }
         assertTrue(dao.observeGeoMetadata().first().isEmpty())
         assertTrue(dao.listEvents().isEmpty())
-    }
-
-    @Test fun selectedVenueUsesOriginalBusinessEvenWithCustomNickname() = runBlocking {
-        val venue = requireNotNull(PublicPlaceCatalog.get(context).find("osm:n677512543"))
-        val id = repo.savePlace(PlaceMutation(null, "My store", venue.address, venue.latitude,
-            venue.longitude, 40.0, null, publicPlaceId = venue.id))
-        assertEquals(grocery, repo.tagsForPlace(id).map { it.name }.toSet())
-        assertTrue(dao.placesNeedingGeoMetadata(5).isEmpty())
-        assertEquals("My store", dao.getPlace(id)?.nickname)
-        assertEquals("OpenStreetMap / Fødevarestyrelsen", dao.observeGeoMetadata().first().single().source)
     }
 }

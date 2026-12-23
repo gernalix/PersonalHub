@@ -28,7 +28,7 @@ class PlacesHomeTagFiltersTest {
         val selected = mutableListOf<PlaceCollection>()
         val tag = HubTagEntity(id = "x", namespace = HubTagNamespaces.PLACES, name = "Travel",
             normalizedName = "travel", createdAt = 0, updatedAt = 0)
-        val place = PlaceEntity(uuid = "p", nickname = "Test garden", sourceApp = "Google Timeline")
+        val place = PlaceEntity(uuid = "p", nickname = "Test garden", sourceApp = "Luoghi")
         compose.setContent {
             MaterialTheme {
                 HomeScreen(
@@ -42,16 +42,17 @@ class PlacesHomeTagFiltersTest {
                     onSortPlaces = { _, _ -> }, onPlaceQueryChange = {}, onRefreshLocation = {},
                     onToggleTagFilter = { actions += it }, onExplore = {}, onGlobalMap = {},
                     onGlobalStats = {}, onHistorySearch = {}, onOpenVisits = {}, onNewPlace = {},
-                    onManualCheckIn = {}, onImportTimeline = {}, onMergePlaces = {},
+                    onManualCheckIn = {}, onMergePlaces = {},
                 )
             }
         }
         val list = compose.onNodeWithTag("places-home-list")
-        list.performScrollToNode(hasText("Historical"))
+        list.performScrollToNode(hasText("Archive"))
         compose.onNodeWithText("Saved").assertIsSelected()
-        compose.onNodeWithText("Historical").performClick()
+        compose.onNodeWithText("Historical").assertDoesNotExist()
+        compose.onNodeWithTag("places-public").assertDoesNotExist()
         compose.onNodeWithText("Archive").performClick()
-        compose.runOnIdle { assertEquals(listOf(PlaceCollection.HISTORICAL, PlaceCollection.ARCHIVE), selected) }
+        compose.runOnIdle { assertEquals(listOf(PlaceCollection.ARCHIVE), selected) }
         list.performScrollToNode(hasTestTag("places-clear-tag-filters"))
         compose.onNodeWithTag("places-clear-tag-filters").performClick()
         compose.runOnIdle { assertEquals(listOf(HubTagFilter()), actions) }
@@ -60,7 +61,8 @@ class PlacesHomeTagFiltersTest {
         compose.onNodeWithText("No tags").performClick()
         compose.runOnIdle { assertEquals(HubTagFilter(noTags = true), actions.last()) }
         compose.onNodeWithTag("places-tag-filters-close").performClick()
-        list.performScrollToNode(hasText("Imported · Google Timeline"))
-        compose.onNodeWithText("Imported · Google Timeline").assertExists()
+        compose.onNodeWithTag("places-home-menu").performClick()
+        compose.onNodeWithTag("places-import-google-timeline").assertDoesNotExist()
+        compose.onNodeWithTag("places-merge").assertExists()
     }
 }

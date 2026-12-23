@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.MoreVert
@@ -113,9 +112,7 @@ fun HomeScreen(
     onOpenVisits: (String?) -> Unit,
     onNewPlace: () -> Unit,
     onManualCheckIn: () -> Unit,
-    onImportTimeline: () -> Unit,
     onMergePlaces: () -> Unit,
-    onPublicPlaces: () -> Unit = {},
     onCollection: (PlaceCollection) -> Unit = {},
 ) {
     // Echo edits synchronously. The derived Room/statistics flow can acknowledge
@@ -177,12 +174,6 @@ fun HomeScreen(
                             )
                             androidx.compose.material3.HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.timeline_import_action)) },
-                                enabled = state.dataLoaded,
-                                modifier = Modifier.testTag("places-import-google-timeline"),
-                                onClick = { menuOpen = false; onImportTimeline() },
-                            )
-                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.places_merge_menu)) },
                                 enabled = state.dataLoaded && state.places.count { !it.archived } > 1,
                                 modifier = Modifier.testTag("places-merge"),
@@ -206,13 +197,6 @@ fun HomeScreen(
                     onClick = { scope.launch { listState.animateScrollToItem(0) } },
                     icon = { Icon(Icons.Outlined.List, contentDescription = null) },
                     label = { Text(stringResource(R.string.places)) },
-                )
-                NavigationBarItem(
-                    selected = false,
-                    onClick = onPublicPlaces,
-                    modifier = Modifier.testTag("places-public"),
-                    icon = { Icon(Icons.Outlined.Place, contentDescription = null) },
-                    label = { Text(stringResource(R.string.public_tab)) },
                 )
                 NavigationBarItem(
                     selected = false,
@@ -264,7 +248,6 @@ fun HomeScreen(
                         PlaceCollection.entries.forEach { collection ->
                             val label = when (collection) {
                                 PlaceCollection.SAVED -> R.string.places_saved
-                                PlaceCollection.HISTORICAL -> R.string.places_historical
                                 PlaceCollection.ARCHIVE -> R.string.places_archive
                             }
                             FilterChip(
@@ -380,16 +363,6 @@ fun HomeScreen(
                             onMap = { onPlaceMap(item) },
                             onDelete = { onDeletePlace(item) },
                         )
-                        item.place.sourceApp?.takeIf { it.isNotBlank() }?.let { source ->
-                            val label = when (source) {
-                                "Google Timeline", "Google Maps" -> stringResource(R.string.place_origin_imported, source)
-                                "Luoghi" -> stringResource(R.string.place_origin_local)
-                                else -> stringResource(R.string.place_origin_recorded, source)
-                            }
-                            Text(label, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
                     }
                 }
             }

@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun PlacesGeofenceSettings() {
-    PlacesCatalogSettings()
+    AddressSearchSettings()
     if (BuildConfig.PLAY_DISTRIBUTION) return
     val context = LocalContext.current.applicationContext
     val prefs = remember(context) { GeofencePreferences(context) }
@@ -90,23 +90,6 @@ fun PlacesGeofenceSettings() {
         Text(stringResource(R.string.geofence_auto_visits_help), style = MaterialTheme.typography.bodySmall)
         if (optionError) Text(stringResource(R.string.geofence_learning_error), color = MaterialTheme.colorScheme.error)
         if (automatic) {
-            var recognize by remember { mutableStateOf(prefs.recognizePublicPlaces) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.public_geo), Modifier.weight(1f))
-                Checkbox(checked = recognize, enabled = !saving, onCheckedChange = { on ->
-                    saving = true
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) { prefs.setRecognizePublicPlaces(on) }
-                            recognize = prefs.recognizePublicPlaces
-                            optionError = false
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { optionError = true }
-                        finally { saving = false }
-                    }
-                })
-            }
-            Text(stringResource(R.string.public_geo_hint), style = MaterialTheme.typography.bodySmall)
             androidx.compose.foundation.layout.Box {
                 OutlinedButton(onClick = { noticeExpanded = true }) {
                     Text(stringResource(R.string.geofence_visit_notification_minutes, noticeMinutes))

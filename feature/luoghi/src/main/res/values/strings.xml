@@ -10,10 +10,8 @@
     <string name="edit_place">Edit place</string>
     <string name="place_statistics">Place statistics</string>
     <string name="places_saved">Saved</string>
-    <string name="places_historical">Historical</string>
     <string name="places_archive">Archive</string>
     <string name="places_save_place">Save place</string>
-    <string name="places_move_to_history">Move to history</string>
     <string name="places_archive_place">Archive place</string>
     <string name="places_no_matches">No places match this view.</string>
     <string name="nickname">Nickname</string>
@@ -25,28 +23,10 @@
     <string name="address_suggestions_empty">No matching address. Try adding a street number or city.</string>
     <string name="address_suggestions_android">Results from Android. Check the address before selecting it.</string>
     <string name="place_or_address">Address or place name</string>
-    <string name="public_tab">Public</string>
-    <string name="public_heading">Public places</string>
-    <string name="public_query">Name, address, category or tag</string>
-    <string name="public_total">%1$,d places · Greater Copenhagen</string>
-    <string name="public_empty">No matching public places in this catalog.</string>
-    <string name="public_loading">Opening the offline catalog…</string>
-    <string name="public_add">Add to my places</string>
-    <string name="public_coords">%1$.6f, %2$.6f</string>
-    <string name="public_missing">Missing from the latest update. Check before visiting.</string>
-    <string name="public_catalog_date">Places %1$s · Addresses %2$s</string>
-    <string name="public_credit" translatable="false"><![CDATA[<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors (ODbL)</a> · <a href="https://www.findsmiley.dk/om-smiley/statistik-og-data/hent-smileydata">Fødevarestyrelsen</a> · <a href="https://danmarksadresser.dk/om-adresser/danmarks-adresseregister-dar">DAR, DMI Kort og Grunddata</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)]]></string>
-    <string name="public_refresh">Automatically update the offline catalog</string>
-    <string name="public_refresh_hint">While charging on an unmetered network, check for new places data weekly (about 166 MB per new edition) and refresh addresses every 30 days (about 10 MB). Turning this off keeps the last catalog.</string>
-    <string name="public_settings_error">Could not schedule catalog updates. Check your settings and try again.</string>
-    <string name="public_geo">Recognize nearby public places</string>
-    <string name="public_geo_hint">Include nearby venues from the offline catalog after a dwell. You can choose a place when a visit needs confirmation.</string>
-    <string name="public_google">Use Google Places for unmatched searches</string>
-    <string name="public_google_hint">Optional. Sends unmatched queries to Google using your Places key. Google may charge for usage beyond its free allowance.</string>
-    <string name="public_catalog_settings">Offline place catalog</string>
-    <string name="public_tags">Automatic tags</string>
-    <string name="public_radius_outline">Suggested radius · %1$d m from the mapped outline</string>
-    <string name="public_radius_type">Suggested radius · %1$d m for this type of place</string>
+    <string name="place_coordinates">%1$.6f, %2$.6f</string>
+    <string name="address_dar_credit" translatable="false"><![CDATA[<a href="https://danmarksadresser.dk/om-adresser/danmarks-adresseregister-dar">DAR, DMI Kort og Grunddata</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)]]></string>
+    <string name="address_google">Use Google Places for address suggestions</string>
+    <string name="address_google_hint">Optional. Sends unmatched address searches to Google using your Places key. Google may charge for usage beyond its free allowance.</string>
     <string name="place_radius_hint">Suggested for this place. Change the radius to override it.</string>
     <string name="geofence_choose_title">Are you at one of these places?</string>
     <string name="geofence_choose_body">Tap to choose a place or add a new one.</string>
@@ -344,10 +324,6 @@
     <string name="place_save_changed">The place or its tags have changed. Reopen the place to see the latest details.</string>
     <string name="place_tags_loading">Loading place tags…</string>
     <string name="place_tags_unavailable">Could not load place tags. Reopen the module to try again.</string>
-    <string name="timeline_import_action">Import Google Maps or Timeline (JSON)</string>
-    <string name="timeline_import_title">Google Maps and Timeline import</string>
-    <string name="timeline_import_success">Imported %1$d visits and %2$d places. Skipped %3$d existing or invalid records.</string>
-    <string name="timeline_import_failure">Import failed. The existing database was preserved.</string>
 <string name="geofence_play_unavailable">Background geofences are unavailable in the Google Play version. Use manual check-in and visit records instead. Existing geofence settings are preserved for the private version.</string>
     <string name="place_save_duplicate">A matching place already exists. Find it to use or edit it.</string>
     <string name="place_merge_title">Merge places</string>
@@ -409,9 +385,6 @@
     <string name="places_filters">Filters</string>
     <string name="places_no_tags">No tags</string>
     <string name="places_clear_tag_filters">Clear tag filters</string>
-    <string name="place_origin_imported">Imported · %1$s</string>
-    <string name="place_origin_local">Source · Places</string>
-    <string name="place_origin_recorded">Source · %1$s</string>
     <string name="places_tag_record_count">%1$s (%2$d)</string>
     <string name="places_filters_count">Filters (%1$d)</string>
     <string name="places_manual_checkin_compact">Manual check-in</string>

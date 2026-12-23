@@ -47,7 +47,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
@@ -56,7 +55,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gernalix.luoghi.capsules.mapviewer.MapViewerCapsule
 import com.gernalix.luoghi.capsules.places.PlaceListUiModel
 import com.gernalix.luoghi.data.PlaceGeofenceConfigEntity
-import com.gernalix.luoghi.data.GoogleTimelineImport
 import com.gernalix.luoghi.ui.visits.VisitsScreen
 import com.gernalix.luoghi.ui.visits.formatVisitTimestampForInput
 import com.gernalix.luoghi.ui.visits.parseVisitTimestampInput
@@ -64,7 +62,6 @@ import com.gernalix.luoghi.ui.home.HomeScreen
 import com.gernalix.luoghi.ui.place.PlaceDetailScreen
 import com.gernalix.luoghi.ui.place.PlaceMergeDialog
 import com.gernalix.luoghi.ui.place.PlaceEditorDialog
-import com.gernalix.luoghi.ui.place.asAddressSuggestion
 import com.gernalix.personalhub.core.alerts.UnifiedAlertsRoute
 import com.gernalix.luoghi.ui.theme.LuoghiTheme
 import com.gernalix.luoghi.hub.PlacesHubAdapter
@@ -118,7 +115,7 @@ private fun Intent?.hubPlaceId(): String? = this?.data
     ?.takeIf { it.scheme == "personalhub" && it.host == "module" && it.path == "/places" }
     ?.getQueryParameter("placeId")?.takeIf(String::isNotBlank)
 
-private enum class AppDestination { HOME, PLACE_DETAIL, VISITS, EXPLORE, PUBLIC }
+private enum class AppDestination { HOME, PLACE_DETAIL, VISITS, EXPLORE }
 
 @Composable
 fun LuoghiHome(initialPlaceId: String? = null, manualRequest: Int = 0, initialEdit: Boolean = false) {
@@ -184,35 +181,8 @@ private fun LuoghiNavigation(
     onVisitCancelled: () -> Unit,
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var placeMergeOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
-    var timelineImporting by androidx.compose.runtime.remember { mutableStateOf(false) }
-    var timelineImportFeedback by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
-    val timelineDocumentPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri != null && !timelineImporting) {
-            timelineImporting = true
-            scope.launch {
-                try {
-                    val result = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            GoogleTimelineImport.importFrom(context, stream)
-                        } ?: error("Cannot open Timeline JSON")
-                    }
-                    timelineImportFeedback = resources.getString(
-                        R.string.timeline_import_success,
-                        result.visits, result.places, result.skipped,
-                    )
-                } catch (_: Exception) {
-                    timelineImportFeedback = resources.getString(R.string.timeline_import_failure)
-                } finally {
-                    timelineImporting = false
-                }
-            }
-        }
-    }
     var destinationName by rememberSaveable { mutableStateOf(AppDestination.HOME.name) }
     var selectedPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
     var visitsFilterPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -302,7 +272,7 @@ private fun LuoghiNavigation(
     fun navigateBack() {
         when (destination) {
             AppDestination.HOME -> Unit
-            AppDestination.EXPLORE, AppDestination.PUBLIC -> openHome()
+            AppDestination.EXPLORE -> openHome()
             AppDestination.PLACE_DETAIL -> if (detailFromExplore) destinationName = AppDestination.EXPLORE.name else openHome()
 
             AppDestination.VISITS -> {
@@ -324,31 +294,13 @@ private fun LuoghiNavigation(
         }
     }
     BackHandler(enabled = destination != AppDestination.HOME, onBack = ::navigateBack)
-    if (timelineImportFeedback != null) {
-        AlertDialog(
-            onDismissRequest = { timelineImportFeedback = null },
-            title = { Text(stringResource(R.string.timeline_import_title)) },
-            text = { Text(timelineImportFeedback.orEmpty()) },
-            confirmButton = {
-                TextButton(onClick = { timelineImportFeedback = null }) {
-                    Text("OK")
-                }
-            },
-        )
-    }
-
     if (placeMergeOpen) PlaceMergeDialog(state.places.filterNot { it.archived }, onDismiss = { placeMergeOpen = false })
 
     when (destination) {
         AppDestination.HOME -> HomeScreen(
             state = state,
             onManualCheckIn = { manualVisitPlaceId = null; manualVisitOpen = true },
-            onImportTimeline = {
-                if (!timelineImporting) {
-                    timelineDocumentPicker.launch("*/*")
-                }
-            },
-            onMergePlaces = { if (!timelineImporting) placeMergeOpen = true },
+            onMergePlaces = { placeMergeOpen = true },
             onCheckAction = onCheckAction,
             onAmbiguousCheckIn = vm::selectAmbiguousCheckIn,
             onCancelAmbiguousCheckIn = vm::cancelAmbiguousCheckIn,
@@ -363,7 +315,6 @@ private fun LuoghiNavigation(
             onToggleTagFilter = vm::togglePlaceTagFilter,
             onExplore = { destinationName = AppDestination.EXPLORE.name },
             onCollection = vm::selectCollection,
-            onPublicPlaces = { destinationName = AppDestination.PUBLIC.name },
             onGlobalMap = {
                 context.startActivity(MapViewerCapsule.globalMapIntent(context, state.placeItems.map { it.place }))
             },
@@ -381,13 +332,6 @@ private fun LuoghiNavigation(
             },
         )
 
-        AppDestination.PUBLIC -> destinationState.SaveableStateProvider("public") {
-            com.gernalix.luoghi.ui.place.PublicPlacesScreen(::openHome) { place ->
-                vm.newPlace()
-                vm.selectAddressSuggestion(place.asAddressSuggestion())
-                editorOpen = true
-            }
-        }
         AppDestination.EXPLORE -> destinationState.SaveableStateProvider("explore") {
             com.gernalix.luoghi.ui.explore.ExplorePlacesScreen(state.places.filterNot { it.archived }, ::openHome) { place ->
                 resolveItem(place.uuid)?.let(::openDetail)
@@ -411,7 +355,7 @@ private fun LuoghiNavigation(
                     )
                 },
                 onGeofenceSettings = { geofencePlaceId = item.place.uuid },
-                collection = item.place.collection(state.historicalIds),
+                collection = item.place.collection(),
                 onMove = { vm.movePlace(item.place.uuid, it) },
             )
         }
