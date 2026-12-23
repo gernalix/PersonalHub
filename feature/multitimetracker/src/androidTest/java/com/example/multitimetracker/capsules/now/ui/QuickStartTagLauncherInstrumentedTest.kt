@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -133,8 +132,8 @@ class QuickStartTagLauncherInstrumentedTest {
     }
 
     @Test
-    fun undoDeletesExactlyTheSessionCreatedByQuickStart() {
-        val createdIds = mutableListOf<Long>()
+    fun quickStartDoesNotOfferLocalDeletionAsUndoWithoutOwnerReceipts() {
+        val started = mutableListOf<SessionUi>()
         val deletedIds = mutableListOf<Long>()
         val access = FakeNowAccess(
             MutableStateFlow(
@@ -155,7 +154,7 @@ class QuickStartTagLauncherInstrumentedTest {
                     tagIds = tagIds,
                     deletedAtMs = null,
                 )
-                createdIds += created.id
+                started += created
                 onCreated(created)
             },
             deleteSessionOverride = { deletedIds += it },
@@ -165,17 +164,18 @@ class QuickStartTagLauncherInstrumentedTest {
 
         composeRule.onNodeWithTag(tagTestTag(alpha.id)).performClick()
 
-        val undoLabel = InstrumentationRegistry.getInstrumentation()
-            .targetContext
-            .getString(R.string.undo)
-        composeRule.waitUntil(timeoutMillis = 3_000L) {
-            composeRule.onAllNodesWithText(undoLabel).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onAllNodesWithText(undoLabel)[0].performClick()
-
+        // Only a committed owner transition may expose Undo. The QA20
+        // foreground test verifies the real action, tombstone and alarm.
+        val undoLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.undo)
+        composeRule.onNodeWithText(undoLabel).assertDoesNotExist()
+        composeRule.onNodeWithTag("hub-feedback-undo").assertDoesNotExist()
         composeRule.runOnIdle {
-            assertEquals(listOf(91L), createdIds)
-            assertEquals(listOf(91L), deletedIds)
+            assertEquals(1, started.size)
+            val session = started.single()
+            assertEquals(91L, session.id)
+            assertEquals(1_000_000L, session.startMs)
+            assertEquals(setOf(alpha.id), session.tagIds)
+            assertTrue(deletedIds.isEmpty())
         }
     }
 

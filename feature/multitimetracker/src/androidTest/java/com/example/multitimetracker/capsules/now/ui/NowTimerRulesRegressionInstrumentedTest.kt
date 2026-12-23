@@ -58,7 +58,7 @@ class NowTimerRulesRegressionInstrumentedTest {
     }
 
     @Test
-    fun tappingRunningSessionStopsExactSessionAtEffectiveNow() {
+    fun tappingRunningSessionStopsExactSessionAtTapTime() {
         val nowMs = 1_000_000L
         val running = runningSession(
             id = 101L,
@@ -73,10 +73,17 @@ class NowTimerRulesRegressionInstrumentedTest {
         )
         setNowScreen(capsule)
 
+        // Stop samples the wall clock at the tap, independently of the last UI tick.
+        val beforeTap = System.currentTimeMillis()
         composeRule.onNodeWithTag(sessionTag(running.id)).performTouchInput { click() }
 
         composeRule.runOnIdle {
-            assertEquals(listOf(Triple(running.id, running.startMs, nowMs)), timeUpdates)
+            val afterTap = System.currentTimeMillis()
+            assertEquals(1, timeUpdates.size)
+            val (id, start, end) = timeUpdates.single()
+            assertEquals(running.id, id)
+            assertEquals(running.startMs, start)
+            assertTrue("Stop must use the tap time", requireNotNull(end) in beforeTap..afterTap)
         }
     }
 

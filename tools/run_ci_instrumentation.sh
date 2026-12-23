@@ -287,3 +287,26 @@ run_library_tests \
 run_library_tests \
   :core:database:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.gernalix.personalhub.core.database.capsules.gitdata.GitDataRestoreDeviceTest
+
+# The foreground Timer test owns an empty QA20 database and exact alarms.
+# Build it after all consumers of the default QA outputs, on the same fresh VM.
+run_timer_undo() {
+  local package=com.gernalix.personalhub.qa20
+  local runner=com.gernalix.personalhub.qa20.test/androidx.test.runner.AndroidJUnitRunner
+  local installed
+  [[ "${GITHUB_ACTIONS:-false}" == true && "$serial" == emulator-* ]] || return 1
+  installed=$(adb -s "$serial" shell pm list packages "$package") || return 1
+  if [[ -n "$installed" ]]; then
+    echo "The isolated Timer fixture requires a fresh QA20 package" >&2
+    return 1
+  fi
+  timeout --signal=TERM --kill-after=1m 15m ./gradlew --no-daemon --console=plain --max-workers=1 \
+    :app:assembleQa :app:assembleQaAndroidTest -Ppersonalhub.testBuildType=qa \
+    -Ppersonalhub.qaSuffix=.qa20 -Ppersonalhub.cloudQa=true -Ppersonalhub.cloudQaX86=true
+  adb -s "$serial" install app/build/outputs/apk/qa/app-qa.apk
+  adb -s "$serial" install app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+  wait_for_broadcast_idle timer_qa20_installation
+  adb -s "$serial" shell appops set "$package" SCHEDULE_EXACT_ALARM allow
+  run_app_test 'TimerSessionUndoDeviceTest#foregroundUndoCancelsStartAndRestoresStoppedChainSessionAndOriginalAlarm'
+}
+run_timer_undo

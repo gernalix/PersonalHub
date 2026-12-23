@@ -277,6 +277,37 @@ run_app_test() { echo "case $1"; [[ "$cycle" != "$fail_at" ]]; }
                 if kind == "failure":
                     self.assertIn("FAILED sample.FixtureTest#check java.lang.AssertionError FixtureTest.kt:14", result.stdout)
 
+    def test_timer_undo_requires_a_fresh_hosted_emulator_and_its_own_runner(self):
+        source = (ROOT / "tools/run_ci_instrumentation.sh").read_text()
+        function = re.search(r"(?ms)^run_timer_undo\(\) \{\n.*?^\}", source)[0]
+        script = """set -euo pipefail
+runner=original
+adb() {
+    if [[ "$3" == shell && "$4" == pm ]]; then printf '%s' "$present"; else echo "adb $*"; fi
+}
+timeout() { echo "build $*"; }
+wait_for_broadcast_idle() { echo "idle $1"; }
+run_app_test() { echo "test $runner $1"; }
+""" + function + "\nrun_timer_undo\necho $runner\n"
+        for hosted, serial, present in [
+            ("true", "emulator-test", ""), ("false", "emulator-test", ""),
+            ("true", "physical", ""), ("true", "emulator-test", "package:com.gernalix.personalhub.qa20"),
+        ]:
+            with self.subTest(hosted=hosted, serial=serial, installed=bool(present)):
+                result = subprocess.run(
+                    ["bash", "-c", script], cwd=ROOT, timeout=10, text=True, capture_output=True,
+                    env=dict(os.environ, GITHUB_ACTIONS=hosted, serial=serial, present=present),
+                )
+                if hosted == "true" and serial == "emulator-test" and not present:
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertIn("-Ppersonalhub.qaSuffix=.qa20", result.stdout)
+                    self.assertIn("test com.gernalix.personalhub.qa20.test/", result.stdout)
+                    self.assertIn("TimerSessionUndoDeviceTest#foregroundUndo", result.stdout)
+                    self.assertEqual("original", result.stdout.splitlines()[-1])
+                else:
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertEqual("", result.stdout)
+
     def test_successful_single_case_passes(self):
         result = self.run_ci_function()
         self.assertEqual(0, result.returncode, result.stderr)
