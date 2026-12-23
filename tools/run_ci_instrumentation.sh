@@ -226,15 +226,64 @@ for test_name in "${app_tests[@]}"; do
 done
 
 # Library instrumentation uses the same emulator, never concurrently.
-python3 tools/android_connected_test_gate.py -- \
-  timeout --signal=TERM --kill-after=2m 22m ./gradlew --no-daemon --console=plain --warning-mode=all --max-workers=1 \
+# Keep the connected-test gate's status. Report only names, error types and line numbers.
+# Raw diagnostics and assertion values do not belong in public job logs.
+run_library_tests() {
+  local result=0
+  python3 tools/android_connected_test_gate.py -- \
+    timeout --signal=TERM --kill-after=2m 22m ./gradlew --no-daemon --console=plain --warning-mode=all --max-workers=1 \
+    "$@" -Ppersonalhub.allowCiEmulatorDebug=true || result=$?
+  python3 -I - "$result" "$@" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+def identifier(value):
+    return value if re.fullmatch(r"[A-Za-z0-9_.$]{1,200}", value) else "unknown"
+
+status = int(sys.argv[1])
+modules = [arg[1:].rsplit(":", 1)[0].replace(":", "/") for arg in sys.argv[2:]
+           if arg.startswith(":") and arg.endswith(":connectedDebugAndroidTest")]
+if not modules:
+    raise SystemExit("Missing connected test task")
+for module in modules:
+    folder = Path(module, "build/outputs/androidTest-results/connected/debug")
+    passed = failed = skipped = 0
+    for report in sorted(folder.rglob("TEST-*.xml")):
+        root = ET.parse(report).getroot()
+        for case in root.iter("testcase"):
+            name = identifier(case.get("classname", "")) + "#" + identifier(case.get("name", ""))
+            problem = next((child for child in case if child.tag in {"failure", "error"}), None)
+            if problem is not None:
+                failed += 1
+                detail = "\n".join((problem.get("type", ""), problem.get("message", ""), problem.text or ""))
+                kind = re.search(r"\b[\w.]+(?:Error|Exception)\b", detail)
+                line = re.search(r"\b\w+Test\.kt:\d+\b", detail)
+                print("FAILED", name, kind[0] if kind else "failure", line[0] if line else "")
+            elif case.find("skipped") is not None:
+                skipped += 1
+                print("SKIPPED", name)
+            else:
+                passed += 1
+        if any(int(suite.get(key, 0)) for suite in root.iter("testsuite") for key in ("errors", "failures")):
+            status = status or 1
+    print(f"Connected {module}: {passed} passed, {failed} failed, {skipped} skipped")
+    if failed or not passed:
+        status = status or 1
+raise SystemExit(status)
+PY
+}
+
+# One class requires the owner's physical Pixel and a separate authorization.
+# Its assertions and identity checks remain intact. Emulator rollback is tested
+# independently in PlaceGeofenceOverlapDeviceTest.
+run_library_tests \
   :feature:luoghi:connectedDebugAndroidTest \
   :feature:multitimetracker:connectedDebugAndroidTest \
-  -Ppersonalhub.allowCiEmulatorDebug=true
+  -Pandroid.testInstrumentationRunnerArguments.notClass=com.gernalix.luoghi.capsules.geofence.PlaceGeofenceAtomicPixelDeviceTest
 
 # Canonical export/restore and patch safety use an isolated library-test package.
-python3 tools/android_connected_test_gate.py -- \
-  timeout --signal=TERM --kill-after=2m 22m ./gradlew --no-daemon --console=plain --warning-mode=all --max-workers=1 \
+run_library_tests \
   :core:database:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.gernalix.personalhub.core.database.capsules.gitdata.GitDataRestoreDeviceTest \
-  -Ppersonalhub.allowCiEmulatorDebug=true
+  -Pandroid.testInstrumentationRunnerArguments.class=com.gernalix.personalhub.core.database.capsules.gitdata.GitDataRestoreDeviceTest
