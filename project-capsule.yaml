@@ -153,7 +153,7 @@ references:
   megavault: ~/MegaVault/megavault.sqlite
   c2: https://github.com/gernalix/codex-roadmap/blob/main/docs/project-capsule/README.md
 freshness:
-  reviewed_commit: 47232bcb4787f009853bf1f56413952fbcc76e06
+  reviewed_commit: 0f79cae3c51c15a57619e193e55680f315e035cc
   watch_paths:
   - app
   - contracts
