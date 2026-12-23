@@ -40,6 +40,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse the large public runtime JAR across hosted jobs without caching builds.
+          cache: gradle
+          cache-dependency-path: gradle/libs.versions.toml
+          cache-path: '~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/*/*/*.jar'
+          cache-read-only: ${{ github.event_name != 'push' }}
       - name: Prepare the Android SDK and verify the Gradle wrapper
         run: bash tools/ci_android_sdk.sh
       - name: Verify the official age executable
