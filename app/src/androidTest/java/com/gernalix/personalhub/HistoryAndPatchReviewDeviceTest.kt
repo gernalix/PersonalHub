@@ -29,10 +29,12 @@ import java.util.TimeZone
 class HistoryAndPatchReviewDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
-    private fun waitLoaded(count:Int) {
-        try { compose.waitUntil(15_000) { compose.onAllNodesWithTag("history-loaded-count").fetchSemanticsNodes().any { node ->
-            node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.any { it.text.contains(count.toString()) }
-        } } } catch(error:Exception) { compose.onRoot().printToLog("History193828");throw error }
+    private fun waitLoaded(count: Int) {
+        val expected = context.getString(com.gernalix.personalhub.core.ui.R.string.history_loaded_count, count)
+        val counter = hasTestTag("history-loaded-count") and hasText(expected)
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(counter).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+        }
     }
     // Activity handoffs may briefly have no Compose root. Keep the bounded wait active
     // until the destination appears; a missing destination still times out and fails.
@@ -44,6 +46,14 @@ class HistoryAndPatchReviewDeviceTest {
         check(context.packageName.matches(Regex("com\\.gernalix\\.personalhub\\.qa[0-9]*")))
         val previousZone=TimeZone.getDefault()
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Copenhagen"))
+        try {
+            checkIntakeHistory()
+        } finally {
+            TimeZone.setDefault(previousZone)
+        }
+    }
+
+    private fun checkIntakeHistory() {
         val db=PersonalHubDatabase.get(context)
         val suffix=System.nanoTime().toString()
         val label="Sostanza QA $suffix"
@@ -57,6 +67,25 @@ class HistoryAndPatchReviewDeviceTest {
         } }
         assertEquals(50,HistoryQueryCapsule.records(db.openHelper.readableDatabase,HistoryQueryCapsule.Filter(modules=setOf("substances"),query=label)).groups.size)
         val latestRow=runBlocking { db.dao().lastIntakeFor(substance) }!!
+        assertEquals(latest, latestRow.timestampUtc)
+        val recordTag = "history-row-record:${latestRow.canonicalId}"
+        val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+        fun checkIntakeEditor() {
+            compose.onNodeWithTag("history-results").performScrollToNode(hasTestTag(recordTag))
+            // Tap the entry body, away from the separate Details action.
+            compose.onNodeWithTag(recordTag).assertIsDisplayed().performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(24f, center.y))
+            }
+            waitFor("intake-editor-time")
+            compose.onNodeWithTag("intake-editor-time").assertTextContains("2026-10-07 16:57")
+            compose.onNodeWithTag("intake-editor-dose").assertTextContains("1")
+            compose.onNodeWithText(context.getString(com.gernalix.sostanze.R.string.cancel)).performClick()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("intake-editor").fetchSemanticsNodes().isEmpty()
+            }
+            assertEquals(latestRow, runBlocking { db.dao().intakeById(latestRow.id) })
+            device.pressBack()
+        }
         initializeHubContextRuntime(context)
         val scopedUri=HubDeepLinkContract.searchUri(modules=listOf("substances"),scopeModuleId="substances",query=label)
         val scenario=ActivityScenario.launch<HubDeepLinkActivity>(Intent(context,HubDeepLinkActivity::class.java).setData(scopedUri))
@@ -74,23 +103,14 @@ class HistoryAndPatchReviewDeviceTest {
             assertTrue("History load-more regression: ${pageMs}ms", pageMs < 12_000L)
             scenario.recreate()
             waitFor("history-mode-records")
-            compose.onNodeWithTag("history-mode-records").performClick()
-            waitLoaded(50)
+            // The retained History session keeps the selected mode and both pages.
+            compose.onNodeWithTag("history-mode-records").assertIsSelected()
+            waitLoaded(100)
             compose.onNodeWithTag("history-undo").assertDoesNotExist()
-            val recordTag="history-row-record:${latestRow.canonicalId}"
-            compose.onNodeWithTag("history-results").performScrollToNode(hasTestTag(recordTag))
-            compose.onNodeWithTag(recordTag).performClick()
-            waitFor("history-open")
-            compose.onNodeWithTag("history-open").performClick()
-            waitFor("intake-detail-time")
-            compose.onNodeWithTag("intake-detail-time").assertTextContains("16:57",substring=true)
-            assertEquals(latest,latestRow.timestampUtc)
+            checkIntakeEditor()
             val target=runBlocking { com.gernalix.personalhub.core.hubcontext.HubContextRuntime.adapter("substances","intake").openTarget(latestRow.canonicalId) }!!
             assertEquals(latestRow.canonicalId,android.net.Uri.parse(target.uri).getQueryParameter("intakeId"))
-            val device=androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
-            device.takeScreenshot(java.io.File(context.cacheDir,"193828-intake.png"))
-            device.pressBack(); device.pressBack()
-        } finally { scenario.close(); TimeZone.setDefault(previousZone) }
+        } finally { scenario.close() }
         val globalScenario=ActivityScenario.launch<HubDeepLinkActivity>(Intent(context,HubDeepLinkActivity::class.java).setData(HubDeepLinkContract.searchUri(query=label)))
         try {
             waitFor("history-mode-records")
@@ -98,6 +118,7 @@ class HistoryAndPatchReviewDeviceTest {
             compose.onNodeWithTag("history-mode-records").performClick()
             waitLoaded(50)
             compose.onAllNodes(hasText(label,substring=true)).onFirst().assertExists()
+            checkIntakeEditor()
         } finally { globalScenario.close() }
         val global=HistoryQueryCapsule.records(db.openHelper.readableDatabase,HistoryQueryCapsule.Filter(query=label))
         val scoped=HistoryQueryCapsule.records(db.openHelper.readableDatabase,HistoryQueryCapsule.Filter(modules=setOf("substances"),query=label))
@@ -136,8 +157,9 @@ class HistoryAndPatchReviewDeviceTest {
             waitFor("history-mode-mutations")
             compose.onNodeWithTag("history-mode-mutations").performClick()
             waitLoaded(1)
-            compose.waitUntil(15_000) { compose.onAllNodesWithTag("history-undo").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("history-undo").onFirst().assertIsEnabled().performClick()
+            val ready = hasTestTag("history-undo") and hasText(context.getString(R.string.activity_undo)) and isEnabled()
+            compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().size == 1 }
+            compose.onNode(ready).performClick()
             compose.waitUntil(15_000) { sql.query("SELECT nickname FROM places WHERE uuid=?",arrayOf(id)).use { it.moveToFirst() && it.getString(0)==label } }
             val original=runBlocking { db.activityDao().byId(activity.id) }!!
             assertEquals(com.gernalix.personalhub.core.database.HubActivityStatus.REVERTED,original.status)

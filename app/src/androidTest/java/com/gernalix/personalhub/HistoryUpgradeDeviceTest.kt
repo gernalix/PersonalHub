@@ -44,13 +44,10 @@ class HistoryUpgradeDeviceTest {
             }
 
     private fun waitLoaded(count: Int) {
+        val expected = context.getString(com.gernalix.personalhub.core.ui.R.string.history_loaded_count, count)
+        val counter = hasTestTag("history-loaded-count") and hasText(expected)
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithTag("history-loaded-count")
-                .fetchSemanticsNodes().any { node ->
-                    node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) {
-                        emptyList()
-                    }.any { it.text.contains(count.toString()) }
-                }
+            compose.onAllNodes(counter).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
         }
     }
 
@@ -101,6 +98,10 @@ class HistoryUpgradeDeviceTest {
             Intent(context, HubDeepLinkActivity::class.java).setData(uri),
         )
         try {
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("history-mode-records")
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
             compose.onNodeWithTag("history-mode-records").performClick()
             waitLoaded(50)
             compose.onNodeWithTag("history-results")
