@@ -163,7 +163,13 @@ abstract class PlacesQaScenario {
             waitCount(context, 2)
             compose.onNodeWithTag("places-home-list").performScrollToNode(hasTestTag("places-tag-filters-open"))
             compose.onNodeWithTag("places-tag-filters-open").performClick()
-            compose.onNodeWithText(tagName).performScrollTo().assertIsDisplayed().performClick()
+            // The card behind the dialog shows the bare name. The filter also shows its record count.
+            val label = context.getString(PlacesR.string.places_tag_record_count, tagName, 1)
+            val chip = hasText(label) and hasAnyAncestor(isDialog())
+            compose.onNode(chip).performScrollTo().assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(chip and isSelected()).fetchSemanticsNodes().size == 1
+            }
             compose.onNodeWithTag("places-tag-filters-close").performClick()
             waitCount(context, 1)
             search("$marker second")
@@ -173,11 +179,11 @@ abstract class PlacesQaScenario {
             val tag = runBlocking { repository.tagsForPlace(ids.first()).single { it.name == tagName } }
             runBlocking { tags.archive(tag.id, true) }
             waitCount(context, 2)
-            if (compose.onAllNodesWithTag("places-tag-filters-open").fetchSemanticsNodes().isNotEmpty()) {
-                compose.onNodeWithTag("places-tag-filters-open").performClick()
-                compose.onNodeWithText(tagName).assertDoesNotExist()
-                compose.onNodeWithTag("places-tag-filters-close").performClick()
-            }
+            compose.onNodeWithTag("places-home-list").performScrollToNode(hasTestTag("places-tag-filters-open"))
+            compose.onNodeWithTag("places-tag-filters-open").performClick()
+            compose.onNodeWithTag("places-tag-filters-close").assertIsDisplayed()
+            compose.onNode(hasText(tagName, substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+            compose.onNodeWithTag("places-tag-filters-close").performClick()
         } finally {
             runBlocking {
                 val ownTags = ids.firstOrNull()?.let { repository.tagsForPlace(it) }.orEmpty()

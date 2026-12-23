@@ -154,7 +154,9 @@ class ConversationsScreenTest {
         field(R.string.date_from).performTextReplacement("invalid")
         waitForText(error)
         field(R.string.date_from).performTextReplacement("2026-11-18")
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(error).fetchSemanticsNodes().isEmpty() }
+        // A new date creates fresh page state before the asynchronous query returns.
+        waitForText("initial result")
+        compose.onNodeWithText(error).assertDoesNotExist()
         compose.onNodeWithText("initial result").assertExists()
     }
 

@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify the Gradle wrapper, launchers and distribution settings
+        run: sha256sum --strict --check .github/ci/gradle-wrapper.sha256
       - name: Verify and install pinned checkers in temporary storage
         working-directory: ${{ runner.temp }}
         run: |

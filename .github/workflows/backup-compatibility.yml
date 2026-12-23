@@ -1,0 +1,84 @@
+name: Backup compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'core/database/**'
+      - 'contracts/database/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'tools/android_test_history.py'
+      - 'tools/ci_android_sdk.sh'
+      - '.github/ci/gradle-wrapper.sha256'
+      - '.github/workflows/backup-compatibility.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'core/database/**'
+      - 'contracts/database/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'tools/android_test_history.py'
+      - 'tools/ci_android_sdk.sh'
+      - '.github/ci/gradle-wrapper.sha256'
+      - '.github/workflows/backup-compatibility.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK and verify the Gradle wrapper
+        run: bash tools/ci_android_sdk.sh
+      - name: Verify the official age executable
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 \
+            https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz -o age.tar.gz
+          echo 'cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10  age.tar.gz' | sha256sum --check
+          tar -xzf age.tar.gz --no-same-owner age/age
+          test "$(age/age --version)" = v1.3.2
+      - name: Restore synthetic backups in both directions using disposable identities
+        run: |
+          export PERSONALHUB_AGE_REFERENCE="$RUNNER_TEMP/age/age"
+          suite=com.gernalix.personalhub.core.database.AgeBackupCompatibilityTest
+          report="core/database/build/test-results/testDebugUnitTest/TEST-$suite.xml"
+          python3 tools/android_test_history.py run-junit \
+            --environment github-actions --git-sha "$GITHUB_SHA" --report "$report" \
+            --log "$RUNNER_TEMP/age-junit.log" -- \
+            ./gradlew --no-daemon --no-build-cache --console=plain --max-workers=2 \
+              :core:database:testDebugUnitTest --tests "$suite"
+          python3 - "$report" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot()
+          names = {case.get("name") for case in suite.findall("testcase")}
+          if "referenceAgeOnFedoraDecryptsKageAndKageDecryptsReferenceAge" not in names:
+              raise SystemExit("Missing reference interoperability test")
+          if len(names) < 4 or any(int(suite.attrib[key]) for key in ("errors", "failures", "skipped")):
+              raise SystemExit("Incomplete backup test suite")
+          print(f"Verified {len(names)} backup tests including a complete round trip with age")
+          PY

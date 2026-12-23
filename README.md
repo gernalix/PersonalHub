@@ -26,7 +26,8 @@ Each [GitHub Actions workflow](https://github.com/gernalix/PersonalHub/actions) 
 
 | Workflow | What it checks |
 | --- | --- |
-| [Public source](.github/workflows/source-safety.yml) | Workflow syntax, sensitive file types, private identifiers and credentials in Git history |
+| [Public source](.github/workflows/source-safety.yml) | Gradle wrapper integrity, workflow syntax, sensitive file types, private identifiers and credentials in Git history |
+| [Backup compatibility](.github/workflows/backup-compatibility.yml) | Restore synthetic backups with the official age tool and read an age backup in PH using disposable identities |
 | [Architecture](.github/workflows/architecture-boundaries.yml) | Module boundaries, database relationships and timestamp types |
 | [Tooling and migrations](.github/workflows/android-consumer-preflight.yml) | Host tools, simulated device commands, archive recovery and upgrades of synthetic databases |
 | [PH Explorer](.github/workflows/explorer.yml) | Synthetic snapshots, database search, charts and offline Leaflet/D3 interactions in headless Chrome |
@@ -35,6 +36,8 @@ Each [GitHub Actions workflow](https://github.com/gernalix/PersonalHub/actions) 
 | [Unsigned Play checks](.github/workflows/play-store-preflight.yml) | Listing assets, Play lint, merged manifest, unsigned bundle and native-library alignment |
 
 The workflow tags resolve to the exact commit SHAs in [actions.lock](.github/workflows/actions.lock). To update a dependency, review its release, run `gh actions-lock`, inspect the resolved commits and verify with `gh actions-lock --verify`. The repository also restricts allowed actions to reviewed SHAs. The Python wheel lists under `.github/ci/` target CPython 3.12 on Ubuntu x86-64. Review the versions and SHA-256 hashes before updating them.
+
+Before starting Gradle on a runner, the SDK setup script checks both launcher scripts, the wrapper JAR and the distribution settings. On upgrades, review the script changes, compare the JAR and distribution with [Gradle's published checksums](https://gradle.org/release-checksums/) and update `.github/ci/gradle-wrapper.sha256`. The backup test also verifies the [age release](https://github.com/FiloSottile/age/releases/tag/v1.3.2) before use. It fails if the reference interoperability test is skipped.
 
 Run the fast checks from the repository root with Python 3 and Git.
 

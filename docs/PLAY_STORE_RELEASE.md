@@ -156,6 +156,13 @@ Use `:app:lintPlay`, `:app:processPlayMainManifest`, `tools/check_play_manifest.
 
 Do not upload signing secrets to CI. An unsigned preflight AAB is not the release artifact uploaded to Play.
 
+## Local artifact sizes
+
+The reference files under `docs/artifact-size/` contain only aggregate byte counts by package component.
+`play.json` describes an Android App Bundle and `private.json` describes an APK. Compare like formats.
+The size tool warns on growth of at least 3% or 2 MiB, whichever is larger. The 200 MiB Play limit
+remains a separate hard check. Keep actual packages, signatures and release records out of Git.
+
 ## Signing continuity and Play App Signing
 
 Google Play App Signing is mandatory for new Play apps. Before the first production upload, decide the certificate strategy deliberately. PersonalHub’s existing private/sideload certificate has subject `CN=Android Debug`. It is preserved for installed private builds and must not be used for Play upload. A dedicated production upload key is held by `FEDORA_ANDROID_PLAY_SIGNING_ENV`; its encrypted PKCS12 backup is included in that vault entry. The public upload certificate is held under `~/.local/share/personalhub-release/keys/play-upload-certificate.pem`.

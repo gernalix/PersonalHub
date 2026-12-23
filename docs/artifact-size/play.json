@@ -1,0 +1,147 @@
+{
+  "kind": "aab",
+  "bytes": 157677816,
+  "archive_overhead": 116936,
+  "components": {
+    "BUNDLE-METADATA/com.android.tools": [
+      587,
+      1504
+    ],
+    "BUNDLE-METADATA/com.android.tools.build.debugsymbols": [
+      60498358,
+      150814188
+    ],
+    "BUNDLE-METADATA/com.android.tools.build.gradle": [
+      52,
+      56
+    ],
+    "BUNDLE-METADATA/com.android.tools.build.libraries": [
+      13521,
+      25094
+    ],
+    "BUNDLE-METADATA/com.android.tools.build.obfuscation": [
+      10586366,
+      163173615
+    ],
+    "BUNDLE-METADATA/com.android.tools.build.profiles": [
+      17813,
+      17803
+    ],
+    "assets/PublicSuffixDatabase.list": [
+      42763,
+      132737
+    ],
+    "assets/canonical-identities.json": [
+      2230,
+      21636
+    ],
+    "assets/canonical-identity-triggers.json": [
+      6072,
+      114683
+    ],
+    "assets/canonical-identity-validation.json": [
+      2524,
+      29879
+    ],
+    "assets/com.gernalix.personalhub.core.database.PersonalHubDatabase": [
+      176337,
+      2765815
+    ],
+    "assets/countries-v1.csv": [
+      4499,
+      12666
+    ],
+    "assets/mlkit-google-ocr-models": [
+      1049848,
+      1486803
+    ],
+    "assets/patch-version.txt": [
+      6,
+      4
+    ],
+    "assets/place-canonical-merge.json": [
+      2240,
+      9722
+    ],
+    "assets/sesso_form.json": [
+      1050,
+      7364
+    ],
+    "dex": [
+      6145299,
+      12356504
+    ],
+    "lib/arm64-v8a/libandroidx.graphics.path.so": [
+      4373,
+      9952
+    ],
+    "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so": [
+      4666493,
+      11064544
+    ],
+    "lib/arm64-v8a/libonnxruntime.so": [
+      14314006,
+      36307776
+    ],
+    "lib/arm64-v8a/libonnxruntime4j_jni.so": [
+      29929,
+      91808
+    ],
+    "lib/armeabi-v7a/libandroidx.graphics.path.so": [
+      4107,
+      7224
+    ],
+    "lib/armeabi-v7a/libmlkit_google_ocr_pipeline.so": [
+      3601863,
+      6781940
+    ],
+    "lib/armeabi-v7a/libonnxruntime.so": [
+      12815702,
+      25791800
+    ],
+    "lib/armeabi-v7a/libonnxruntime4j_jni.so": [
+      25295,
+      60780
+    ],
+    "lib/x86/libandroidx.graphics.path.so": [
+      4333,
+      8312
+    ],
+    "lib/x86/libmlkit_google_ocr_pipeline.so": [
+      4757126,
+      11561048
+    ],
+    "lib/x86/libonnxruntime.so": [
+      16438816,
+      43328148
+    ],
+    "lib/x86/libonnxruntime4j_jni.so": [
+      27919,
+      83892
+    ],
+    "lib/x86_64/libandroidx.graphics.path.so": [
+      4266,
+      10104
+    ],
+    "lib/x86_64/libmlkit_google_ocr_pipeline.so": [
+      4630344,
+      11626128
+    ],
+    "lib/x86_64/libonnxruntime.so": [
+      16793919,
+      44970176
+    ],
+    "lib/x86_64/libonnxruntime4j_jni.so": [
+      29586,
+      88248
+    ],
+    "other entries": [
+      152118,
+      538187
+    ],
+    "resources": [
+      711120,
+      1999939
+    ]
+  }
+}
