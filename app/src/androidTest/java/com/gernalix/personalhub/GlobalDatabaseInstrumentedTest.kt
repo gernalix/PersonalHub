@@ -682,6 +682,8 @@ class GlobalDatabaseInstrumentedTest {
     }
     @Test fun repeatedImportsDeleteOrphansButProtectAPendingRollbackCopy() {
         requireEmulatorOnly()
+        // CI invokes this scenario three times, each in a fresh QA process.
+        DatabaseVault.requireReplacementAvailable(context)
         val databaseDir = context.getDatabasePath(PersonalHubDatabase.DB_NAME).parentFile!!
         val pending = DatabaseVault.backupCurrent(context).renameTo(File(databaseDir, "personalhub-pre-import-pending.db"))
         assertTrue(pending)
@@ -701,7 +703,11 @@ class GlobalDatabaseInstrumentedTest {
         }
         val source = DatabaseVault.backupCurrent(context)
         try {
-            repeat(3) { DatabaseVault.importDatabase(context, Uri.fromFile(source)) }
+            DatabaseVault.importDatabase(context, Uri.fromFile(source))
+            assertFalse("A committed import must retire its journal", marker.exists())
+            assertThrows(DatabaseReplacementPending::class.java) {
+                DatabaseVault.requireReplacementAvailable(context)
+            }
             val leftovers = databaseDir.listFiles().orEmpty().filter {
                 it.name.startsWith("personalhub-pre-import-") && it.name.endsWith(".db")
             }

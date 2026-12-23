@@ -220,6 +220,30 @@ class CiAppInstrumentationTests(unittest.TestCase):
                 cwd=ROOT, env=environment, text=True, capture_output=True, timeout=10,
             )
 
+    def test_import_cycles_keep_qa_data_and_stop_on_first_failure(self):
+        source = (ROOT / "tools/run_ci_instrumentation.sh").read_text()
+        function = re.search(r"(?ms)^run_import_cycles\(\) \{\n.*?^\}", source)[0]
+        self.assertIn('run_import_cycles "$test_name"', source)
+        stop = "adb -s emulator-test shell am force-stop com.gernalix.personalhub.qa"
+        script = """set -euo pipefail
+serial=emulator-test
+adb() { echo "adb $*"; }
+run_app_test() { echo "case $1"; [[ "$cycle" != "$fail_at" ]]; }
+""" + function + "\nrun_import_cycles 'Fixture#restore'\n"
+        for fail_at in (0, 1, 2, 3):
+            with self.subTest(fail_at=fail_at):
+                result = subprocess.run(
+                    ["bash", "-c", script], cwd=ROOT, env=dict(os.environ, fail_at=str(fail_at)),
+                    text=True, capture_output=True, timeout=10,
+                )
+                self.assertEqual(fail_at == 0, result.returncode == 0, result.stderr)
+                expected = []
+                for cycle in range(1, (fail_at or 3) + 1):
+                    if cycle > 1:
+                        expected.append(stop)
+                    expected.extend([f"QA import cycle {cycle}/3", "case Fixture#restore"])
+                self.assertEqual(expected, result.stdout.splitlines())
+
     def test_successful_single_case_passes(self):
         result = self.run_ci_function()
         self.assertEqual(0, result.returncode, result.stderr)

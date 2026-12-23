@@ -154,6 +154,19 @@ run_app_test() {
   printf 'PASS %s\n' "$test_name"
 }
 
+run_import_cycles() {
+  local cycle
+  # A committed import freezes the old process. Preserve the QA database
+  # between all three passes and stop immediately if any pass fails.
+  for cycle in 1 2 3; do
+    if (( cycle > 1 )); then
+      adb -s "$serial" shell am force-stop com.gernalix.personalhub.qa
+    fi
+    printf 'QA import cycle %s/3\n' "$cycle"
+    run_app_test "$1"
+  done
+}
+
 app_tests=(
   'HubSearchFieldDeviceTest#delayedFilterAcknowledgementsPreserveMiddleEditsAndCursor'
   'HubSearchFieldDeviceTest#restorationRetainsTheMiddleCursorAndReplaysTheFilterDraft'
@@ -182,6 +195,10 @@ app_tests=(
   'HubTemporalDeferredQaDeviceTest#homeSearchEpisodesAndFatigueAreReachableFromUi'
 )
 for test_name in "${app_tests[@]}"; do
+  if [[ "$test_name" == 'GlobalDatabaseInstrumentedTest#repeatedImportsDeleteOrphansButProtectAPendingRollbackCopy' ]]; then
+    run_import_cycles "$test_name"
+    continue
+  fi
   run_app_test "$test_name"
   if [[ "$test_name" == 'SubstancesWidgetHostDeviceTest#blankBoundWidgetIsRehydratedWithoutRecordingAnIntake' ]]; then
     run_app_test 'SubstancesWidgetPersistenceQaDeviceTest#prepareOwnedWidgetBeforeProcessRestart'
