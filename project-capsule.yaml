@@ -46,10 +46,11 @@ data:
     Notifications owns its private notifications.sqlite archive; shared History reads
     its public API without copying facts into Room/Git. The per-profile runtime table
     place_check_in_counts in personalhub.db tracks CHECK_IN totals transactionally
-    for overlapping geofences. Places uses archived for operational eligibility and a
-    per-UUID hub_preferences collection marker for history and explicit decisions.
-    Only tools/places_collection.py rehearses the legacy state change on a separate
-    restored export. Places owns a bounded,
+    for overlapping geofences. Places uses archived for operational eligibility.
+    Only explicit saves create places. Visits protect places from deletion.
+    The signed Data Bridge rehearses retirement of obsolete import indexes on a
+    separate copy, verifies unchanged places and visits, and retains rollback.
+    Places owns a bounded,
     profile-isolated local geofence diagnostic file journal, outside Room and automatic
     backups; private Developer settings and the signed read-only Data Bridge expose it.
     Host QA history lives outside app data and Git at ~/.local/share/personalhub-qa/test-history.sqlite3.
@@ -153,7 +154,7 @@ references:
   megavault: ~/MegaVault/megavault.sqlite
   c2: https://github.com/gernalix/codex-roadmap/blob/main/docs/project-capsule/README.md
 freshness:
-  reviewed_commit: ad4b2970e3188eb2bcca5c1e49dea1b85c1aa282
+  reviewed_commit: 8ba05785fae06578a290f620b26c001126f2106c
   watch_paths:
   - app
   - contracts
