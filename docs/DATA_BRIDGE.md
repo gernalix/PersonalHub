@@ -151,7 +151,8 @@ existing bridge still requires the Pixel's authorized transport and grant.
 - `places.retire_imports` è un'azione esclusiva per smantellare gli indici di
   importazione senza eliminare luoghi o visite. Verifica prima il profilo,
   l'elenco completo dei luoghi con `search` e il risultato di `places_review`.
-  Fermati se `unvisited_imports` è diverso da zero. Questi casi richiedono un
+  Controlla che `catalog_retired` confermi l’assenza di preferenze e file
+  del catalogo. Fermati se `unvisited_imports` è diverso da zero. Questi casi richiedono un
   esame separato prima di rimuovere i collegamenti di origine.
   Fornisci `profile`, `revision` dalla lettura e `archive` con i soli UUID
   approvati, distinti e ordinati, da zero a 300. Il luogo da archiviare deve

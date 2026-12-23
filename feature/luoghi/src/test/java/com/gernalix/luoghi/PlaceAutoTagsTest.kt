@@ -97,14 +97,18 @@ class PlaceAutoTagsTest {
         assertTrue(dao.listEvents().isEmpty())
     }
 
-    @Test fun archivedPlaceIsVisibleToClassificationButStaysOutOfTheActiveList() = runBlocking {
+    @Test fun archivedPlaceIsNotReclassifiedUntilExplicitlyRestored() = runBlocking {
         val archived = PlaceEntity(nickname = "Bibliotek", archived = true)
         dao.upsertPlace(archived)
         assertTrue(repo.places.first().isEmpty())
+        assertTrue(repo.classificationInputs.first().isEmpty())
+        repo.backfillAutoTags()
+        assertTrue(repo.tagsForPlace(archived.uuid).isEmpty())
+        assertEquals(archived, dao.getPlace(archived.uuid))
+        repo.archivePlace(archived.uuid, archived = false)
         assertEquals(archived.uuid, repo.classificationInputs.first().single().uuid)
         repo.backfillAutoTags()
         assertTrue(repo.tagsForPlace(archived.uuid).any { it.name == "biblioteca" })
-        assertTrue(requireNotNull(dao.getPlace(archived.uuid)).archived)
         assertTrue(dao.listEvents().isEmpty())
     }
 
@@ -127,7 +131,8 @@ class PlaceAutoTagsTest {
         assertEquals(4 * examples.size, all.size)
         for (place in all) {
             val tags = repo.tagsForPlace(place.uuid).map { it.name }.toSet()
-            assertTrue("${place.nickname} got $tags", tags.containsAll(examples.getValue(place.nickname)))
+            if (place.archived) assertTrue(tags.isEmpty())
+            else assertTrue("${place.nickname} got $tags", tags.containsAll(examples.getValue(place.nickname)))
             assertNull(place.lat)
             assertNull(place.lon)
         }

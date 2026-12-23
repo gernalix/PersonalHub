@@ -57,9 +57,17 @@ jobs:
           fi
       - name: Guard against retired Places import and catalog consumers
         run: |
+          /usr/bin/python3 tools/android_consumer_preflight.py scan \
+            --symbol=observeAllPlaces --symbol=observeClassificationInputs --symbol=hasPlaceEvents \
+            --symbol=PlaceAutoTags.fromSaved --symbol=PlaceCollection --symbol=PlaceMutation \
+            --symbol=PlacesDataEdits --symbol=AddressSuggestionSource --symbol=LocationSuggestionSource
           /usr/bin/python3 tools/android_consumer_preflight.py gate \
             --forbid=GoogleTimelineImport --forbid=PublicPlaceCatalog --forbid=PublicPlaceGeofences \
-            --forbid=PlaceCatalogUpdates --forbid=onImportTimeline --forbid=PlaceCollection.HISTORICAL
+            --forbid=PlaceCatalogUpdates --forbid=onImportTimeline --forbid=PlaceCollection.HISTORICAL \
+            --forbid=observePlaceCollections --forbid=putPlaceCollection --forbid=PlaceCollectionRow \
+            --forbid=mergedPlaceIds --forbid=catalogSnapshots --forbid=publicPlaceSnapshots \
+            --forbid=PlaceCatalogFile --forbid=PublicPlaceProvider --forbid=CopenhagenPublicData \
+            --forbid=PlaceHistoryMigration --forbid=publicPlaceId --forbid=setRecognizePublicPlaces
       - name: Install verified dependencies for synthetic archive tests
         run: |
           /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install \

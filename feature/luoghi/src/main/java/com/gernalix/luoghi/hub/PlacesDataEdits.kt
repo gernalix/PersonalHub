@@ -13,7 +13,8 @@ import kotlinx.coroutines.sync.withLock
 object PlacesDataEdits {
     suspend fun <T> serializeMerge(block: suspend () -> T): T = DatabaseMutationCoordinator.mutex.withLock { block() }
 
-    fun reviewImports(db: SupportSQLiteDatabase) = PlaceImportRetirement.review(db)
+    fun reviewImports(context: Context, db: SupportSQLiteDatabase) = PlaceImportRetirement.review(db)
+        .put("catalog_retired", PlacesProfileRuntime.catalogRetired(context))
 
     /** The caller owns the Places lock, operation ID and profile. Recheck under the Room writer. */
     class RetireImports(archive: List<String>, revision: String) {

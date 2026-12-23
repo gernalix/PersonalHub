@@ -56,7 +56,7 @@ data class CheckInAttemptDiagnostic(
     val candidates: List<CheckInAttemptCandidateEntity>,
 )
 
-/** Inputs for local classification, including the manual archive. No notes or photos needed. */
+/** Only active saved places need classification. No notes or photos needed. */
 data class PlaceClassificationInput(val uuid: String, val nickname: String, val lat: Double?, val lon: Double?)
 
 @Dao
@@ -67,7 +67,7 @@ interface PlaceDao {
     @Query("UPDATE places SET archived = :inactive WHERE uuid = :uuid AND archived <> :inactive")
     suspend fun setPlaceInactive(uuid: String, inactive: Boolean): Int
 
-    @Query("SELECT uuid, nickname, lat, lon FROM places ORDER BY uuid")
+    @Query("SELECT uuid, nickname, lat, lon FROM places WHERE archived = 0 ORDER BY uuid")
     fun observeClassificationInputs(): Flow<List<PlaceClassificationInput>>
 
     @Query("SELECT * FROM places WHERE archived = 0 ORDER BY updated_at DESC, nickname COLLATE NOCASE ASC")

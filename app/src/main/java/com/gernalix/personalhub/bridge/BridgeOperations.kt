@@ -107,7 +107,7 @@ internal object BridgeOperations {
                     }
                     "places_review" -> {
                         request.fields("cmd")
-                        PlacesDataEdits.reviewImports(db)
+                        PlacesDataEdits.reviewImports(context, db)
                     }
                     "search" -> BridgeRead.query(db, request)
                     "read" -> {

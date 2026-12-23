@@ -83,6 +83,21 @@ class PlaceCollectionTest {
         }
     }
 
+    @Test fun providerDeleteUsesTheSameVisitProtection() = runBlocking {
+        val provider = org.robolectric.Robolectric.setupContentProvider(
+            com.gernalix.luoghi.provider.PlacesProvider::class.java,
+            com.gernalix.luoghi.provider.PlacesContract.AUTHORITY,
+        )
+        val place = PlaceEntity(nickname = "Visited once")
+        dao.upsertPlace(place)
+        dao.insertEvent(PlaceEventEntity(placeId = place.uuid, eventType = "CHECK_IN", timestamp = 42))
+        val before = dao.listEvents()
+        val uri = com.gernalix.luoghi.provider.PlacesContract.Places.CONTENT_URI.buildUpon().appendPath(place.uuid).build()
+        assertEquals(1, provider.delete(uri, null, null))
+        assertTrue(requireNotNull(dao.getPlace(place.uuid)).archived)
+        assertEquals(before, dao.listEvents())
+    }
+
     @Test fun archivedRulesCannotProcessStaleEventsOrScheduleFences() = runBlocking {
         val place = PlaceEntity(nickname = "Test", lat = 36.4, lon = -30.0)
         dao.upsertPlace(place)

@@ -219,7 +219,10 @@ class PlacesEditorLocationDeviceTest {
         val rules = app.getSharedPreferences("places_geofence_settings", Context.MODE_PRIVATE)
         val directory = app.noBackupFilesDir.resolve("places-catalog").apply { mkdirs() }
         val download = directory.resolve("greater-copenhagen.tsv.gzip")
-        download.writeText("test")
+        val partial = directory.resolve("PLACES7332.part")
+        val scratch = app.cacheDir.resolve("public-osm-2778.tmp")
+        val unrelated = app.cacheDir.resolve("keep-this-qa-file.tmp")
+        for (file in listOf(download, partial, scratch, unrelated)) file.writeText("test")
         val enabled = rules.getBoolean("automatic_visits", true)
         val address = prefs.getBoolean("google_places_for_unmatched_searches", false)
         prefs.edit().putString("offline_catalog_generation", "test").commit()
@@ -228,6 +231,10 @@ class PlacesEditorLocationDeviceTest {
         assertFalse(prefs.contains("offline_catalog_generation"))
         assertFalse(rules.contains("recognize_public_places"))
         assertFalse(download.exists())
+        assertFalse(partial.exists())
+        assertFalse(scratch.exists())
+        assertTrue(unrelated.exists())
+        unrelated.delete()
         assertEquals(enabled, rules.getBoolean("automatic_visits", true))
         assertEquals(address, prefs.getBoolean("google_places_for_unmatched_searches", false))
         for (part in listOf("places", "addresses")) {

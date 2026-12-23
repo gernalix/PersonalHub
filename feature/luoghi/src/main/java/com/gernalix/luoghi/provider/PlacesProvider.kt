@@ -15,6 +15,7 @@ import com.gernalix.luoghi.data.PlaceAliasEntity
 import com.gernalix.luoghi.data.PlaceEntity
 import com.gernalix.luoghi.data.PlaceEventEntity
 import com.gernalix.luoghi.data.PlaceLinkEntity
+import com.gernalix.luoghi.data.PlaceDeleteResult
 import com.gernalix.luoghi.data.PlaceRepository
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -209,21 +210,21 @@ class PlacesProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
         val match = matcher.match(uri)
         val deleted = providerIo {
-            DatabaseMutationCoordinator.mutex.withLock {
-                val dao = PersonalHubDatabase.get(requireNotNull(context)).placeDao()
-                val db = PersonalHubDatabase.get(requireNotNull(context))
+            val app = requireNotNull(context)
+            if (match == PLACE_BY_UUID) {
+                val result = PlaceRepository(app).deletePlace(uri.lastPathSegment.orEmpty())
+                if (result == PlaceDeleteResult.NotFound) 0 else 1
+            } else DatabaseMutationCoordinator.mutex.withLock {
+                val dao = PersonalHubDatabase.get(app).placeDao()
+                val id = uri.lastPathSegment.orEmpty().toLongOrNull() ?: -1L
                 when (match) {
-                PLACE_BY_UUID -> db.openHelper.writableDatabase.delete("places", "uuid = ?", arrayOf(uri.lastPathSegment.orEmpty()))
-                LINK_BY_ID -> dao.deleteLinkByIdBlocking(uri.lastPathSegment.orEmpty().toLongOrNull() ?: -1L)
-                ALIAS_BY_ID -> dao.deleteAliasByIdBlocking(uri.lastPathSegment.orEmpty().toLongOrNull() ?: -1L)
-                else -> throw IllegalArgumentException("Unsupported delete URI: $uri")
+                    LINK_BY_ID -> dao.deleteLinkByIdBlocking(id)
+                    ALIAS_BY_ID -> dao.deleteAliasByIdBlocking(id)
+                    else -> throw IllegalArgumentException("Unsupported delete URI: $uri")
                 }
             }
         }
-        if (deleted > 0) {
-
-            context?.contentResolver?.notifyChange(PlacesContract.Places.CONTENT_URI, null)
-        }
+        if (deleted > 0) context?.contentResolver?.notifyChange(PlacesContract.Places.CONTENT_URI, null)
         return deleted
     }
 

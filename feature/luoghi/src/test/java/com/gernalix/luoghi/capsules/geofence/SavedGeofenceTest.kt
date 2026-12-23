@@ -139,7 +139,7 @@ class SavedGeofenceTest {
         assertEquals(1, dao.listEvents().size)
     }
 
-    @Test fun savedRadii    @Test fun importedRadiiAreAdaptedOnceAndExplicitChoicesWinIncludingLegacyDefault() = runBlocking {
+    @Test fun savedRadiiAreAdaptedOnceAndExplicitChoicesWinIncludingLegacyDefault() = runBlocking {
         val unknown = PlaceEntity(nickname = "Old place", radiusM = null)
         val small = PlaceEntity(nickname = "Pharmacy", radiusM = 75.0)
         val large = PlaceEntity(nickname = "Parco cittadino")

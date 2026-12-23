@@ -13,6 +13,18 @@ import com.gernalix.personalhub.core.database.PersonalHubDatabase
 
 /** Host boundary for replacing platform geofences when the canonical profile changes. */
 object PlacesProfileRuntime {
+    private val catalogParts = Regex("(PLACES|ADDRESSES)[0-9]+[.]part")
+    private val catalogScratch = Regex("public-osm-[0-9]+[.]tmp")
+
+    private fun retiredDownloads(app: Context): List<File> {
+        val dir = File(app.noBackupFilesDir, "places-catalog")
+        val downloads = dir.listFiles().orEmpty().filter {
+            it.isFile && (it.name == "greater-copenhagen.tsv.gzip" || it.name == "copenhagen.tsv.gzip" ||
+                it.name.matches(catalogParts))
+        }
+        return downloads + app.cacheDir.listFiles().orEmpty().filter { it.isFile && it.name.matches(catalogScratch) }
+    }
+
     /** Device-wide legacy downloads and grants. Never open or change a profile here. */
     fun retireCatalog(context: Context) {
         val app = context.applicationContext
@@ -23,15 +35,18 @@ object PlacesProfileRuntime {
         val manager = WorkManager.getInstance(app)
         manager.cancelUniqueWork("places-offline-catalog-places")
         manager.cancelUniqueWork("places-offline-catalog-addresses")
-        val dir = File(app.noBackupFilesDir, "places-catalog")
-        for (file in dir.listFiles().orEmpty()) {
-            if (file.name in setOf("greater-copenhagen.tsv.gzip", "copenhagen.tsv.gzip") ||
-                file.name.matches(Regex("(PLACES|ADDRESSES)[0-9]+[.]part"))) {
-                if (!file.delete() && file.exists()) android.util.Log.w("Places", "Could not retire a catalog file")
-            }
+        for (file in retiredDownloads(app)) {
+            if (!file.delete() && file.exists()) android.util.Log.w("Places", "Could not retire a catalog file")
         }
+        val dir = File(app.noBackupFilesDir, "places-catalog")
         if (dir.isDirectory && dir.list()?.isEmpty() == true) dir.delete()
     }
+
+    /** Signed review exposes one flag, never preference values, filenames or location data. */
+    internal fun catalogRetired(context: Context): Boolean =
+        !context.getSharedPreferences("places_geocoding", Context.MODE_PRIVATE).contains("offline_catalog_generation") &&
+            !context.getSharedPreferences("places_geofence_settings", Context.MODE_PRIVATE).contains("recognize_public_places") &&
+            retiredDownloads(context).isEmpty()
 
     fun onAppResumed(activity: Activity) = ActiveDepartureRuntime.resumed(activity)
     fun onAppPaused(activity: Activity) = ActiveDepartureRuntime.paused(activity)
