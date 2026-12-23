@@ -244,6 +244,39 @@ run_app_test() { echo "case $1"; [[ "$cycle" != "$fail_at" ]]; }
                     expected.extend([f"QA import cycle {cycle}/3", "case Fixture#restore"])
                 self.assertEqual(expected, result.stdout.splitlines())
 
+    def test_only_the_physical_pixel_fixture_is_excluded_from_library_discovery(self):
+        source = (ROOT / "tools/run_ci_instrumentation.sh").read_text()
+        excluded = re.findall(r"testInstrumentationRunnerArguments.notClass=(\S+)", source)
+        self.assertEqual(["com.gernalix.luoghi.capsules.geofence.PlaceGeofenceAtomicPixelDeviceTest"], excluded)
+        self.assertNotIn("physicalQaAuthorized", source)
+
+    def test_connected_reports_preserve_failures_and_hide_private_diagnostics(self):
+        source = (ROOT / "tools/run_ci_instrumentation.sh").read_text()
+        function = re.search(r"(?ms)^run_library_tests\(\) \{\n.*?^\}", source)[0]
+        for gate_status, kind, expected in [(0, "pass", 0), (7, "pass", 7), (0, "failure", 1),
+                                             (0, "skipped", 1), (0, "empty", 1), (0, "suite_error", 1)]:
+            with self.subTest(kind=kind, gate=gate_status), tempfile.TemporaryDirectory() as work:
+                gate = Path(work, "tools/android_connected_test_gate.py")
+                gate.parent.mkdir()
+                gate.write_text(f"raise SystemExit({gate_status})")
+                directory = Path(work, "feature/sample/build/outputs/androidTest-results/connected/debug/emulator")
+                directory.mkdir(parents=True)
+                problem = {"failure": '<failure>java.lang.AssertionError: PRIVATE_VALUE at FixtureTest.kt:14</failure>',
+                           "skipped": "<skipped/>"}.get(kind, "")
+                if kind != "empty":
+                    (directory / "TEST-sample.xml").write_text(
+                        f'<testsuite errors="{int(kind == "suite_error")}">'
+                        f'<testcase classname="sample.FixtureTest" name="check">{problem}</testcase></testsuite>')
+                result = subprocess.run(
+                    ["bash", "-c", "set -euo pipefail\n" + function +
+                     "\nrun_library_tests :feature:sample:connectedDebugAndroidTest\n"],
+                    cwd=work, text=True, capture_output=True, timeout=10,
+                )
+                self.assertEqual(expected, result.returncode, result.stderr)
+                self.assertNotIn("PRIVATE_VALUE", result.stdout + result.stderr)
+                if kind == "failure":
+                    self.assertIn("FAILED sample.FixtureTest#check java.lang.AssertionError FixtureTest.kt:14", result.stdout)
+
     def test_successful_single_case_passes(self):
         result = self.run_ci_function()
         self.assertEqual(0, result.returncode, result.stderr)
