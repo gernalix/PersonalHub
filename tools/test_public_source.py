@@ -1,6 +1,13 @@
+import contextlib
+import io
+import os
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from check_public_source import issue
+from check_public_source import issue, main
 
 
 class PublicSourceTests(unittest.TestCase):
@@ -26,3 +33,31 @@ class PublicSourceTests(unittest.TestCase):
         self.assertIsNone(issue("schema/30.json", b"{}"))
         self.assertIsNone(issue("Example.kt", b"https://banking.invalid/personalhub-banking/api/v1"))
         self.assertIsNone(issue("README.md", b"user@example.invalid"))
+
+    def test_journals_backups_and_personal_exports_are_private(self):
+        for name in ("personalhub.sqlite-journal", "PROFILE.DB3-SHM", "x.sqlite3-mjA009",
+                     "report.SqLite.tmp", "notifications.db.1", "x.phbackup", "data.bak",
+                     "demo/exports/a.json", "dumps/notes.sql", "nested/backups/info",
+                     "archive.zip", "personal.csv", "events.jsonl", "logs/debug", "trip.gpx",
+                     "private/profile/settings.json", "card.vcf"):
+            with self.subTest(name=name):
+                self.assertIsNotNone(issue(name, b""))
+        for signature in ("377f0682", "377f0683", "d9d505f920a163d7"):
+            self.assertIsNotNone(issue("innocent.bin", bytes.fromhex(signature) + bytes(64)))
+        self.assertIsNone(issue("feature/supercontacts/src/main/assets/countries-v1.csv", b"code"))
+        self.assertIsNone(issue("migrations/11.sql", b"CREATE TABLE example (name TEXT);"))
+
+    def test_index_check_never_logs_paths_or_payloads(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with patch.dict(os.environ, {"GIT_DIR": ".git", "GIT_WORK_TREE": folder,
+                                        "GIT_INDEX_FILE": str(Path(folder) / ".git/index")}):
+                subprocess.run(["git", "init", "-q"], check=True)
+                name = "synthetic-patient.db-journal"
+                Path(name).write_bytes(b"synthetic-payload")
+                subprocess.run(["git", "add", "-f", "--", name], check=True)
+                Path(name).unlink()
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(main(), 1)
+                self.assertIn("entry 1", output.getvalue())
+                self.assertNotIn("synthetic-", output.getvalue())
