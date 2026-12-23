@@ -1,0 +1,429 @@
+schema_version: c2.project-capsule.v1
+identity:
+  project_id: 49
+  slug: personalhub
+  repository_id: R0049
+scope:
+  purpose: Android personal information hub with local-first feature modules and one
+    canonical Room database.
+  boundaries:
+  - The active development chat owns implementation, local validation and Git integration.
+    C2/C3 are historical archives.
+  - MegaVault owns cross-project identity and repository inventory.
+  - PersonalHub owns app behavior and its local data contract.
+repository:
+  canonical_workdir: ~/projects/PersonalHub
+  branch_policy: main is canonical. Use one writer per overlapping scope, isolated
+    worktrees and serial native Git integration after validation on Fedora or an
+    authorized Cloud environment. Public GitHub Actions use synthetic fixtures and no private credentials.
+architecture:
+  summary: The Android app composes feature capsules over shared contracts and core
+    services; personalhub.db owns canonical module data, while the Notifications capsule
+    retains its original private append-only archive.
+  entrypoints:
+  - app/src/main/java/com/gernalix/personalhub/MainActivity.kt
+  - settings.gradle.kts
+  - tools/ph_data_bridge.py
+  - explorer/app.py
+  important_paths:
+  - app
+  - contracts
+  - core
+  - feature
+  - docs/ARCHITECTURE.md
+  - docs/CAPSULE_BOUNDARIES.md
+  - docs/ANDROID_JOURNEYS.md
+  - explorer/README.md
+  - explorer/ph-explorer.service
+  - explorer/ph-explorer-pixel.service
+  - docs/DATA_BRIDGE.md
+  - app/src/main/java/com/gernalix/personalhub/bridge
+  - .codex/CODE_MAP.tsv
+  - feature/soldi/src/main/java/com/gernalix/personalhub/soldi/capsules/playsubscriptions
+  - tools/play_subscriptions_browser.py
+data:
+  schema: Room owns canonical personalhub.db at schema 30, exported to core/database/schemas/com.gernalix.personalhub.core.database.PersonalHubDatabase/30.json.
+    Notifications owns its private notifications.sqlite archive; shared History reads
+    its public API without copying facts into Room/Git. The per-profile runtime table
+    place_check_in_counts in personalhub.db tracks CHECK_IN totals transactionally
+    for overlapping geofences. Places uses archived for operational eligibility and a
+    per-UUID hub_preferences collection marker for history and explicit decisions.
+    Only tools/places_collection.py rehearses the legacy state change on a separate
+    restored export. Places owns a bounded,
+    profile-isolated local geofence diagnostic file journal, outside Room and automatic
+    backups; private Developer settings and the signed read-only Data Bridge expose it.
+    Host QA history lives outside app data and Git at ~/.local/share/personalhub-qa/test-history.sqlite3.
+  migrations: For a schema-incompatible installation, use the external migration and
+    rollback procedure in docs/DATABASE_SCHEMA_UPGRADES.md. That guide documents the
+    validated source-schema choices and data handling for target schema 30.
+    For the migration steps that use tools/migration_publication.py, preserve
+    staging, the unchanged source and WAL, and the publication proof on retry.
+runtime:
+  services:
+  - ph-explorer.service
+  - ph-explorer-pixel.service
+  timers: []
+  containers: []
+devices:
+- Android QA uses the verified target order in docs/AGENT_WORKFLOWS.md. Reserve the
+  physical Pixel for checks that require the personal device and final installation,
+  with the coordination rules in AGENTS.md.
+dependencies:
+- name: Android SDK and Gradle wrapper
+  purpose: Build, lint and test the Android application.
+- name: Python 3, PyYAML and Bubblewrap
+  purpose: Run the capsule validator and isolate the architecture and host tool checks on Fedora.
+- name: ADB, OpenSSL and Fedora 1Password reader
+  purpose: Transport and sign authorized Data Bridge requests with the configured client identity.
+- name: telegram_notify
+  purpose: Deliver the verified APK as a document using the configured Telegram provider.
+- name: Room
+  purpose: Own the canonical local SQLite database and exported schema.
+- name: Starlette, Uvicorn, Jinja2, RapidFuzz and Pillow
+  purpose: Serve PH Explorer on Fedora from private, user-selected SAF snapshots.
+- name: MegaVault
+  purpose: Cross-project identity, canonical repository and shared operational context.
+- name: codex-roadmap
+  purpose: Historical Project Capsule v1 format reference; no active runtime or lifecycle
+    dependency.
+commands:
+  setup:
+    not_applicable: The checked-in Gradle wrapper and declared Android toolchain provide
+      the project setup entrypoint.
+  build:
+    argv:
+    - ./gradlew
+    - assembleDebug
+    cwd: .
+  test_targeted:
+    argv:
+    - env
+    - PYTHONPATH=tests:tools
+    - python3
+    - -B
+    - -m
+    - unittest
+    - test_project_capsule
+    - test_project_capsule_security
+    - test_public_source
+    - test_ph_data_bridge
+    - test_auto_export_benchmark
+    - test_deliver_personalhub_apk
+    - test_android_pixel_apk
+    - test_verify_apk_version
+    - test_artifact_size
+    - test_android_consumer_preflight
+    - test_android_connected_test_gate
+    - test_android_journeys
+    - test_android_test_history
+    - test_check_play_listing
+    - test_check_play_manifest
+    - test_play_subscriptions_browser
+    - explorer.tests.test_atlas
+    - explorer.tests.test_core
+    - explorer.tests.test_insights
+    - explorer.tests.test_pixel
+    - explorer.tests.test_semantic
+    - test_signing_credentials
+    - test_database_relations
+    - test_places_collection
+    - test_archive_personalhub_history
+    - test_migrate_personalhub_v20_to_v21
+    - test_migrate_personalhub_v21_to_v23
+    - test_migrate_personalhub_v23_to_v24
+    - test_migrate_personalhub_v24_to_v25
+    - test_migrate_personalhub_v26_to_v27
+    - test_migrate_personalhub_v28_to_v29
+    - test_migrate_personalhub_v29_to_v30
+    cwd: .
+  test_full:
+    argv:
+    - ./gradlew
+    - check
+    cwd: .
+  lint:
+    argv:
+    - ./gradlew
+    - lintDebug
+    cwd: .
+  deploy_install:
+    not_applicable: Installation requires a selected device, exact artifact and the
+      PersonalHub device gates in AGENTS.md.
+  smoke:
+    not_applicable: Device smoke requires an explicit target serial and built APK;
+      see AGENTS.md and docs/AGENT_WORKFLOWS.md.
+  verify:
+    fast:
+      argv:
+      - python3
+      - tools/project_capsule.py
+      - --repo
+      - .
+      - --mode
+      - FAST
+      cwd: .
+    full:
+      argv:
+      - python3
+      - tools/project_capsule.py
+      - --repo
+      - .
+      - --mode
+      - FULL
+      cwd: .
+safety:
+  invariants:
+  - personalhub.db is the canonical module database. The Notifications capsule
+    owns its private archive. SAF is the user-controlled export and recovery path.
+  - The disabled-by-default Data Bridge uses signed requests, separate read/write grants
+    and the active profile's Room transactions, local History and Undo. Geofence history
+    is a bounded read-only owner API, scoped to the same authenticated profile.
+  - The final APK workflow verifies the exact artifact and delivers it via telegram_notify
+    to the configured Telegram channel.
+  - Validate History and Undo against the active profile and the current
+    revision. Preserve backup provenance and distinguish notification attempts
+    from confirmed outcomes when resuming after interruption.
+  - Publish a first database only after Room has installed the runtime triggers
+    and the vault has validated the staged database. Preserve live files and
+    sidecars across interrupted launches.
+  - The optional offline B preview has a distinct package, synthetic data and one
+    exported launcher. Keep the final APK checks and the emulator fixture guards.
+  - Explorer serves a private snapshot. Its user services do not own the live
+    Android database. Use generated fixtures for verification.
+  - Preserve existing device data; APK installation does not migrate the database.
+  - Keep feature implementation private behind capsule APIs and shared contracts.
+  - No final APK is requested by capsule metadata maintenance; preserve NV and all
+    device/notification/release gates.
+  risky_operations:
+  - Schema-incompatible installation requires an externally validated database migration
+    and rollback copy.
+  - Physical-device and destructive tests follow AGENTS.md and docs/DESTRUCTIVE_TEST_GUARDRAIL.md.
+  - Never clear app data or uninstall as a migration fallback.
+  recovery:
+  - Use the validated import/recovery flow described in docs/ARCHITECTURE.md.
+  - Use the external database migration and rollback procedure in docs/DATABASE_SCHEMA_UPGRADES.md.
+acceptance:
+- Capsule identity agrees with the MegaVault project and canonical repository records.
+- FAST verifies identity, schema, mapped paths, commands and freshness without running
+  project commands.
+- FULL checks the relationship catalog and runs host fixtures for the capsule,
+  Data Bridge, History archive, external migrations and APK delivery.
+  The fixtures use synthetic data and mocked transports.
+- All tracked paths have a minimum local verification mapping. A new unmapped
+  path fails the capsule contract tests.
+- Check packaged QA and preview sources against the same feature boundaries as main.
+- Verify Explorer on synthetic snapshots. A browser or live export requires separate evidence.
+- The full Android Gradle check, Room migration on a device and final APK installation
+  are separate evidence; metadata hooks do not claim them.
+references:
+  megavault: ~/MegaVault/megavault.sqlite
+  c2: https://github.com/gernalix/codex-roadmap/blob/main/docs/project-capsule/README.md
+freshness:
+  reviewed_commit: 70f17b19fb4600d79f1ced5ea1b3ea0c4dd2cf57
+  watch_paths:
+  - app
+  - contracts
+  - core
+  - feature
+  - benchmark
+  - tests
+  - explorer
+  - docs/project-capsule
+  - docs/CAPSULE_BOUNDARIES.md
+  - docs/ANDROID_JOURNEYS.md
+  - docs/ARCHITECTURE.md
+  - docs/DATA_BRIDGE.md
+  - docs/AGENT_WORKFLOWS.md
+  - docs/PROJECT_MEMORY.md
+  - docs/DATABASE_SCHEMA_UPGRADES.md
+  - docs/DATABASE_RELATIONS.json
+  - docs/DATABASE_RELATIONS.md
+  - .github/workflows
+  - .codex/CODE_MAP.tsv
+  - AGENTS.md
+  - build.gradle.kts
+  - settings.gradle.kts
+  - gradle.properties
+  - lint.xml
+  - gradle
+  - gradlew
+  - gradlew.bat
+  - NV.txt
+  - tools
+  - .gitattributes
+artifacts:
+  agents: AGENTS.md
+  architecture: docs/ARCHITECTURE.md
+  database_schema: core/database/schemas/com.gernalix.personalhub.core.database.PersonalHubDatabase/30.json
+  operations: docs/AGENT_WORKFLOWS.md
+  data_model: core/database/schemas/com.gernalix.personalhub.core.database.PersonalHubDatabase/30.json
+validation_hooks:
+- id: project-capsule-contract
+  argv:
+  - python3
+  - -m
+  - unittest
+  - discover
+  - -s
+  - tests
+  - -p
+  - test_project_capsule*.py
+  cwd: .
+  safe: true
+- id: data-bridge-client-fixtures
+  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, test_ph_data_bridge.py]
+  cwd: .
+  safe: true
+- id: auto-export-benchmark-replay
+  argv: [env, PYTHONPATH=tools, python3, -B, -m, unittest, test_auto_export_benchmark]
+  cwd: .
+  safe: true
+- id: history-and-relations
+  argv: [env, PYTHONPATH=tools, python3, -B, -m, unittest, test_database_relations, test_archive_personalhub_history]
+  cwd: .
+  safe: true
+- id: external-migration-fixtures
+  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, 'test_migrate_personalhub_v*.py']
+  cwd: .
+  safe: true
+- id: apk-delivery-fixtures
+  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, test_deliver_personalhub_apk.py]
+  cwd: .
+  safe: true
+- id: apk-installation-fixtures
+  argv: [env, PYTHONPATH=tools, python3, -B, -m, unittest, test_android_pixel_apk, test_verify_apk_version, test_signing_credentials]
+  cwd: .
+  safe: true
+- id: explorer-snapshot-fixtures
+  argv: [python3, -B, -m, unittest, explorer.tests.test_atlas, explorer.tests.test_core, explorer.tests.test_insights, explorer.tests.test_pixel, explorer.tests.test_semantic]
+  cwd: .
+  safe: true
+- id: artifact-size-accounting
+  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, test_artifact_size.py]
+  cwd: .
+  safe: true
+- id: isolated-host-fixtures
+  # Only the selected inputs and system packages are visible. All transports are mocked.
+  argv: [
+    bwrap, --die-with-parent, --unshare-net, --unshare-pid,
+    --ro-bind, /usr, /usr, --symlink, usr/bin, /bin, --symlink, usr/lib, /lib,
+    --symlink, usr/lib64, /lib64, --ro-bind, /etc/ld.so.cache, /etc/ld.so.cache,
+    --tmpfs, /tmp, --tmpfs, /run, --proc, /proc, --dev, /dev, --dir, /home/fixture,
+    --ro-bind, tools, /ph/tools, --ro-bind, feature, /ph/feature,
+    --ro-bind, core/database/schemas, /ph/core/database/schemas,
+    --ro-bind, core/database/src/main/assets/canonical-identities.json,
+    /ph/core/database/src/main/assets/canonical-identities.json,
+    --chdir, /ph, --clearenv, --setenv, HOME, /home/fixture, --setenv, PATH, /usr/bin:/bin,
+    --setenv, LANG, C.UTF-8, --setenv, PYTHONPATH, "tools:tools/profiling",
+    --setenv, PYTHONDONTWRITEBYTECODE, "1", /usr/bin/python3, -B, -m, unittest, -v,
+    test_android_target_preflight, test_android_target_preflight_regressions,
+    test_android_emulator_control, test_android_paired_cutover_v24,
+    test_android_perfetto_query, test_android_shortcut_alias_smoke, test_android_ui_summary,
+    test_build_play_apks, test_check_timestamp_contract, test_cleanup_hub_git_noop_events,
+    test_smoke_large_apk_delivery, test_telegram_notify_cli, test_verify_backup_key_custody,
+    test_history
+  ]
+  cwd: .
+  safe: true
+- id: isolated-source-architecture
+  argv:
+  - bwrap
+  - --die-with-parent
+  - --unshare-net
+  - --unshare-pid
+  - --ro-bind
+  - /
+  - /
+  - --tmpfs
+  - /home
+  - --tmpfs
+  - /run
+  - --tmpfs
+  - /tmp
+  - --tmpfs
+  - /mnt
+  - --tmpfs
+  - /media
+  - --tmpfs
+  - /var/lib
+  - --proc
+  - /proc
+  - --dev
+  - /dev
+  - --ro-bind
+  - .
+  - /tmp/work
+  - --chdir
+  - /tmp/work
+  - --clearenv
+  - --setenv
+  - PATH
+  - /usr/bin:/bin
+  - --setenv
+  - HOME
+  - /tmp
+  - --setenv
+  - PYTHONPATH
+  - /tmp/work:/tmp/work/src
+  - --setenv
+  - PYTHONDONTWRITEBYTECODE
+  - '1'
+  - --setenv
+  - PYTEST_DISABLE_PLUGIN_AUTOLOAD
+  - '1'
+  - /usr/bin/python3
+  - -B
+  - tools/check_architecture_boundaries.py
+  cwd: .
+  safe: true
+change_verification:
+- paths:
+  - build.gradle.kts
+  - gradle/**
+  - gradle.properties
+  - gradlew
+  - gradlew.bat
+  - lint.xml
+  - settings.gradle.kts
+  commands:
+  - test_targeted
+  - test_full
+  - lint
+
+- paths:
+  - project-capsule.yaml
+  - AGENTS.md
+  - .gitattributes
+  - .gitignore
+  - .github/**
+  - README.md
+  - SECURITY.md
+  - .megavault/**
+  - audit/**
+  - deploy_runtime.py
+  - docs/**
+  - explorer/**
+  - fastlane/metadata/android/**
+  - operations/evidence/**
+  - operations/task-state/**
+  - tests/test_project_capsule*.py
+  - tools/**
+  commands:
+  - test_targeted
+
+- paths:
+  - app/**
+  - benchmark/**
+  - contracts/**
+  - core/**
+  - feature/**
+  - tools/play_subscriptions_browser.py
+  - tools/test_play_subscriptions_browser.py
+  - tools/check_architecture_boundaries.py
+  - docs/PLAY_SUBSCRIPTIONS.md
+  - .codex/CODE_MAP.tsv
+  - NV.txt
+  commands:
+  - build
+  - test_full
+  - lint
