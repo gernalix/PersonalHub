@@ -49,11 +49,9 @@ Additional clean-architecture refactors inside an already isolated feature shoul
 
 ## Automated gate
 
-Run:
-
-```bash
-./gradlew checkArchitectureBoundaries
-```
+Require the [Architecture workflow](../.github/workflows/architecture-boundaries.yml)
+on the candidate SHA. The hosted Gradle verification also runs this gate.
+Use the Actions results for integration.
 
 The gate checks Kotlin imports, qualified feature names and host and feature
 manifests across packaged source sets, including QA, the opt-in offline B preview

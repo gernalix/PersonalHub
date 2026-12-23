@@ -29,8 +29,13 @@ class ProjectCapsuleTests(unittest.TestCase):
         self.assertTrue(any('identity: required' in error for error in errors))
         self.assertTrue(any('unexpected: unknown' in error for error in errors))
 
-    def test_all_tracked_files_have_a_local_verification_command(self):
+    def test_all_tracked_files_require_github_actions(self):
         manifest = yaml.safe_load((ROOT / 'project-capsule.yaml').read_text())
+        reader = {'argv': ['python3', '-B', 'tools/github_checks.py'], 'cwd': '.'}
+        for name in ('build', 'lint', 'test_full', 'test_targeted'):
+            self.assertEqual(reader, manifest['commands'][name])
+        self.assertEqual({'fast': reader, 'full': reader}, manifest['commands']['verify'])
+        self.assertEqual([], manifest['validation_hooks'])
         tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT, text=True)
         remaining = set(tracked.rstrip('\0').split('\0'))
         self.assertIn('project-capsule.yaml', remaining)

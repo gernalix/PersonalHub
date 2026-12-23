@@ -2,17 +2,17 @@ name: Android tooling and migrations
 
 on:
   workflow_dispatch:
+    inputs:
+      symbol:
+        description: Optional public Kotlin symbol to trace
+        required: false
+        type: string
+      forbid:
+        description: Optional obsolete Kotlin symbol to reject
+        required: false
+        type: string
   push:
-    branches: [main]
-    paths:
-      - 'tools/**'
-      - '.github/ci/archive-py312.txt'
-      - 'docs/artifact-size/**'
-      - 'tests/**'
-      - 'project-capsule.yaml'
-      - 'core/database/**'
-      - '.github/workflows/android-instrumentation-ci.yml'
-      - '.github/workflows/android-consumer-preflight.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:
@@ -43,21 +43,39 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Trace public Kotlin API changes on request
+        env:
+          SYMBOL: ${{ inputs.symbol }}
+          FORBID: ${{ inputs.forbid }}
+        run: |
+          if [[ -n "$SYMBOL" ]]; then
+            /usr/bin/python3 tools/android_consumer_preflight.py scan --symbol="$SYMBOL"
+          fi
+          if [[ -n "$FORBID" ]]; then
+            /usr/bin/python3 tools/android_consumer_preflight.py gate --forbid="$FORBID"
+          fi
       - name: Install verified dependencies for synthetic archive tests
         run: |
           /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install \
             --target "$RUNNER_TEMP/archive-deps" --ignore-installed --only-binary=:all: \
             --require-hashes --no-compile -r .github/ci/archive-py312.txt
-      - name: Run Android tool tests with simulated transports
+      - name: Check capsule policy, freshness and the Actions result reader
         run: |
           export PYTHONPATH="tools:$RUNNER_TEMP/archive-deps"
+          /usr/bin/python3 -m unittest discover -s tests
+      - name: Run emulator infrastructure tests once
+        run: /usr/bin/python3 tools/test_android_emulator_stack.py
+      - name: Run Android tool tests with simulated transports
+        run: |
+          export PYTHONPATH="tools:tools/profiling:$RUNNER_TEMP/archive-deps"
           /usr/bin/python3 -m unittest \
             test_android_consumer_preflight test_android_pixel_apk \
             test_android_connected_test_gate test_android_ui_summary \
             test_android_paired_cutover_v24 test_android_perfetto_query \
-            test_android_test_history test_android_emulator_control \
+            test_android_test_history test_history \
             test_run_ci_instrumentation test_android_shortcut_alias_smoke \
-            test_android_target_preflight test_android_target_preflight_regressions \
+            test_telegram_notify_cli \
             test_android_journeys test_auto_export_benchmark test_ph_data_bridge \
             test_deliver_personalhub_apk test_verify_apk_version test_smoke_large_apk_delivery \
             test_archive_personalhub_history test_cleanup_hub_git_noop_events \

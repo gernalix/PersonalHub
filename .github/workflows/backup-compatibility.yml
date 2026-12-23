@@ -3,18 +3,7 @@ name: Backup compatibility
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'core/database/**'
-      - 'contracts/database/**'
-      - 'gradle/**'
-      - '**.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'tools/android_test_history.py'
-      - 'tools/ci_android_sdk.sh'
-      - '.github/ci/gradle-wrapper.sha256'
-      - '.github/workflows/backup-compatibility.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:

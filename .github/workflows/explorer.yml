@@ -3,13 +3,7 @@ name: PH Explorer
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'explorer/**'
-      - 'core/database/schemas/**'
-      - 'docs/DATABASE_RELATIONS.json'
-      - '.github/ci/explorer-py312.txt'
-      - '.github/workflows/explorer.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:

@@ -3,24 +3,7 @@ name: Android instrumentation
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'benchmark/**'
-      - 'contracts/**'
-      - 'core/**'
-      - 'feature/**'
-      - 'gradle/**'
-      - '**.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'lint.xml'
-      - 'NV.txt'
-      - 'tools/ci_android_sdk.sh'
-      - 'tools/run_ci_instrumentation.sh'
-      - 'tools/android_connected_test_gate.py'
-      - 'tools/configure_ci_emulator.py'
-      - '.github/workflows/android-instrumentation-ci.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:

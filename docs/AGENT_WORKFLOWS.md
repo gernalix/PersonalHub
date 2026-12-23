@@ -1,54 +1,47 @@
 # PersonalHub — procedure specialistiche (caricamento mirato)
 
-Il codice di PersonalHub è pubblico. Le verifiche GitHub Actions usano runner
-ospitati e fixture sintetiche. Non pubblicare dati personali, log di dispositivi
-reali, segreti, indirizzi di servizi privati o APK di distribuzione personale.
+Tutte le verifiche di codice di PersonalHub si eseguono esclusivamente su
+GitHub Actions, con runner ospitati, accesso in lettura e dati sintetici.
+Questa regola prevale sui comandi locali nei vecchi esempi e runbook.
+Non pubblicare dati personali, log di dispositivi reali, segreti,
+indirizzi di servizi privati o APK di distribuzione personale.
 
-Questo documento conserva integralmente le precedenti regole operative di AGENTS.md, raggruppate per dominio. Va letto solo nelle sezioni che riguardano il task. In caso di conflitto, prevalgono la richiesta corrente e le regole di sicurezza dell’AGENTS.md alla radice.
+Questo documento raggruppa le regole operative per dominio. Va letto solo nelle sezioni che riguardano il task. In caso di conflitto, prevalgono la richiesta corrente e le regole di sicurezza dell’AGENTS.md alla radice.
 
 ## Operating flow and architecture
 
 - Nuove richieste su PersonalHub sono in italiano naturale: nessun Pn, Batch o PROMPT_ID a sei cifre obbligatorio. Riusa la stessa chat di sviluppo per bug/feature compatibili, senza creare worker concorrenti che scrivano sullo stesso ambito. Usa un GOAL nativo solo quando serve continuita' su molte iterazioni; modello e reasoning rimangono impostazioni native.
 - Segui le regole di sicurezza in questo AGENTS.md e, SOLO per il dettaglio specialistico richiesto, `ai/personalhubdoc.md` del repository MegaVault verificato, `docs/ANDROID_EMULATOR.md` e il flusso Git locale descritto in `docs/PROJECT_MEMORY.md`. C2/C3 restano archivi vietati. Non introdurre nuovo orchestratore, registri o passaggi Web->Desktop manuali.
 - For code localization, search `.codex/CODE_MAP.tsv` first using the user's feature/concept/alias and open only the matched primary/related paths. Treat the map as routing hints, not source of truth. Use narrow symbol/path search next and repo-wide search only when the indexed targets are missing, stale, or insufficient.
-- Resolve uncertain filenames with scoped `rg --files`, or locate a Kotlin symbol with `python3 tools/android_consumer_preflight.py --root <module> scan --symbol '<literal>'` before reading it. A symbol can live in a differently named file. Do not construct package paths or globs from a class name. Keep independent reads separate so one missing path does not suppress other evidence.
+- Resolve uncertain filenames with scoped `rg --files` and the code map. For a Kotlin consumer scan, use the workflow inputs below. A symbol can live in a differently named file. Do not construct package paths or globs from a class name. Keep independent reads separate so one missing path does not suppress other evidence.
 - Prefer a contextual patch for edits to existing documents. In a multi-file script, bind each destination to its own source text; do not reuse a content variable after changing the destination path. Append-only notes must preserve the existing document exactly. Before committing, inspect the actual diff for every edited document, including deletions: `git diff --check` checks whitespace, not whether the right content survived. Investigate an unexpected replacement or deletion before publishing; preserve unrelated uncommitted edits when recovering from a mistake.
 - On continuation, read the saved next action and current constraints first. Distinguish completed interruptions (with their evidence) from active requests; do not replay an already closed incident or old annotation without new evidence. When inspecting another chat, retain goal changes as well as turns, preserve pagination/coverage and report missing or truncated evidence explicitly. `read_thread` accepts at most 10 turns per page; a completed turn is not proof that its current goal is complete.
 - In a retrospective inventory, give every mandatory item its originating user request, approved decision or current acceptance/protocol requirement. Keep requested work, subsequently approved agent proposals, optional improvements and coverage gaps distinct. Missing evidence does not by itself prove a defect or an unfinished implementation. Preserve qualifiers such as "only if requested", "not demonstrated necessary", cancellation and supersession when carrying an old row into a new plan; a coverage gap becomes a completion gate only when the actual scope requires it. Attribute an agent-selected priority to the agent, not to the user. If the originating requirement cannot be found, mark that provenance unknown instead of inventing a blocker.
-- Le verifiche pubbliche sono descritte nel [README](../README.md#checks). Usa GitHub Actions con permessi minimi e dati sintetici. Verifica gli esiti per SHA e registra separatamente le prove locali. Mantieni integrazione Git serializzata e protezioni dei branch. Le PR non sono una coda di lavoro. Nessun auto-merge o repo-integrator.
-- Before the first Gradle invocation after changing a public Kotlin type/method, DAO API, constructor shape, or Room entity/schema-facing API, run `python3 tools/android_consumer_preflight.py scan --symbol '<exact literal>' ...` for every changed API/symbol that can have consumers. The helper deliberately emits only paths/modules and fails boundedly when a symbol is too broad; do not replace it with repo-wide `rg -n` content dumps. Read only the returned consumer files/blocks and update every affected call site first. For removed/renamed literals, require `python3 tools/android_consumer_preflight.py gate --forbid '<old literal>' ...` to PASS before Gradle. When a constructor/method remains valid but its shape changed, rescan that exact constructor/method and inspect every returned consumer instead of using the obsolete-symbol gate. Only after consumer closure run one quiet compile gate for the highest affected consumer module (`./gradlew :<module>:compileDebugKotlin --quiet --console=plain` when available), then proceed to targeted tests; a compile failure must drive only a leaf correction from the compiler evidence, never a new broad discovery sweep.
+- Le [verifiche](../README.md#checks) sono obbligatorie sullo SHA candidato. Mantieni integrazione Git serializzata e protezioni dei branch. Nessuna PR come coda, auto-merge o repo-integrator.
+- For public Kotlin, DAO, constructor and schema-facing changes, select **Android tooling and migrations** in Actions on the task branch. Use the optional `symbol` input for each exact public literal and `forbid` to reject a removed or renamed literal. Use only public source identifiers. Review the returned paths and modules and update each caller. Narrow broad matches. Inspect changed signatures even when a name still exists. Require the targeted gate and the hosted compilation and tests for the final commit. Use compiler evidence to narrow corrections.
 - Keep `.codex/CODE_MAP.tsv` compact and semantic: update only rows whose feature ownership, important symbol, path, or targeted test materially changed; never turn it into an exhaustive class/function inventory.
-- Treat every `:feature:*` module as an implementation capsule. The `:app` composition root may import feature code only through explicit direct `.api` or `.hub` packages; nested implementation packages remain private. Features must not depend on or directly import another feature implementation; contracts must remain implementation-free; core must never depend on a feature. Each feature owns its Android Activities/receivers/providers/services and public shortcut alias in its own manifest; the host manifest must never declare a feature implementation component or embed private feature Activity class names. Run `./gradlew checkArchitectureBoundaries` after any change to module wiring, public integration entrypoints, persistence ownership, manifests, or feature package boundaries.
+- Treat every `:feature:*` module as an implementation capsule. The `:app` composition root may import feature code only through explicit direct `.api` or `.hub` packages; nested implementation packages remain private. Features must not depend on or directly import another feature implementation; contracts must remain implementation-free; core must never depend on a feature. Each feature owns its Android Activities/receivers/providers/services and public shortcut alias in its own manifest; the host manifest must never declare a feature implementation component or embed private feature Activity class names. Require the Architecture workflow after any change to module wiring, public integration entrypoints, persistence ownership, manifests, or feature package boundaries.
 
 
 ### Controlli della capsula di progetto
 
-Dal worktree, `mv-workflow plan --base origin/main` mostra la copertura.
-Per i soli test e lint usa `mv-workflow check --mapped --base origin/main`.
-Se il piano include anche la build, esegui `mv-workflow check --base origin/main --select NOME`
-per ciascun controllo indicato nel piano, compresa `build`.
-`python3 -B tools/project_capsule.py --mode FULL` avvia i comandi locali solo
-dopo aver validato identità, sorgenti e tutte le dichiarazioni. Verifica
-anche il client Data Bridge, la consegna APK con fixture e i confini di
-architettura in un ambiente isolato. Per le prove Android applica
-l’[ordine dei target](#device-choice-and-targeting) e il protocollo del
-dispositivo selezionato.
+1. Dal worktree usa `mv-workflow plan --base origin/main` per vedere la copertura. Esamina le modifiche prima di pubblicarle, compresi file nuovi, segreti e dati personali.
+2. Pubblica il candidato con push ordinario su `task/**`. Tutti gli otto workflow partono su quel ramo e su `main`. Se manca una prova, usa il workflow pertinente su GitHub e osserva la stessa esecuzione fino alla conclusione. Correggi un errore alla fonte.
+3. Sul worktree pulito, `mv-workflow check --mapped --base origin/main` e le selezioni della capsula leggono soltanto i risultati tramite `python3 -B tools/github_checks.py`. Servono Git e GitHub CLI con accesso in lettura. Non avviare test, lint, Gradle, browser di prova o emulatori su Fedora o in Codex Cloud. Se manca un esito rimani in attesa o segnala il blocco.
+4. Integra solo il commit verificato. Se la base cambia, pubblica il nuovo candidato e attendi i suoi risultati. Verifica gli esiti anche dopo il push su `main`.
 
-Il test del contratto controlla la copertura dei percorsi indicizzati da Git.
-Per un file nuovo esegui anche il piano sulle modifiche del worktree. FULL
-esercita l’installatore con simulazioni e Explorer con snapshot sintetici.
-Le prove degli strumenti Android usano Bubblewrap con rete isolata, una home
-vuota e trasporti simulati. Non contattano il dispositivo o Telegram.
-Per verificare anche la mappa nel browser usa `explorer/browser_checks.sh fixtures`.
-Per l’[anteprima B](ANDROID_JOURNEYS.md#anteprima-b-separata-su-pixel)
-la compilazione della variante e il controllo del manifest restano separati
-dall’installazione. Una verifica della capsula non avvia i servizi Explorer.
-
+La suite di tooling controlla la capsula con un registro sintetico, le migrazioni,
+il client Data Bridge, l’installatore e la consegna PH con trasporti simulati.
+La CLI privata del provider Telegram e il servizio reale restano esterni.
+PH Explorer usa snapshot sintetici e una mappa offline in Chrome su GitHub.
+L’[anteprima B](ANDROID_JOURNEYS.md#anteprima-b-separata-su-pixel) richiede
+prove specifiche per variante e manifest prima di un’installazione autorizzata.
+Non avviare i servizi personali per verificare il codice.
 Se il controllo segnala percorsi sorvegliati modificati, confronta lo SHA
 `freshness.reviewed_commit` con il commit candidato per i soli
 `freshness.watch_paths`. Verifica che schema, comandi e regole della capsula
 corrispondano al sorgente. Registra lo SHA appena revisionato in
-`project-capsule.yaml` e riesegui i controlli sul commit da pubblicare.
+`project-capsule.yaml` in un commit successivo e attendi Actions sullo SHA finale.
 
 ## App language
 
@@ -58,26 +51,28 @@ English is the only supported language in PersonalHub. Write all app-owned text 
 
 ### Device choice and targeting
 
-La decisione del 10 dicembre 2026 supera quella del 18 novembre 2026 che assegnava ogni collaudo Android al Pixel. Scegli il primo ambiente operativo adatto alla prova.
+La decisione del 23 dicembre 2026 sostituisce la selezione del 10 dicembre.
+Unit test, Robolectric, build, lint e strumenti girano sui runner GitHub.
+L’instrumentation usa un emulatore Android 15 effimero con pacchetti QA isolati,
+fixture sintetiche e accesso ADB limitato al runner. Usa il
+[workflow dedicato](../.github/workflows/android-instrumentation-ci.yml).
+Per uno scenario mancante estendi il workflow pertinente con un caso sicuro.
+Nessun ripiego su un AVD Fedora, Codex Cloud o sul telefono personale.
 
-1. Codex Cloud senza emulatore per compilazione, unit test e Robolectric quando bastano prove host.
-2. Emulatore interno a Codex Cloud per i test che richiedono il runtime Android.
-3. Emulatore o dispositivo cloud esterno autorizzato, con accesso privato e quota verificata.
-4. Emulatore Fedora come ripiego.
-5. Pixel fisico per verifiche che richiedono il dispositivo personale e per l’installazione finale.
-
-Verifica l’operatività del target cloud prima di sceglierlo. Usa solo dati sintetici o fixture anonimizzate, build QA isolate e accesso ADB privato. Conserva una sola prova per lo stesso SHA, scenario e profilo, salvo misure di ripetibilità dichiarate o differenze di piattaforma pertinenti. Segui il [runbook cloud](ANDROID_EMULATOR.md#codex-cloud) per preparazione, limiti e prove.
+Solo una richiesta di accettazione sul dispositivo reale o di installazione
+finale attiva le procedure Pixel. Tieni firma, backup, dati, prove personali
+e consegna fuori da Actions. Mantieni un solo proprietario del dispositivo.
 
 - When Android device/UI QA or performance profiling is needed, use the installed `$test-android-apps` plugin where applicable: its `android-emulator-qa` and `android-performance` skills provide UI/logcat/screenshots and Perfetto/Simpleperf/gfxinfo evidence. It is optional when no such evidence is needed. The plugin does **not** own emulator startup, APK distribution, safety, or device selection; the current MegaVault/PersonalHub protocol takes precedence over generic plugin adb/Gradle recipes.
-- For emulator-capable Android QA, strictly follow the current MegaVault PersonalHub device protocol and `docs/ANDROID_EMULATOR.md`: use `python3 tools/android_emulator_control.py status|start|wait|stop`; use `smoke --timeout 90` only for emulator-infrastructure validation. A successful `start`/`wait` returns the canonical live `target.serial`. The facade resolves the canonical `Pixel_8a` through the existing preflight, prevents unrelated/offline AVD rows from becoming the canonical target, cleans only processes created by a failed start and keeps a final-stop budget. Do not duplicate emulator/ADB discovery unless the facade reports a blocker. The older `android_target_preflight.py` CLI remains compatibility-only; treat older project/roadmap text that invokes it directly as stale unless the task explicitly tests the low-level preflight itself.
-- For PersonalHub public-shortcut runtime QA, use `python3 tools/android_shortcut_alias_smoke.py --serial <canonical-emulator-serial> --apk <exact-built-apk>`. On an already updated physical device, add `--already-installed --evidence-dir <new-private-directory>`: this requires the installed APK SHA256 to match the supplied file, preserves runtime permissions, saves all launch outputs and records measured startup times in the dedicated SQLite history. Physical selection and pre/post notification gates still apply. The helper installs that exact artifact with runtime permissions pre-granted, discovers the eight feature-owned aliases from source manifests, force-stops between launches, and verifies each alias reaches its declared target. Do not hand-roll shell loops, infer the package from other installed builds, or retry aliases individually unless this helper reports a concrete failure.
+- The hosted instrumentation job owns emulator startup, targeting, teardown and reports. The tooling workflow checks the legacy controller using fixtures only. Do not start a local AVD to repeat hosted work.
+- For explicitly requested physical shortcut acceptance on an already updated device, use `tools/android_shortcut_alias_smoke.py` with the verified serial, exact APK, `--already-installed` and a private evidence directory. Keep the SHA-256 match, runtime permissions and pre/post notifications. Never infer the package or target from an unrelated build.
 - For any Gradle connected Android test acceptance gate, invoke the command through python3 tools/android_connected_test_gate.py -- .... The wrapper preserves nonzero child status and also fails closed on known instrumentation/cleanup false-success markers such as INSTRUMENTATION_FAILED and DELETE_FAILED_INTERNAL_ERROR; never accept BUILD SUCCESSFUL alone as device-test evidence. Gradle connected tests run only with exactly one online emulator and no other attached ADB target: ANDROID_SERIAL is not sufficient to isolate Gradle from a physical Pixel. With another device attached, use explicitly targeted `adb -s <facade-returned-emulator-serial> shell am instrument ...` through the same gate, never unscoped Gradle connected tests. Physical instrumentation through the gate additionally requires `--allow-physical-device` and the separate pre/post notification protocol.
 ### Run tests and preserve evidence
 
-- For long Gradle/device commands that may outlive one terminal collection window, launch the command exactly once with a stable process/log handle and poll that same execution. A collection timeout is not evidence to start an equivalent second command; duplicate builds/runs are forbidden unless the first process is confirmed terminated or state materially changed.
+- Segui l’URL del run già in corso. Un timeout del client non giustifica una seconda compilazione. Se il runner fallisce, esamina la fase e il log pertinenti prima di un nuovo tentativo.
 - Physical-device androidTests must keep their physical-device safety guards. Never weaken a Pixel/non-generic/non-SDK guard just to make the same test run on the canonical emulator. When acceptance requires emulator QA for behavior previously covered only by a physical-device test, add or use a narrowly scoped emulator-safe test instead; keep physical-only tests physical-only.
 - Conserva lo storico dei test PH ricorrenti e delle misure prestazionali significative nel database dedicato `~/.local/share/personalhub-qa/test-history.sqlite3`, separato dai dati dell'app e da Git. Usa `tools/android_test_history.py` e, per instrumentation, `tools/android_connected_test_gate.py --history-context ... --history-log ...`; dettagli in `docs/ANDROID_TEST_HISTORY.md`. Per ogni profiling usa anche il manifesto e la migrazione descritti nella sezione “Profiling del Pixel” dello stesso documento. Registra anche fallimenti/esecuzioni incomplete, gli hash degli APK realmente provati e il contesto dispositivo/build; non inventare valori retroattivi e non equiparare tempi di avvio misurati a PASS funzionale.
-- For new host JUnit runs use `python3 tools/android_test_history.py run-junit --report <exact-XML> --log <new-private-log> -- <targeted-command>` as documented in `docs/ANDROID_TEST_HISTORY.md`. It records build failures and rejects missing/unchanged reports as new evidence; do not chain a manual import after a failed build. Use documented Gradle tasks or verify an unfamiliar task with `help --task <exact-task>` before invoking it. The default app testBuildType is debug: `:app:assembleDebugAndroidTest` compiles its tests. For QA, select `-Ppersonalhub.testBuildType=qa` before expecting `:app:assembleQaAndroidTest`. Prepare instrumentation metadata/log destinations and check target storage before installation; an install failure stops instrumentation.
+- Il job `unit` registra i test JUnit tramite `tools/android_test_history.py run-junit` e rifiuta report assenti o invariati. Per la strumentazione il workflow seleziona la variante QA e verifica i pacchetti sull’emulatore. Gli archivi temporanei del runner non aggiornano lo storico privato del Pixel.
 ### Pixel access and APK installation
 
 - When testing or installing on the physical Pixel would require the user to stop using it, first send and verify **both Fedora desktop and Telegram** notifications through the already configured notification channels, explicitly asking the user to stop using the Pixel. Do not begin that exclusive/disruptive interaction if either notification fails; avoid touching the phone until access is safe. After **all** such interaction has ended, send and verify both completion notifications saying the Pixel can be used again, including after a test failure or cancellation; if the device state remains uncertain, notify that explicitly rather than falsely saying it is free. No pre/post notifications are needed for emulator/TCL or genuinely non-disruptive Pixel checks. This narrow safety exception does not authorize ordinary Telegram progress/status messages or expose credentials.
@@ -87,7 +82,7 @@ Verifica l’operatività del target cloud prima di sceglierlo. Usa solo dati si
 - For Pixel Perfetto queries, use `python3 tools/android_perfetto_query.py TRACE --query-file QUERY.sql` (or `--query` for short SQL) when the trace path is already known. When the task only needs to reuse the newest existing PersonalHub trace, use `python3 tools/android_perfetto_query.py --latest-trace --query '…'`; the helper searches the known runtime roots and already defaults to the canonical benchmark `trace_processor_shell_aarch64`. Do not probe the processor with `--help`, `rg --files`, `find`, `which`, or manual ADB first; fall back to manual discovery only if the helper reports a concrete blocker.
 - Per ripetere l'analisi host dell'audit del 27 ottobre con i relativi input, esegui `tools/host_perfetto.py audit trace` oppure `tools/host_perfetto.py audit capture` dalla directory che contiene gli input. FEU gestisce il client Python e verifica il binario Linux indicato dal manifest della wheel. Il launcher usa il lock condiviso delle dipendenze.
 - For Android UI inspection during QA, use `python3 tools/android_ui_summary.py --serial <serial>` instead of printing raw `uiautomator` XML. When checking a known label/value/error, prefer `--match '<regex>'` so only relevant semantic nodes are emitted. Print the full XML only if the compact helper fails or cannot provide evidence required by the task; do not emit repeated full-tree dumps for routine navigation.
-- For emulator-infrastructure unit verification, run only `PYTHONDONTWRITEBYTECODE=1 python3 tools/test_android_emulator_stack.py`. It already runs the historical preflight, regression and facade suites and rejects tracked Python cache artifacts. After PASS, do not rerun those component suites individually. If real host validation is required, add exactly one facade `smoke --timeout 90`; its structured result replaces manual ADB/process checks. For emulator-related tasks, route directly to `tools/android_emulator_control.py`, `tools/android_target_preflight.py`, `tools/test_android_emulator_stack.py` and `docs/ANDROID_EMULATOR.md` instead of doing repo-wide discovery.
+- Il job `host` di Android tooling and migrations esegue una sola volta `tools/test_android_emulator_stack.py`, comprese le regressioni e il controllo della cache Python. Per l’avvio effettivo dell’emulatore consulta il job `instrumentation`.
 
 ### Android Advanced Protection on the Pixel
 
@@ -122,7 +117,7 @@ before and after the install.
 
 - Per le operazioni richieste dagli agenti, usa [Data Bridge](DATA_BRIDGE.md) con lettura, revisione, anteprima e verifica. Le scritture passano per gli adapter del modulo e alimentano la History locale. L’autorizzazione permanente abilita il client sul profilo attivo. L’operazione richiesta resta circoscritta al consenso corrente dell’utente.
 
-- Per modifiche a struttura Room, FK, associazioni tra moduli, ID canonici/locali, riferimenti tipizzati, campi JSON con link o tabelle runtime, leggi `DATABASE_RELATIONS.md` e `DATABASE_RELATIONS.json`. Aggiorna il catalogo di relazioni contestualmente alla modifica; Room/schema JSON resta la fonte dei vincoli SQL reali, il manifesto documenta anche i link semantici non dichiarabili come FK. Esegui `PYTHONDONTWRITEBYTECODE=1 python3 tools/check_database_relations.py` e i test mirati `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p 'test_database_relations.py'`; usa `--snapshot` soltanto se è disponibile una copia esportata affidabile. Non aggiungere vincoli SQLite, modificare dati live o creare nuove migrazioni solo per rendere navigabili i backlink; i collegamenti JSON/legacy potrebbero non risolversi. Non richiedere questa verifica per modifiche senza effetti sul contratto relazionale.
+- Per modifiche a struttura Room, FK, associazioni tra moduli, ID canonici/locali, riferimenti tipizzati, campi JSON con link o tabelle runtime, leggi `DATABASE_RELATIONS.md` e `DATABASE_RELATIONS.json`. Aggiorna il catalogo di relazioni contestualmente alla modifica; Room/schema JSON resta la fonte dei vincoli SQL reali, il manifesto documenta anche i link semantici non dichiarabili come FK. Il workflow Architecture esegue il controllo delle relazioni e i test mirati con fixture. Non caricare snapshot personali. Non aggiungere vincoli SQLite, modificare dati live o creare nuove migrazioni solo per rendere navigabili i backlink; i collegamenti JSON/legacy potrebbero non risolversi. Non richiedere questa verifica per modifiche senza effetti sul contratto relazionale.
 
 - Backup encryption/bundle changes must preserve the explicit always-changeable switch decision and file-completeness limits in BACKUP_SIMPLIFICATION_PLAN_20261114.md and BACKUP_PROTECTION.md. A database bundle is not proof that external photo/document bytes or full restore are covered. The coordinated restore intentionally retains a committed marker and keeps the old-process gates closed until app startup validates and retires it; do not remove this restart barrier as stale cleanup.
 
@@ -139,8 +134,8 @@ before and after the install.
 ## Procedura per agenti
 
 1. **Prepara.** Apri `AGENTS.md` e `project-capsule.yaml` nella radice; verifica con `git status --short --branch` e `git rev-parse HEAD` quale sorgente stai leggendo.
-2. **Esegui.** Isola modulo, entrypoint e schema Room rilevanti e verifica la migrazione sui dati precedenti con fixture. Esegui i controlli locali dichiarati dal modulo e dalla capsula. Se la richiesta comprende accettazione sul Pixel fisico, concorda la finestra, verifica il backup cifrato, osserva lo stato prima dell'input e conserva il riscontro del comportamento sul dispositivo.
-3. **Valida.** Per una modifica esegui `mv-workflow plan --base origin/<ramo-canonico>` e `mv-workflow check --mapped --base origin/<ramo-canonico>` da quel worktree. Sostituisci `<ramo-canonico>` con il ramo indicato dal progetto. Se il piano segnala un percorso senza verifica, esegui il controllo pertinente definito nella capsula e registra il motivo della scelta. Per una regressione generale usa `mv-workflow check --select test_full`.
-4. **Registra.** Registra SHA, ambiente, comando, exit code e prova osservata. Usa `PASS_LOCAL` per i controlli riusciti su Fedora e `PASS_CLOUD` per i controlli cloud eseguiti con esito verificato. Riporta separatamente il riscontro operativo e il punto da cui riprendere in caso di blocco.
+2. Isola modulo, entrypoint e schema Room rilevanti. Prepara fixture sintetiche e segui i [controlli della capsula](#controlli-della-capsula-di-progetto) su GitHub.
+3. Registra per ogni workflow lo SHA esatto, l’URL, il tentativo e l’esito di ciascun job. Un controllo mancante, saltato o interrotto lascia la verifica incompleta. La lettura dello stato da Fedora non costituisce un test locale.
+4. Per un’accettazione esplicitamente richiesta sul Pixel concorda la finestra, verifica il backup cifrato, osserva lo stato prima dell’input e conserva il riscontro privato. Riporta a parte installazione, consegna e punto di ripresa.
 
 Riferimenti locali: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md).

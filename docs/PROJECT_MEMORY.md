@@ -98,15 +98,19 @@ cronologia. Le vecchie PR, le prove personali, le esecuzioni precedenti e
 gli APK restano privati. La decisione del 23 dicembre supera il precedente
 vincolo di visibilità privata e autorizza GitHub Actions per questo progetto.
 
-Usa Git per l’integrazione serializzata. Mantieni separati i risultati di
-Fedora, Cloud e GitHub Actions. Per ogni workflow verifica lo SHA e l’esito
-dei job. Il codice pubblico non deve contenere dati di produzione o credenziali.
-Per le prove del dispositivo e la consegna valgono i controlli dedicati.
-Non unire, importare o pubblicare ref dallo storico privato.
+Tutte le verifiche di codice ora si eseguono esclusivamente sui runner
+ospitati di GitHub Actions. Usa Git per l’integrazione serializzata dopo
+aver verificato workflow, SHA, URL e job. Tieni fuori dal repository dati di
+produzione e credenziali. Non unire, importare o pubblicare ref dallo storico privato.
 
-## Scelta del target Android — 10 dicembre 2026
+## Scelta del target Android — 23 dicembre 2026
 
-La decisione del 18 novembre 2026 che riservava tutti i collaudi al Pixel è superata. Per il QA ordinario, l’[ordine operativo](AGENT_WORKFLOWS.md#device-choice-and-targeting) parte da Codex Cloud per le prove host, prosegue con l’emulatore interno o un target cloud autorizzato e usa Fedora come ripiego. La preferenza richiede prove di operatività per lo scenario. Il Pixel personale serve per le verifiche che lo richiedono e per l’installazione finale con il coordinamento previsto. L’APK definitivo segue i controlli di NV, firma e immutabilità già in uso.
+Questa decisione sostituisce le preferenze del 18 novembre e del 10 dicembre.
+Usa [GitHub Actions](AGENT_WORKFLOWS.md#device-choice-and-targeting) anche per
+l’emulatore QA. Non ripetere su Fedora o in Codex Cloud i controlli mancanti
+o falliti. Il dispositivo personale è riservato alle prove reali richieste e
+all’installazione finale con il coordinamento previsto. Restano privati firma,
+prove personali e consegna dell’APK immutabile secondo NV.
 
 ## Timer attivo — prima denominazione, tag e conclusione silenziosa
 

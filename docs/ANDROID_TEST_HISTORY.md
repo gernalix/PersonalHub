@@ -1,5 +1,11 @@
 # Storico dei test PersonalHub
 
+> **Verifiche di codice** — Segui i [workflow GitHub Actions](../README.md#checks)
+> anche per i test mirati. I comandi locali e gli esempi Cloud sotto sono
+> riferimenti tecnici storici. Non avviare build, test o AVD sul computer.
+> Mantieni privati i dati e le prove personali. Restano valide le protezioni
+> per l’uso del dispositivo reale quando richiesto.
+
 Il database dedicato locale è
 `~/.local/share/personalhub-qa/test-history.sqlite3`, separato dai dati dell'app,
 da MegaVault e da Git. Non richiede servizi. Il file nasce con permessi 0600.

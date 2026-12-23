@@ -1,0 +1,75 @@
+"""Exercise the hosted result policy without GitHub credentials or network calls."""
+import contextlib
+import io
+import unittest
+from unittest.mock import patch
+
+import github_checks as checks
+
+
+class ActionsPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.sha = 'e' * 40
+        self.name = next(iter(checks.JOBS))
+        self.run = dict(id=14, run_attempt=2, head_sha=self.sha, event='push',
+                        path=f'.github/workflows/{self.name}.yml',
+                        head_repository={'full_name': checks.REPO},
+                        html_url=f'https://github.com/{checks.REPO}/actions/runs/14',
+                        status='completed', conclusion='success')
+        self.jobs = [dict(head_sha=self.sha, run_id=14, name=job, status='completed',
+                          conclusion='success') for job in checks.JOBS[self.name]]
+
+    def verify(self, *runs):
+        def read(*args):
+            self.assertEqual('git', args[0])
+            self.assertIn(args[1], ('status', 'rev-parse'))
+            return self.sha if args[1] == 'rev-parse' else ''
+
+        def api(path):
+            if path == f'runs?head_sha={self.sha}&per_page=100':
+                return {'total_count': len(runs), 'workflow_runs': runs}
+            self.assertEqual('runs/14/attempts/2/jobs?per_page=100', path)
+            return {'total_count': len(self.jobs), 'jobs': self.jobs}
+
+        with patch.object(checks, 'read', read), patch.object(checks, 'api', api), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return checks.verify([self.name])
+
+    def test_exact_attempt_only(self):
+        self.assertEqual(0, self.verify(self.run))
+        self.assertEqual(1, self.verify())
+        for change in (dict(head_sha='f' * 40), dict(head_repository=None),
+                       dict(event='pull_request'), dict(conclusion='skipped')):
+            self.assertEqual(1, self.verify(dict(self.run, **change)))
+        pending = dict(self.run, id=15, status='queued', conclusion=None,
+                       html_url=self.run['html_url'][:-2] + '15')
+        self.assertEqual(1, self.verify(pending, self.run))
+        with self.assertRaises(ValueError):
+            self.verify(dict(self.run, html_url='https://example.invalid'))
+
+    def test_all_jobs_must_pass_on_the_same_sha(self):
+        original = self.jobs[0]
+        for change in (dict(conclusion='cancelled'), dict(status='in_progress'),
+                       dict(conclusion='skipped'), dict(head_sha='f' * 40), dict(run_id=10)):
+            self.jobs[0] = dict(original, **change)
+            self.assertEqual(1, self.verify(self.run))
+        self.jobs.pop(0)
+        self.assertEqual(1, self.verify(self.run))
+
+    def test_dirty_checkout_has_no_remote_result(self):
+        with patch.object(checks, 'read', side_effect=[self.sha, ' M README.md']), \
+                patch.object(checks, 'api') as api, self.assertRaises(ValueError):
+            checks.verify(checks.JOBS)
+        api.assert_not_called()
+
+    def test_all_workflows_run_on_hosted_runners_before_and_after_integration(self):
+        import yaml
+        paths = list((checks.ROOT / '.github/workflows').glob('*.yml'))
+        self.assertEqual(set(checks.JOBS), {p.stem for p in paths})
+        for path in paths:
+            workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+            self.assertEqual({'branches': ['main', 'task/**']}, workflow['on']['push'])
+            self.assertEqual({'contents': 'read'}, workflow['permissions'])
+            self.assertEqual(set(checks.JOBS[path.stem]), set(workflow['jobs']))
+            for job in workflow['jobs'].values():
+                self.assertEqual('ubuntu-24.04', job['runs-on'])

@@ -1,5 +1,11 @@
 # Journey di PersonalHub
 
+> **Verifiche di codice** — Segui i [workflow GitHub Actions](../README.md#checks)
+> anche per i test mirati. I comandi locali e gli esempi Cloud sotto sono
+> riferimenti tecnici storici. Non avviare build, test o AVD sul computer.
+> Mantieni privati i dati e le prove personali. Restano valide le protezioni
+> per l’uso del dispositivo reale quando richiesto.
+
 ## Scegli il percorso
 
 Usa un Journey quando serve osservare come si passa da una schermata all'altra.

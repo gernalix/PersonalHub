@@ -3,27 +3,7 @@ name: Unsigned Play checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'benchmark/**'
-      - 'contracts/**'
-      - 'core/**'
-      - 'feature/**'
-      - 'gradle/**'
-      - '**.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'lint.xml'
-      - 'NV.txt'
-      - 'tools/ci_android_sdk.sh'
-      - 'tools/*play*.py'
-      - 'tools/*signing*.py'
-      - 'tools/artifact_size.py'
-      - 'docs/artifact-size/play.json'
-      - 'fastlane/**'
-      - 'docs/PRIVACY_POLICY.md'
-      - '.github/workflows/play-store-preflight.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:

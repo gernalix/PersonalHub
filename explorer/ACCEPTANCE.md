@@ -45,4 +45,8 @@ Il primo collaudo mobile ha usato Chromium a 390 × 844. Il 19 novembre 2026 il 
 
 ## Ripetere la verifica
 
-Dalla radice del repository, eseguire `explorer/browser_checks.sh fixtures`. Per verificare il servizio già avviato con il SAF di riferimento, eseguire `explorer/browser_checks.sh verify`. Entrambi i comandi usano Playwright dal runtime Web Auth Broker gestito da FEU e acquisiscono il lock condiviso delle dipendenze. Il secondo comando usa un profilo Chromium temporaneo, blocca le richieste esterne e stampa solo tempi e conteggi.
+Usa il workflow [PH Explorer](../.github/workflows/explorer.yml) su GitHub Actions
+per le fixture e la mappa offline con Playwright. Verifica SHA, URL e job.
+Non avviare la suite sul computer. L’accettazione di un servizio personale
+con un export SAF richiede una richiesta specifica, accesso privato e prove
+separate. Non caricare mai lo snapshot sul runner pubblico.

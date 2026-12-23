@@ -6,6 +6,9 @@ interi né lo storico estraneo. Verifica prima SHA e worktree. Una
 bozza locale, un risultato QA e un APK effettivamente installato sono
 stati distinti.
 
+Per ogni verifica di codice segui i [controlli su GitHub Actions](AGENT_WORKFLOWS.md#controlli-della-capsula-di-progetto).
+Le istruzioni storiche per avviare test sul computer non si applicano più.
+
 | Se devi… | Apri queste sezioni | Non confondere… |
 | --- | --- | --- |
 | Localizzare o cambiare codice, API o moduli | [Flusso e confini](AGENT_WORKFLOWS.md#operating-flow-and-architecture), [capsule](CAPSULE_BOUNDARIES.md#boundary-model) | Mappa di orientamento e codice effettivo. |
@@ -13,7 +16,7 @@ stati distinti.
 | Eseguire test sul dispositivo | [QA e scelta del target](AGENT_WORKFLOWS.md#android-testing-qa-and-devices), [storico delle prove](ANDROID_TEST_HISTORY.md) | Build, test sul target e semplice stato ADB. |
 | Verificare il percorso Timer → Since When o una visita manuale Places | [Selezione e prova con Codex](ANDROID_JOURNEYS.md#scegli-il-percorso), [registrazione](ANDROID_TEST_HISTORY.md#journey-con-android-cli) | Journey facoltativo su QA sintetica e test automatico mirato. Il pulsante Run di Studio può installare l'app. |
 | Confrontare proposte grafiche in Compose prima di modificare l'app | [Anteprime di progetto](ANDROID_JOURNEYS.md#confronta-le-proposte-grafiche) | Immagini locali, galleria di Studio e modifica approvata sono passaggi distinti. |
-| Preparare il QA Android in cloud o usare l’emulatore di ripiego | [Codex Cloud](ANDROID_EMULATOR.md#codex-cloud), [sicurezza dei test](ANDROID_EMULATOR.md#connected-test-target-safety) | Disponibilità del target, esito Android e prova hardware. |
+| Preparare il QA Android su GitHub Actions | [Target](AGENT_WORKFLOWS.md#device-choice-and-targeting), [sicurezza dei test](ANDROID_EMULATOR.md#connected-test-target-safety) | Disponibilità del runner, esito Android e prova hardware. |
 | Preparare benchmark o test strumentali | [Protezione del pacchetto reale](DESTRUCTIVE_TEST_GUARDRAIL.md#safe-target-before-instrumentation) | Un pacchetto QA e il pacchetto reale; una build può sostituire o rimuovere quest’ultimo. |
 | Profilare o rileggere una traccia | [Profiling del Pixel](ANDROID_TEST_HISTORY.md#profiling-del-pixel) | Avvio misurato e piena funzionalità. |
 | Preparare o consegnare un APK | [NV, firma e rilascio](AGENT_WORKFLOWS.md#nv-packaging-and-release) | APK QA, artefatto finale e ricezione Telegram verificata. |

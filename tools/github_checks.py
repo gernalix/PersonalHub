@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Read GitHub Actions results for this checkout. Never start, cancel or rerun a job."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "gernalix/PersonalHub"
+JOBS = {
+    "android-consumer-preflight": ["host"],
+    "android-instrumentation-ci": ["instrumentation"],
+    "android-unit-ci": ["unit"],
+    "architecture-boundaries": ["architecture"],
+    "backup-compatibility": ["backup"],
+    "explorer": ["explorer"],
+    "play-store-preflight": ["play-preflight"],
+    "source-safety": ["source"],
+}
+
+
+def read(*argv):
+    return subprocess.check_output(argv, cwd=ROOT, text=True, timeout=40).strip()
+
+
+def api(path):
+    return json.loads(read("gh", "api", "--hostname", "github.com", f"repos/{REPO}/actions/{path}"))
+
+
+def verify(required):
+    sha = read("git", "rev-parse", "--verify", "HEAD^{commit}")
+    if read("git", "status", "--porcelain", "--untracked-files=normal"):
+        raise ValueError("uncommitted changes have no GitHub result")
+    print(f"{REPO} @ {sha}")
+    page = api(f"runs?head_sha={sha}&per_page=100")
+    if page["total_count"] > len(page["workflow_runs"]):
+        raise ValueError("incomplete workflow history for this commit")
+    latest = {}
+    for run in page["workflow_runs"]:
+        if (run["head_sha"] != sha or run["event"] not in ("push", "workflow_dispatch")
+                or (run.get("head_repository") or {}).get("full_name") != REPO):
+            continue
+        path = run["path"]
+        if path not in latest or run["id"] > latest[path]["id"]:
+            latest[path] = run
+    ok = True
+    for name in sorted(required):
+        run = latest.get(f".github/workflows/{name}.yml")
+        if not run:
+            print(f"{name}: missing")
+            ok = False
+            continue
+        url = f"https://github.com/{REPO}/actions/runs/{run['id']}"
+        if run["html_url"] != url:
+            raise ValueError("unexpected run URL")
+        print(f"{name}: {run['conclusion'] or run['status']} {url}")
+        if run["status"] != "completed" or run["conclusion"] != "success":
+            ok = False
+            continue
+        data = api(f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
+        jobs = data["jobs"]
+        if data["total_count"] != len(jobs) or sorted(j["name"] for j in jobs) != sorted(JOBS[name]):
+            print(f"{name}: missing or unexpected jobs")
+            ok = False
+        for job in jobs:
+            print(f"  {job['name']}: {job['conclusion'] or job['status']}")
+            if (job["head_sha"] != sha or job["run_id"] != run["id"]
+                    or job["status"] != "completed" or job["conclusion"] != "success"):
+                ok = False
+    if sha != read("git", "rev-parse", "HEAD") or read("git", "status", "--porcelain"):
+        raise ValueError("checkout changed during readback")
+    return 0 if ok else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    required = JOBS
+    try:
+        return verify(required)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(f"GitHub results unavailable: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

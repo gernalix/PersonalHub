@@ -3,22 +3,7 @@ name: Android tests and lint
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'benchmark/**'
-      - 'contracts/**'
-      - 'core/**'
-      - 'feature/**'
-      - 'gradle/**'
-      - '**.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'lint.xml'
-      - 'NV.txt'
-      - 'tools/ci_android_sdk.sh'
-      - 'tools/android_test_history.py'
-      - '.github/workflows/android-unit-ci.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:
@@ -48,7 +33,7 @@ jobs:
   unit:
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 100
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -96,5 +81,5 @@ jobs:
           if failed or not passed:
               raise SystemExit("Failed tests or no passing Android tests")
           PY
-      - name: Check Android lint
-        run: ./gradlew --no-daemon --max-workers=2 --console=plain lintDebug
+      - name: Run the complete Gradle verification lifecycle and Android lint
+        run: ./gradlew --no-daemon --max-workers=2 --console=plain check lintDebug

@@ -1,51 +1,49 @@
-from __future__ import annotations
-
+"""Exercise the PersonalHub delivery CLI at its public transport boundary."""
 import contextlib
-import importlib
 import io
+from pathlib import Path
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
-notify = importlib.import_module("telegram_notify.notify")
+import deliver_personalhub_apk as delivery
 
 
-class TelegramNotifyCliTests(unittest.TestCase):
-    def test_file_only_uses_empty_caption_without_title_or_message(self) -> None:
-        with tempfile.NamedTemporaryFile() as handle:
-            with mock.patch.object(sys, "argv", ["telegram_notify", "--file", handle.name]):
-                with mock.patch.object(notify, "send_file") as send_file:
-                    self.assertEqual(0, notify.main())
+class DeliveryCliTests(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.apk = Path(folder) / 'fixture.apk'
+        self.provider = mock.Mock(spec=['send_file'])
+        self.enterContext(mock.patch.dict(sys.modules, telegram_notify=self.provider))
+        self.channel = self.enterContext(mock.patch.object(delivery, '_channel_id', return_value=123))
+        self.verify = self.enterContext(mock.patch.object(delivery, 'verify_final_apk'))
 
-            args, kwargs = send_file.call_args
-            self.assertEqual(Path(handle.name), args[0])
-            self.assertIsNone(args[1])
-            self.assertIsNone(args[2])
-            self.assertEqual("", kwargs["caption"])
+    def invoke(self, *args):
+        argv = ['deliver_personalhub_apk.py', str(self.apk), '--version', '5', *args]
+        with mock.patch.object(sys, 'argv', argv), contextlib.redirect_stderr(io.StringIO()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return delivery.main()
 
-    def test_invalid_file_is_rejected_before_network(self) -> None:
-        missing = "/tmp/telegram-notify-definitely-missing.txt"
-        with mock.patch.object(sys, "argv", ["telegram_notify", "--file", missing]):
-            with mock.patch.object(notify, "send_file") as send_file:
-                with contextlib.redirect_stderr(io.StringIO()):
-                    self.assertEqual(1, notify.main())
+    def test_missing_file_stops_before_verification_and_transport(self):
+        self.assertEqual(1, self.invoke())
+        self.verify.assert_not_called()
+        self.channel.assert_not_called()
+        self.provider.send_file.assert_not_called()
 
-        send_file.assert_not_called()
+    def test_default_and_explicit_titles(self):
+        self.apk.touch()
+        for options, title in (([], 'PersonalHub APK'), (['--telegram-title', 'Custom'], 'Custom')):
+            with self.subTest(title=title):
+                self.assertEqual(0, self.invoke(*options))
+                self.verify.assert_called_once_with(self.apk, declared_version='5')
+                self.provider.send_file.assert_called_once_with(
+                    self.apk, title, 'PersonalHub APK 5', chat_id=123)
+                self.verify.reset_mock()
+                self.provider.reset_mock()
 
-    def test_file_with_title_and_message_preserves_existing_caption_behavior(self) -> None:
-        with tempfile.NamedTemporaryFile() as handle:
-            with mock.patch.object(sys, "argv", ["telegram_notify", "--file", handle.name, "Title", "Message"]):
-                with mock.patch.object(notify, "send_file") as send_file:
-                    self.assertEqual(0, notify.main())
-
-            args, kwargs = send_file.call_args
-            self.assertEqual(Path(handle.name), args[0])
-            self.assertEqual("Title", args[1])
-            self.assertEqual("Message", args[2])
-            self.assertIsNone(kwargs["caption"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_transport_failure_cannot_report_success(self):
+        self.apk.touch()
+        self.provider.send_file.side_effect = RuntimeError('unavailable')
+        self.assertEqual(1, self.invoke())
+        self.provider.send_file.assert_called_once()

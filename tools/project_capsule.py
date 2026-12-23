@@ -207,6 +207,13 @@ def main() -> int:
     parser.add_argument('--changed-file', action='append', default=[])
     parser.add_argument('--timeout', type=int, default=300)
     args = parser.parse_args()
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        # The legacy FAST/FULL entry point must never run local hooks or
+        # report success for a different checkout.
+        if args.repo.resolve() != Path(__file__).resolve().parents[1]:
+            parser.error('Use the Actions reader in the requested worktree')
+        from github_checks import JOBS, verify
+        return verify(JOBS)
     report = check(args.repo, args.mode, args.megavault_db, args.changed_file, args.timeout)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if report['status'] == 'PASS' else 1

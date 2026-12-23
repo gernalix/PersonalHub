@@ -1,5 +1,11 @@
 # Android emulator
 
+> **Current QA policy.** Use [Android instrumentation](../.github/workflows/android-instrumentation-ci.yml)
+> for the disposable GitHub-hosted emulator and [Android tooling](../.github/workflows/android-consumer-preflight.yml)
+> for controller tests. The older workstation and Codex Cloud procedures below
+> document legacy tooling only. Do not start a local AVD or use a fallback provider.
+> Keep all device safeguards for separately authorized physical work.
+
 Choose an environment through the [Android QA policy](AGENT_WORKFLOWS.md#device-choice-and-targeting).
 Keep one device owner per running AVD and use isolated QA packages and fixtures.
 
@@ -49,7 +55,7 @@ Physical-device instrumentation requires an explicit serial, the gate's
 protocol before and after any disruptive Pixel testing; this opt-in never
 permits unscoped Gradle connected tests.
 
-## Canonical verification
+## Historical controller verification
 
 Run the complete emulator infrastructure unit gate exactly once:
 

@@ -6,7 +6,7 @@ Dashboard web locale per esplorare esportazioni SAF di PersonalHub. Il progetto 
 
 - [Import e selezione snapshot](#avvio-su-fedora): una copia SAF verificata
   non è il database live e non prova la presenza degli allegati esterni.
-- [Ripetere il collaudo](ACCEPTANCE.md#ripetere-la-verifica): separa fixture,
+- [Ripetere il collaudo](ACCEPTANCE.md#ripetere-la-verifica) su GitHub Actions con fixture sintetiche. Tieni separati
   export autorizzato e prova di navigazione; il checkpoint del 19 novembre
   non certifica l'installazione di oggi.
 - [Manutenzione e accesso](#collaudo-e-manutenzione): runtime e asset Fedora
@@ -49,7 +49,7 @@ FEU usa il suo timer utente e il provider `ph_explorer` integrato in `gernalix/f
 | RapidFuzz | 3.14.5 | github.com/rapidfuzz/RapidFuzz | MIT |
 | Pillow | 12.3.0 | python-pillow.github.io | MIT-CMU, RPM Fedora MIT |
 
-Gli RPM sono gestiti dal canale Fedora già monitorato da FEU. Gli aggiornamenti degli asset vendorizzati passano per un worktree isolato, verifica digest/licenze e collaudo della checklist. Il rollback del codice consiste nel revert del commit di aggiornamento attraverso il single-writer, suite locale e riavvio dell’unità utente. Snapshot e cache hanno un ciclo separato. Non serve un rilascio Android.
+Gli RPM sono gestiti dal canale Fedora già monitorato da FEU. Gli aggiornamenti degli asset vendorizzati passano per un worktree isolato, verifica digest/licenze e collaudo della checklist. Il rollback del codice consiste nel revert del commit di aggiornamento attraverso il single-writer, suite PH Explorer su GitHub Actions e riavvio dell’unità utente. Snapshot e cache hanno un ciclo separato. Non serve un rilascio Android.
 
 Il servizio installato usa `systemctl --user start ph-explorer.service`. La verifica di stato è `systemctl --user is-active ph-explorer.service`. Per il Pixel, attivare Tailscale sul telefono e aprire il nome HTTPS di Fedora sulla porta privata 8443. La configurazione installata è consultabile con `tailscale serve status`. Il servizio utente `ph-explorer-pixel.service` usa un socket Unix nella directory privata del runtime. Accetta richieste da Serve solo se il protocollo è HTTPS, il nome richiesto coincide con quello configurato e la LocalAPI di tailscaled associa l’indirizzo di origine allo StableID autorizzato. Le richieste Funnel vengono rifiutate. Lo StableID e il nome HTTPS sono in `~/.config/ph-explorer/pixel.env`. La sostituzione del telefono richiede un nuovo abbinamento esplicito.
 

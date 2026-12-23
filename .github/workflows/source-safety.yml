@@ -3,7 +3,7 @@ name: Public source checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
 

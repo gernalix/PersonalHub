@@ -3,26 +3,7 @@ name: Architecture and data model
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'benchmark/**'
-      - 'contracts/**'
-      - 'core/**'
-      - 'feature/**'
-      - 'gradle/**'
-      - '**.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'lint.xml'
-      - 'NV.txt'
-      - 'tools/ci_android_sdk.sh'
-      - 'docs/DATABASE_RELATIONS.*'
-      - 'docs/CAPSULE_BOUNDARIES.md'
-      - 'tools/check_*.py'
-      - 'tools/test_database_relations.py'
-      - 'tools/test_check_timestamp_contract.py'
-      - '.github/workflows/architecture-boundaries.yml'
+    branches: [main, 'task/**']
   pull_request:
     branches: [main]
     paths:
