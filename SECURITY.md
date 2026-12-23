@@ -6,4 +6,4 @@ Use synthetic data to reproduce a problem. Exclude credentials, device IDs, pers
 
 Before committing, review the staged diff and run `python3 tools/check_public_source.py`. Run Gitleaks with redaction on the proposed history. These checks complement manual review. A failed check after a public push cannot prevent earlier exposure. If a credential was published, revoke or rotate it through its provider immediately and inform the maintainer privately.
 
-Keep workflow permissions at `contents: read`. Review changes to workflow files, wrapper binaries, tool downloads and dependency hashes before running external contributions. Use full commit SHAs and verify the Actions lockfile. Personal signing identities and production services must stay outside public automation.
+Keep workflow permissions at `contents: read`. Review changes to workflow files, wrapper binaries, tool downloads and dependency hashes before running external contributions. Pin dependencies to full commit SHAs in the Actions lockfile and check each workflow reference against its lock entry. Personal signing identities and production services must stay outside public automation.

@@ -21,6 +21,7 @@ on:
       - 'docs/CAPSULE_BOUNDARIES.md'
       - 'tools/check_*.py'
       - 'tools/test_database_relations.py'
+      - 'tools/test_check_timestamp_contract.py'
       - '.github/workflows/architecture-boundaries.yml'
   pull_request:
     branches: [main]
@@ -41,6 +42,7 @@ on:
       - 'docs/CAPSULE_BOUNDARIES.md'
       - 'tools/check_*.py'
       - 'tools/test_database_relations.py'
+      - 'tools/test_check_timestamp_contract.py'
       - '.github/workflows/architecture-boundaries.yml'
 
 permissions:
@@ -58,14 +60,16 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Verify module boundaries
         run: python3 tools/check_architecture_boundaries.py
       - name: Verify database relationships
-        run: python3 tools/check_database_relations.py
+        run: |
+          python3 tools/check_database_relations.py
+          python3 tools/check_timestamp_contract.py
       - name: Test the schema checks
         env:
           PYTHONPATH: tools
-        run: python3 -m unittest test_database_relations
+        run: python3 -m unittest test_database_relations test_check_timestamp_contract

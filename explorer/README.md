@@ -1,6 +1,6 @@
 # PH Explorer
 
-Dashboard web locale per esplorare esportazioni SAF di PersonalHub. Il progetto segue il catalogo e gli schemi Room nello stesso repository privato. Requisiti e criteri di accettazione sono in [REQUIREMENTS.md](REQUIREMENTS.md). Il servizio usa il Python globale di Fedora, SQLite, Starlette, Uvicorn, Jinja2, RapidFuzz e Pillow.
+Dashboard web locale per esplorare esportazioni SAF di PersonalHub. Il progetto segue il catalogo e gli schemi Room nello stesso repository pubblico. Requisiti e criteri di accettazione sono in [REQUIREMENTS.md](REQUIREMENTS.md). Il servizio usa il Python globale di Fedora, SQLite, Starlette, Uvicorn, Jinja2, RapidFuzz e Pillow.
 
 ## Scegli la verifica
 
@@ -33,7 +33,7 @@ Datasette è stato valutato per template, FK native e plugin. Il launcher instal
 
 ## Collaudo e manutenzione
 
-La [checklist delle 30 funzioni](ACCEPTANCE.md) registra prove, copertura e limiti sullo snapshot reale. Le cinque milestone hanno portato allo storage verificato, al percorso ricerca → cella → scheda, alle viste analitiche, al confronto storico e al collaudo desktop/mobile. Il primo checkpoint remoto del 19 novembre è `f55951a4`. Test, integrazione e distribuzione si svolgono su Fedora.
+La [checklist delle 30 funzioni](ACCEPTANCE.md) registra prove, copertura e limiti sullo snapshot reale. Le cinque milestone hanno portato allo storage verificato, al percorso ricerca → cella → scheda, alle viste analitiche, al confronto storico e al collaudo desktop/mobile. Il primo checkpoint remoto del 19 novembre è `f55951a4`. Il workflow pubblico [PH Explorer](../.github/workflows/explorer.yml) esegue soltanto test sintetici, inclusa la mappa in Chrome con richieste esterne bloccate. Gli export, le configurazioni locali e il servizio personale rimangono su Fedora.
 
 Per ricostruire un indice mancante per lo snapshot corrente, eseguire `python3 -m explorer.app index`. Una normale importazione lo costruisce automaticamente. Durante la costruzione si può già consultare lo snapshot. Per ripristinare come corrente un export precedentemente verificato, importare di nuovo quel file. Le altre copie e i collegamenti fissati rimangono disponibili.
 

@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'tools/**'
+      - '.github/ci/archive-py312.txt'
       - 'tests/**'
       - 'project-capsule.yaml'
       - 'core/database/**'
@@ -15,6 +16,7 @@ on:
     branches: [main]
     paths:
       - 'tools/**'
+      - '.github/ci/archive-py312.txt'
       - 'tests/**'
       - 'project-capsule.yaml'
       - 'core/database/**'
@@ -36,21 +38,28 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Run Android tool tests with simulated transports
-        env:
-          PYTHONPATH: tools
+      - name: Install verified dependencies for synthetic archive tests
         run: |
-          python3 -m unittest \
+          /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install \
+            --target "$RUNNER_TEMP/archive-deps" --ignore-installed --only-binary=:all: \
+            --require-hashes --no-compile -r .github/ci/archive-py312.txt
+      - name: Run Android tool tests with simulated transports
+        run: |
+          export PYTHONPATH="tools:$RUNNER_TEMP/archive-deps"
+          /usr/bin/python3 -m unittest \
             test_android_consumer_preflight test_android_pixel_apk \
             test_android_connected_test_gate test_android_ui_summary \
-            test_android_paired_cutover_v24 test_android_emulator_stack \
+            test_android_paired_cutover_v24 test_android_perfetto_query \
             test_android_test_history test_android_emulator_control \
             test_run_ci_instrumentation test_android_shortcut_alias_smoke \
             test_android_target_preflight test_android_target_preflight_regressions \
             test_android_journeys test_auto_export_benchmark test_ph_data_bridge \
-            test_deliver_personalhub_apk test_verify_apk_version test_smoke_large_apk_delivery
+            test_deliver_personalhub_apk test_verify_apk_version test_smoke_large_apk_delivery \
+            test_archive_personalhub_history test_cleanup_hub_git_noop_events \
+            test_places_collection test_play_subscriptions_browser \
+            test_verify_backup_key_custody test_artifact_size
       - name: Check every external migration against synthetic databases
         run: python3 -m unittest discover -s tools -p 'test_migrate_personalhub_v*.py'
