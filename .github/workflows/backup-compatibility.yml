@@ -64,21 +64,34 @@ jobs:
       - name: Restore synthetic backups in both directions using disposable identities
         run: |
           export PERSONALHUB_AGE_REFERENCE="$RUNNER_TEMP/age/age"
+          export PH_HOST_EXPORT_COST="$RUNNER_TEMP/backup-steps.csv"
+          export PH_HOST_EXPORT_REPETITIONS=1
           suite=com.gernalix.personalhub.core.database.AgeBackupCompatibilityTest
-          report="core/database/build/test-results/testDebugUnitTest/TEST-$suite.xml"
+          large=com.gernalix.personalhub.core.database.AutoExportHostCostTest
+          reports=core/database/build/test-results/testDebugUnitTest
           python3 tools/android_test_history.py run-junit \
-            --environment github-actions --git-sha "$GITHUB_SHA" --report "$report" \
+            --environment github-actions --git-sha "$GITHUB_SHA" \
+            --report "$reports/TEST-$suite.xml" --report "$reports/TEST-$large.xml" \
             --log "$RUNNER_TEMP/age-junit.log" -- \
             ./gradlew --no-daemon --no-build-cache --console=plain --max-workers=2 \
-              :core:database:testDebugUnitTest --tests "$suite"
-          python3 - "$report" <<'PY'
+              :core:database:testDebugUnitTest --tests "$suite" --tests "$large"
+          python3 -I - "$reports/TEST-$suite.xml" "$reports/TEST-$large.xml" <<'PY'
+          import csv
+          import os
           import sys
           import xml.etree.ElementTree as ET
-          suite = ET.parse(sys.argv[1]).getroot()
-          names = {case.get("name") for case in suite.findall("testcase")}
+
+          suites = [ET.parse(path).getroot() for path in sys.argv[1:]]
+          names = {case.get("name") for suite in suites for case in suite.findall("testcase")}
           if "referenceAgeOnFedoraDecryptsKageAndKageDecryptsReferenceAge" not in names:
               raise SystemExit("Missing reference interoperability test")
-          if len(names) < 4 or any(int(suite.attrib[key]) for key in ("errors", "failures", "skipped")):
+          if len(names) < 5 or any(int(s.attrib[k]) for s in suites for k in ("errors", "failures", "skipped")):
               raise SystemExit("Incomplete backup test suite")
+          with open(os.environ["PH_HOST_EXPORT_COST"], newline="") as stream:
+              phases = {(int(row["target_mb"]), row["phase"]) for row in csv.DictReader(stream)}
+          required = {(n, phase) for n in (50, 150, 500) for phase in ("snapshot", "encrypt", "decrypt", "verify_sqlite")}
+          if not required.union({(500, "import")}).issubset(phases):
+              raise SystemExit("Incomplete large database verification")
           print(f"Verified {len(names)} backup tests including a complete round trip with age")
+          print("Verified 50, 150 and 500 MB synthetic databases and imported the largest copy")
           PY
