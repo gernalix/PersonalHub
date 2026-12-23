@@ -17,7 +17,12 @@ workflows:
     '.github/workflows/backup-compatibility.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-java@v6.3.0'
+    '.github/workflows/dependency-graph.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-java@v6.3.0'
     '.github/workflows/explorer.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/perfetto.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/play-store-preflight.yml':
         - 'actions/checkout@v7.0.1'

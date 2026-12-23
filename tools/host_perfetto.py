@@ -20,22 +20,6 @@ SHELL = Path(".perfetto-bin/trace_processor_shell")
 HOST = "commondatastorage.googleapis.com"
 AUDITS = {"trace": ROOT / "tools/perfetto/analyze_trace.py",
           "capture": ROOT / "tools/perfetto/analyze_capture.py"}
-SMOKE = """
-import json
-from pathlib import Path
-import sys
-from perfetto.trace_processor import TraceProcessor, TraceProcessorConfig
-
-assert sys.prefix == sys.base_prefix
-trace = Path("/tmp/test.json")
-trace.write_text(json.dumps({"traceEvents": [{"ph": "X", "name": "PH.fixture",
-                                             "ts": 1000, "dur": 5000, "pid": 1, "tid": 1}]}),
-                 encoding="utf-8")
-config = TraceProcessorConfig(bin_path="/tmp/packages/.perfetto-bin/trace_processor_shell")
-with TraceProcessor(trace=str(trace), config=config) as processor:
-    rows = list(processor.query("SELECT name, dur FROM slice WHERE name = 'PH.fixture'"))
-    assert [(row.name, row.dur) for row in rows] == [("PH.fixture", 5000000)]
-"""
 
 
 def processor_source(packages):
@@ -70,16 +54,6 @@ def prepare(packages):
         raise ValueError("Perfetto processor checksum mismatch")
     path.write_bytes(body)
     path.chmod(0o700)
-    subprocess.run([
-        "/usr/bin/bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid",
-        "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
-        "--ro-bind", "/etc/hosts", "/etc/hosts", "--ro-bind", "/etc/nsswitch.conf", "/etc/nsswitch.conf",
-        "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib",
-        "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-        "--ro-bind", str(packages), "/tmp/packages", "--clearenv", "--setenv", "HOME", "/tmp",
-        "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "PYTHONPATH", "/tmp/packages",
-        "--chdir", "/tmp", "/usr/bin/python3", "-S", "-P", "-B", "-c", SMOKE,
-    ], check=True, timeout=60)
 
 
 def stage(candidate, pins):

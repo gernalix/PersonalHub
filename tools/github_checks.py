@@ -18,6 +18,8 @@ JOBS = {
     "explorer": ["explorer"],
     "play-store-preflight": ["play-preflight"],
     "source-safety": ["source"],
+    "dependency-graph": ["graph"],
+    "perfetto": ["trace"],
 }
 
 
@@ -43,6 +45,13 @@ def verify(required):
                 or (run.get("head_repository") or {}).get("full_name") != REPO):
             continue
         path = run["path"]
+        # A proposed dependency set is distinct from the committed sources.
+        if (path == ".github/workflows/dependency-graph.yml" and run["event"] == "workflow_dispatch"
+                and run.get("display_title") != "Dependency graph baseline"):
+            continue
+        if (path == ".github/workflows/perfetto.yml" and run["event"] == "workflow_dispatch"
+                and run.get("display_title") != "Perfetto baseline baseline"):
+            continue
         if path not in latest or run["id"] > latest[path]["id"]:
             latest[path] = run
     ok = True

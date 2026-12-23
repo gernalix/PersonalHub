@@ -83,3 +83,8 @@ jobs:
           PY
       - name: Run the complete Gradle verification lifecycle and Android lint
         run: ./gradlew --no-daemon --max-workers=2 --console=plain check lintDebug
+      - name: Check dependency compatibility for debug builds
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --console=plain \
+            :app:processDebugResources :app:checkDebugDuplicateClasses \
+            :app:mergeExtDexDebug :app:compileDebugKotlin

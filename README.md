@@ -25,6 +25,8 @@ All code verification runs on [GitHub Actions](https://github.com/gernalix/Perso
 | [Architecture](.github/workflows/architecture-boundaries.yml) | Module boundaries, database relationships and timestamp types |
 | [Tooling and migrations](.github/workflows/android-consumer-preflight.yml) | Host tools, simulated device commands, archive recovery and upgrades of synthetic databases |
 | [PH Explorer](.github/workflows/explorer.yml) | Synthetic snapshots, database search, charts and offline Leaflet/D3 interactions in headless Chrome |
+| [Public dependency graph](.github/workflows/dependency-graph.yml) | Gradle classpaths and proposed public constraints, each bound to its commit and input digest |
+| [Perfetto](.github/workflows/perfetto.yml) | Trace processor and Python packages using a synthetic trace |
 | [Android tests and lint](.github/workflows/android-unit-ci.yml) | JVM and Robolectric tests across the app and libraries, a summary of passes, failures and skips, the full Gradle check and Android lint |
 | [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | QA packages on a disposable Android 15 emulator, including search, history, widgets and persistence |
 | [Unsigned Play checks](.github/workflows/play-store-preflight.yml) | Listing assets, Play lint, merged manifest, unsigned bundle and native-library alignment |

@@ -1,0 +1,39 @@
+name: Public dependency graph
+run-name: Dependency graph ${{ inputs.digest || 'baseline' }}
+
+on:
+  push:
+    branches: [main, 'task/**']
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: SHA-256 of a public constraints proposal
+        type: string
+        required: false
+      proposal:
+        description: Compressed public constraints only, empty for committed files
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  graph:
+    if: github.repository == 'gernalix/PersonalHub' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash tools/ci_android_sdk.sh
+      - name: Resolve classpaths for this commit and these constraints
+        env:
+          PROPOSAL: ${{ inputs.proposal }}
+          DIGEST: ${{ inputs.digest }}
+        run: python3 -I .github/ci/dependency_graph.py

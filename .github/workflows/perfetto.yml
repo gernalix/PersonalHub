@@ -1,0 +1,34 @@
+name: Perfetto compatibility
+run-name: Perfetto ${{ inputs.perfetto || 'baseline' }} ${{ inputs.protobuf || 'baseline' }}
+
+on:
+  push:
+    branches: [main, 'task/**']
+  workflow_dispatch:
+    inputs:
+      perfetto:
+        description: Optional public Perfetto release
+        type: string
+        required: false
+      protobuf:
+        description: Optional public protobuf release
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    if: github.repository == 'gernalix/PersonalHub' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Load verified wheels and query a synthetic trace
+        env:
+          PERFETTO: ${{ inputs.perfetto }}
+          PROTOBUF: ${{ inputs.protobuf }}
+        run: /usr/bin/python3 -I .github/ci/perfetto_smoke.py

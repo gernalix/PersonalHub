@@ -1,0 +1,38 @@
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+// Each action resolves only the configurations of the project that owns the task.
+gradle.projectsEvaluated {
+    def directory = new File(System.getenv('RUNNER_TEMP'), 'public-classpaths')
+    directory.mkdirs()
+    def owners = gradle.rootProject.allprojects.toList().sort { it.path }
+    new File(directory, 'owners.json').text = JsonOutput.toJson(owners*.path)
+    owners.eachWithIndex { owner, index ->
+        owner.tasks.register('hostedDependencyGraph') {
+            doLast {
+                def entries = []
+                def inspect = { configuration, script ->
+                    if (!configuration.canBeResolved) return
+                    def row = [owner.path, configuration.name, script]
+                    try {
+                        def resolved = configuration.incoming.resolutionResult
+                        def components = resolved.allComponents*.id.findAll {
+                            it instanceof ModuleComponentIdentifier
+                        }.collect { [it.group, it.module, it.version] }
+                        def missing = resolved.allDependencies.findAll {
+                            it instanceof UnresolvedDependencyResult
+                        }.collect { it.attempted.displayName }
+                        entries.add(row + [components, missing, null])
+                    } catch (Exception problem) {
+                        entries.add(row + [[], [], problem.class.simpleName])
+                    }
+                }
+                owner.configurations.toList().each { inspect(it, false) }
+                def plugins = owner.buildscript.configurations.findByName('classpath')
+                if (plugins != null) inspect(plugins, true)
+                new File(directory, "${index}.json").text = JsonOutput.toJson(entries)
+            }
+        }
+    }
+}

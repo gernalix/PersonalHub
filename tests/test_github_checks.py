@@ -56,6 +56,14 @@ class ActionsPolicyTests(unittest.TestCase):
         self.jobs.pop(0)
         self.assertEqual(1, self.verify(self.run))
 
+    def test_proposed_constraints_are_not_committed_evidence(self):
+        self.name = "dependency-graph"
+        self.jobs = [dict(self.jobs[0], name="graph")]
+        manual = dict(self.run, path=".github/workflows/dependency-graph.yml",
+                      event="workflow_dispatch", display_title="Dependency graph " + "1" * 64)
+        self.assertEqual(1, self.verify(manual))
+        self.assertEqual(0, self.verify(dict(manual, display_title="Dependency graph baseline")))
+
     def test_dirty_checkout_has_no_remote_result(self):
         with patch.object(checks, 'read', side_effect=[self.sha, ' M README.md']), \
                 patch.object(checks, 'api') as api, self.assertRaises(ValueError):
