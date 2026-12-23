@@ -8,11 +8,16 @@ import subprocess
 
 
 PRIVATE_SUFFIXES = (
-    ".apk", ".aab", ".apks", ".db", ".db-shm", ".db-wal", ".db-journal",
-    ".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite-shm", ".sqlite3-wal",
-    ".sqlite3-shm", ".pfx", ".p12", ".pem", ".key", ".jks", ".keystore",
+    ".apk", ".aab", ".apks", ".wal", ".shm", ".journal", ".backup", ".bak",
+    ".dump", ".jsonl", ".ndjson", ".vcf", ".gpx", ".kml", ".kmz",
+    ".zip", ".7z", ".tar", ".gz", ".xz", ".zst", ".tgz", ".bz2", ".age",
+    ".pfx", ".p12", ".pem", ".key", ".jks", ".keystore",
     ".phbackup.age", ".phbackup.zip", ".log", ".hprof", ".perfetto-trace", ".pftrace",
 )
+# Include rollback/master journals, numbered copies and compressed sidecars.
+SQLITE_NAME = re.compile(r"\.(?:db[23]?|sqlite[23]?|sqlitedb|s3db|phbackup)(?:[.~-]|$)")
+PRIVATE_DIRECTORIES = {"backups", "exports", "snapshots", "dumps", "private", "logs", "secrets"}
+PUBLIC_CSV = "feature/supercontacts/src/main/assets/countries-v1.csv"
 PRIVATE_NAMES = {"local.properties", "secrets.properties", "google-services.json",
                  "telegram-channel-id", "banking-host", ".env"}
 PRIVATE_PREFIXES = ("audit/", "trace-input/", ".megavault/", "operations/evidence/", "operations/task-state/", "docs/qa/")
@@ -27,10 +32,15 @@ TEXT_RULES = {
 def issue(name: str, data: bytes) -> str | None:
     path = PurePosixPath(name.lower())
     if (path.name in PRIVATE_NAMES or path.name.startswith(".env.")
+            or SQLITE_NAME.search(path.name) or PRIVATE_DIRECTORIES.intersection(path.parts[:-1])
+            or (path.suffix == ".csv" and name != PUBLIC_CSV)
             or path.name.endswith(PRIVATE_SUFFIXES) or str(path).startswith(PRIVATE_PREFIXES)):
         return "private file type or directory"
     if data.startswith(b"SQLite format 3\x00"):
         return "SQLite database"
+    if data.startswith((b"\x37\x7f\x06\x82", b"\x37\x7f\x06\x83",
+                        b"\xd9\xd5\x05\xf9\x20\xa1\x63\xd7")):
+        return "SQLite write-ahead log or rollback journal"
     if b"\x00" not in data[:4096]:
         for reason, pattern in TEXT_RULES.items():
             if pattern.search(data):
@@ -60,7 +70,9 @@ def main() -> int:
                     raise ValueError("Incomplete Git object")
                 reason = issue(name, blob)
             if reason:
-                print(f"Review {ascii(name)} ({reason})")
+                # Even paths may contain a private identity. Match this ordinal locally
+                # against git ls-files --stage -z, without sending the path to CI.
+                print(f"Review staged entry {count} ({reason})")
                 errors += 1
         git.stdin.close()
         if git.wait():
