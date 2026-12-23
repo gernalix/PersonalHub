@@ -16,7 +16,8 @@ class ActionsPolicyTests(unittest.TestCase):
                         head_repository={'full_name': checks.REPO},
                         html_url=f'https://github.com/{checks.REPO}/actions/runs/14',
                         status='completed', conclusion='success')
-        self.jobs = [dict(head_sha=self.sha, run_id=14, name=job, status='completed',
+        self.jobs = [dict(head_sha=self.sha, run_id=14, run_attempt=2, labels=['ubuntu-24.04'],
+                          name=job, status='completed',
                           conclusion='success') for job in checks.JOBS[self.name]]
 
     def verify(self, *runs):
@@ -35,6 +36,19 @@ class ActionsPolicyTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             return checks.verify([self.name])
 
+    def test_managed_cli_is_scoped_to_the_reader(self):
+        def prepare(command):
+            self.assertEqual(['gh', 'api', '--hostname', 'github.com',
+                              f'repos/{checks.REPO}/actions/runs'], command)
+            return ['managed-cli'], {'GH_PROMPT_DISABLED': '1'}
+
+        with patch.object(checks.Path, 'is_dir', return_value=True), \
+                patch.object(checks.runpy, 'run_path', return_value={'prepare_process': prepare}), \
+                patch.object(checks.subprocess, 'check_output', return_value='{}') as child:
+            self.assertEqual({}, checks.api('runs'))
+        self.assertEqual((['managed-cli'],), child.call_args.args)
+        self.assertEqual({'GH_PROMPT_DISABLED': '1'}, child.call_args.kwargs['env'])
+
     def test_exact_attempt_only(self):
         self.assertEqual(0, self.verify(self.run))
         self.assertEqual(1, self.verify())
@@ -50,7 +64,8 @@ class ActionsPolicyTests(unittest.TestCase):
     def test_all_jobs_must_pass_on_the_same_sha(self):
         original = self.jobs[0]
         for change in (dict(conclusion='cancelled'), dict(status='in_progress'),
-                       dict(conclusion='skipped'), dict(head_sha='f' * 40), dict(run_id=10)):
+                       dict(conclusion='skipped'), dict(head_sha='f' * 40), dict(run_id=10),
+                       dict(run_attempt=1), dict(labels=['self-hosted', 'ubuntu-24.04'])):
             self.jobs[0] = dict(original, **change)
             self.assertEqual(1, self.verify(self.run))
         self.jobs.pop(0)

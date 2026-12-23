@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -28,7 +29,16 @@ def read(*argv):
 
 
 def api(path):
-    return json.loads(read("gh", "api", "--hostname", "github.com", f"repos/{REPO}/actions/{path}"))
+    command = ["gh", "api", "--hostname", "github.com", f"repos/{REPO}/actions/{path}"]
+    # On a managed workstation the installed helper scopes access to gh.
+    # Load it from the user's installation, never from the checkout.
+    helper = Path.home() / "projects/github-autosync/github_credentials.py"
+    env = None
+    if helper.parent.is_dir():
+        command, env = runpy.run_path(str(helper))["prepare_process"](command)
+    output = subprocess.check_output(command, cwd=Path.home(), env=env, text=True,
+                                     stderr=subprocess.PIPE, timeout=40)
+    return json.loads(output)
 
 
 def verify(required):
@@ -61,6 +71,9 @@ def verify(required):
             print(f"{name}: missing")
             ok = False
             continue
+        if (type(run["id"]) is not int or run["id"] <= 0
+                or type(run["run_attempt"]) is not int or run["run_attempt"] <= 0):
+            raise ValueError("invalid run or attempt")
         url = f"https://github.com/{REPO}/actions/runs/{run['id']}"
         if run["html_url"] != url:
             raise ValueError("unexpected run URL")
@@ -76,6 +89,7 @@ def verify(required):
         for job in jobs:
             print(f"  {job['name']}: {job['conclusion'] or job['status']}")
             if (job["head_sha"] != sha or job["run_id"] != run["id"]
+                    or job["run_attempt"] != run["run_attempt"] or job["labels"] != ["ubuntu-24.04"]
                     or job["status"] != "completed" or job["conclusion"] != "success"):
                 ok = False
     if sha != read("git", "rev-parse", "HEAD") or read("git", "status", "--porcelain"):
