@@ -18,6 +18,7 @@ import com.gernalix.luoghi.data.PlaceRepository
 import com.gernalix.luoghi.ui.home.diagnosticReport
 import com.gernalix.luoghi.ui.home.filteredDiagnosticAttempts
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,25 +30,30 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CheckInAttemptJournalInstrumentedTest {
     private lateinit var context: Context
+    private lateinit var db: PersonalHubDatabase
+    private val databaseName = "checkin-journal-${UUID.randomUUID()}.db"
 
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
-        PersonalHubDatabase.resetForTests()
-        context.deleteDatabase(PersonalHubDatabase.DATABASE_NAME)
+        check(context.packageName == "com.gernalix.luoghi.test")
+        // Geofence work can reopen the package database while another test is closing it.
+        // Own a separate on-disk Room instance for the journal and its repository.
+        db = PersonalHubDatabase.openTemporary(context, databaseName)
     }
 
     @After
     fun tearDown() {
-        PersonalHubDatabase.resetForTests()
-        context.deleteDatabase(PersonalHubDatabase.DATABASE_NAME)
+        if (::db.isInitialized) {
+            db.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 
     @Test
     fun permissionDeniedUnknownAmbiguousAndSuccessAreJournaledWithoutPollutingFailures() = runBlocking {
-        val db = PersonalHubDatabase.get(context)
         val dao = db.placeDao()
-        val repository = PlaceRepository(context)
+        val repository = PlaceRepository(context, db, dao)
         dao.upsertPlace(place("home", "Home", 45.0, 9.0, 75.0))
         dao.upsertPlace(place("desk", "Desk", 45.0, 9.0001, 75.0))
         assertEquals(2, dao.listPlaces().size)
