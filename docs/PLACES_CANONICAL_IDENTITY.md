@@ -19,13 +19,19 @@ identità degli eventi e sessioni, timestamp, alias, link, foreign key e integri
 I casi ambigui restano da decidere; un match geografico non autorizza la fusione.
 Per lo schema, usa [il catalogo delle relazioni](DATABASE_RELATIONS.md).
 
+## Verifica della dismissione
+
+La suite `PlacesImportRetirementTest` copre il trasferimento in archivio,
+la protezione delle visite e la rimozione dei soli riferimenti tecnici.
+Gli scenari usano fixture sintetiche sul runner GitHub.
+
 ## Accettazione
 
 Le prove seguenti sono checkpoint datati della release 94, non stato
 dell'installazione di oggi. I blocchi intermedi sono superati dalla chiusura
 della release riportata in fondo.
 
-Test host: PlaceIdentityTest, PlacesImportRetirementTest, PlaceCanonicalMergeTest, PlaceMergeServiceTest, PlaceTagsLifecycleTest, PlaceSearchTest. Compilazione app e relazione del database richieste prima dell'integrazione. Il collaudo del Pixel e la correzione dei dati reali sono separati: nessun PASS del dispositivo senza una verifica effettiva. NV non cambia per il checkpoint di sviluppo.
+Test host: PlaceIdentityTest, GoogleTimelineImportTest, PlaceCanonicalMergeTest, PlaceMergeServiceTest, PlaceTagsLifecycleTest, PlaceSearchTest. Compilazione app e relazione del database richieste prima dell'integrazione. Il collaudo del Pixel e la correzione dei dati reali sono separati: nessun PASS del dispositivo senza una verifica effettiva. NV non cambia per il checkpoint di sviluppo.
 
 La prova con un export reale deve usare una copia coerente, mai il database originale. Verificare cardinalità e identità degli eventi, link, foreign key, registry e integrity_check prima/dopo. I dati privati e le prove del dispositivo restano fuori da Git.
 
