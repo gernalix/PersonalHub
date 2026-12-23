@@ -7,15 +7,15 @@ scope:
   purpose: Android personal information hub with local-first feature modules and one
     canonical Room database.
   boundaries:
-  - The active development chat owns implementation, local validation and Git integration.
+  - The active development chat owns implementation, GitHub Actions verification and Git integration.
     C2/C3 are historical archives.
   - MegaVault owns cross-project identity and repository inventory.
   - PersonalHub owns app behavior and its local data contract.
 repository:
   canonical_workdir: ~/projects/PersonalHub
   branch_policy: main is canonical. Use one writer per overlapping scope, isolated
-    worktrees and serial native Git integration after validation on Fedora or an
-    authorized Cloud environment. Public GitHub Actions use synthetic fixtures and no private credentials.
+    worktrees and serial integration after successful GitHub-hosted checks on
+    the exact commit. Use synthetic fixtures and no private credentials.
 architecture:
   summary: The Android app composes feature capsules over shared contracts and core
     services; personalhub.db owns canonical module data, while the Notifications capsule
@@ -65,14 +65,16 @@ runtime:
   timers: []
   containers: []
 devices:
-- Android QA uses the verified target order in docs/AGENT_WORKFLOWS.md. Reserve the
+- Android QA runs on a disposable GitHub-hosted emulator. Reserve the
   physical Pixel for checks that require the personal device and final installation,
   with the coordination rules in AGENTS.md.
 dependencies:
 - name: Android SDK and Gradle wrapper
-  purpose: Build, lint and test the Android application.
-- name: Python 3, PyYAML and Bubblewrap
-  purpose: Run the capsule validator and isolate the architecture and host tool checks on Fedora.
+  purpose: Build, lint and test the Android application only on GitHub Actions.
+- name: Python 3 and GitHub CLI
+  purpose: Read Actions results for the current commit without starting local checks.
+- name: PyYAML
+  purpose: Test the capsule with a synthetic registry on GitHub Actions.
 - name: ADB, OpenSSL and Fedora 1Password reader
   purpose: Transport and sign authorized Data Bridge requests with the configured client identity.
 - name: telegram_notify
@@ -88,64 +90,13 @@ dependencies:
     dependency.
 commands:
   setup:
-    not_applicable: The checked-in Gradle wrapper and declared Android toolchain provide
-      the project setup entrypoint.
-  build:
-    argv:
-    - ./gradlew
-    - assembleDebug
+    not_applicable: GitHub Actions prepares each hosted environment.
+  build: &actions
+    argv: [python3, -B, tools/github_checks.py]
     cwd: .
-  test_targeted:
-    argv:
-    - env
-    - PYTHONPATH=tests:tools
-    - python3
-    - -B
-    - -m
-    - unittest
-    - test_project_capsule
-    - test_project_capsule_security
-    - test_public_source
-    - test_ph_data_bridge
-    - test_auto_export_benchmark
-    - test_deliver_personalhub_apk
-    - test_android_pixel_apk
-    - test_verify_apk_version
-    - test_artifact_size
-    - test_android_consumer_preflight
-    - test_android_connected_test_gate
-    - test_android_journeys
-    - test_android_test_history
-    - test_check_play_listing
-    - test_check_play_manifest
-    - test_play_subscriptions_browser
-    - explorer.tests.test_atlas
-    - explorer.tests.test_core
-    - explorer.tests.test_insights
-    - explorer.tests.test_pixel
-    - explorer.tests.test_semantic
-    - test_signing_credentials
-    - test_database_relations
-    - test_places_collection
-    - test_archive_personalhub_history
-    - test_migrate_personalhub_v20_to_v21
-    - test_migrate_personalhub_v21_to_v23
-    - test_migrate_personalhub_v23_to_v24
-    - test_migrate_personalhub_v24_to_v25
-    - test_migrate_personalhub_v26_to_v27
-    - test_migrate_personalhub_v28_to_v29
-    - test_migrate_personalhub_v29_to_v30
-    cwd: .
-  test_full:
-    argv:
-    - ./gradlew
-    - check
-    cwd: .
-  lint:
-    argv:
-    - ./gradlew
-    - lintDebug
-    cwd: .
+  test_targeted: *actions
+  test_full: *actions
+  lint: *actions
   deploy_install:
     not_applicable: Installation requires a selected device, exact artifact and the
       PersonalHub device gates in AGENTS.md.
@@ -153,24 +104,8 @@ commands:
     not_applicable: Device smoke requires an explicit target serial and built APK;
       see AGENTS.md and docs/AGENT_WORKFLOWS.md.
   verify:
-    fast:
-      argv:
-      - python3
-      - tools/project_capsule.py
-      - --repo
-      - .
-      - --mode
-      - FAST
-      cwd: .
-    full:
-      argv:
-      - python3
-      - tools/project_capsule.py
-      - --repo
-      - .
-      - --mode
-      - FULL
-      cwd: .
+    fast: *actions
+    full: *actions
 safety:
   invariants:
   - personalhub.db is the canonical module database. The Notifications capsule
@@ -204,13 +139,12 @@ safety:
   - Use the external database migration and rollback procedure in docs/DATABASE_SCHEMA_UPGRADES.md.
 acceptance:
 - Capsule identity agrees with the MegaVault project and canonical repository records.
-- FAST verifies identity, schema, mapped paths, commands and freshness without running
-  project commands.
-- FULL checks the relationship catalog and runs host fixtures for the capsule,
-  Data Bridge, History archive, external migrations and APK delivery.
-  The fixtures use synthetic data and mocked transports.
-- All tracked paths have a minimum local verification mapping. A new unmapped
-  path fails the capsule contract tests.
+- Every verification entry reads the complete Actions results on the clean
+  candidate SHA. Missing, incomplete, cancelled or skipped jobs block integration.
+- GitHub-hosted runners check capsule structure, mappings, freshness, architecture,
+  Data Bridge, migrations, delivery, Android, Explorer and backups using synthetic data.
+  Never start Gradle, emulators or test suites on the workstation as a fallback.
+- Every tracked path must map to the Actions reader. New unmapped paths fail CI.
 - Check packaged QA and preview sources against the same feature boundaries as main.
 - Verify Explorer on synthetic snapshots. A browser or live export requires separate evidence.
 - The full Android Gradle check, Room migration on a device and final APK installation
@@ -219,7 +153,7 @@ references:
   megavault: ~/MegaVault/megavault.sqlite
   c2: https://github.com/gernalix/codex-roadmap/blob/main/docs/project-capsule/README.md
 freshness:
-  reviewed_commit: dab618d89377836fc57d61ed5f05f849acec765a
+  reviewed_commit: 47232bcb4787f009853bf1f56413952fbcc76e06
   watch_paths:
   - app
   - contracts
@@ -257,125 +191,7 @@ artifacts:
   database_schema: core/database/schemas/com.gernalix.personalhub.core.database.PersonalHubDatabase/30.json
   operations: docs/AGENT_WORKFLOWS.md
   data_model: core/database/schemas/com.gernalix.personalhub.core.database.PersonalHubDatabase/30.json
-validation_hooks:
-- id: project-capsule-contract
-  argv:
-  - python3
-  - -m
-  - unittest
-  - discover
-  - -s
-  - tests
-  - -p
-  - test_project_capsule*.py
-  cwd: .
-  safe: true
-- id: data-bridge-client-fixtures
-  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, test_ph_data_bridge.py]
-  cwd: .
-  safe: true
-- id: auto-export-benchmark-replay
-  argv: [env, PYTHONPATH=tools, python3, -B, -m, unittest, test_auto_export_benchmark]
-  cwd: .
-  safe: true
-- id: history-and-relations
-  argv: [env, PYTHONPATH=tools, python3, -B, -m, unittest, test_database_relations, test_archive_personalhub_history]
-  cwd: .
-  safe: true
-- id: external-migration-fixtures
-  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, 'test_migrate_personalhub_v*.py']
-  cwd: .
-  safe: true
-- id: apk-delivery-fixtures
-  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, test_deliver_personalhub_apk.py]
-  cwd: .
-  safe: true
-- id: apk-installation-fixtures
-  argv: [env, PYTHONPATH=tools, python3, -B, -m, unittest, test_android_pixel_apk, test_verify_apk_version, test_signing_credentials]
-  cwd: .
-  safe: true
-- id: explorer-snapshot-fixtures
-  argv: [python3, -B, -m, unittest, explorer.tests.test_atlas, explorer.tests.test_core, explorer.tests.test_insights, explorer.tests.test_pixel, explorer.tests.test_semantic]
-  cwd: .
-  safe: true
-- id: artifact-size-accounting
-  argv: [python3, -B, -m, unittest, discover, -s, tools, -p, test_artifact_size.py]
-  cwd: .
-  safe: true
-- id: isolated-host-fixtures
-  # Only the selected inputs and system packages are visible. All transports are mocked.
-  argv: [
-    bwrap, --die-with-parent, --unshare-net, --unshare-pid,
-    --ro-bind, /usr, /usr, --symlink, usr/bin, /bin, --symlink, usr/lib, /lib,
-    --symlink, usr/lib64, /lib64, --ro-bind, /etc/ld.so.cache, /etc/ld.so.cache,
-    --tmpfs, /tmp, --tmpfs, /run, --proc, /proc, --dev, /dev, --dir, /home/fixture,
-    --ro-bind, tools, /ph/tools, --ro-bind, feature, /ph/feature,
-    --ro-bind, core/database/schemas, /ph/core/database/schemas,
-    --ro-bind, core/database/src/main/assets/canonical-identities.json,
-    /ph/core/database/src/main/assets/canonical-identities.json,
-    --chdir, /ph, --clearenv, --setenv, HOME, /home/fixture, --setenv, PATH, /usr/bin:/bin,
-    --setenv, LANG, C.UTF-8, --setenv, PYTHONPATH, "tools:tools/profiling",
-    --setenv, PYTHONDONTWRITEBYTECODE, "1", /usr/bin/python3, -B, -m, unittest, -v,
-    test_android_target_preflight, test_android_target_preflight_regressions,
-    test_android_emulator_control, test_android_paired_cutover_v24,
-    test_android_perfetto_query, test_android_shortcut_alias_smoke, test_android_ui_summary,
-    test_build_play_apks, test_check_timestamp_contract, test_cleanup_hub_git_noop_events,
-    test_smoke_large_apk_delivery, test_telegram_notify_cli, test_verify_backup_key_custody,
-    test_history
-  ]
-  cwd: .
-  safe: true
-- id: isolated-source-architecture
-  argv:
-  - bwrap
-  - --die-with-parent
-  - --unshare-net
-  - --unshare-pid
-  - --ro-bind
-  - /
-  - /
-  - --tmpfs
-  - /home
-  - --tmpfs
-  - /run
-  - --tmpfs
-  - /tmp
-  - --tmpfs
-  - /mnt
-  - --tmpfs
-  - /media
-  - --tmpfs
-  - /var/lib
-  - --proc
-  - /proc
-  - --dev
-  - /dev
-  - --ro-bind
-  - .
-  - /tmp/work
-  - --chdir
-  - /tmp/work
-  - --clearenv
-  - --setenv
-  - PATH
-  - /usr/bin:/bin
-  - --setenv
-  - HOME
-  - /tmp
-  - --setenv
-  - PYTHONPATH
-  - /tmp/work:/tmp/work/src
-  - --setenv
-  - PYTHONDONTWRITEBYTECODE
-  - '1'
-  - --setenv
-  - PYTEST_DISABLE_PLUGIN_AUTOLOAD
-  - '1'
-  - /usr/bin/python3
-  - -B
-  - tools/check_architecture_boundaries.py
-  cwd: .
-  safe: true
+validation_hooks: []
 change_verification:
 - paths:
   - build.gradle.kts
@@ -385,10 +201,7 @@ change_verification:
   - gradlew.bat
   - lint.xml
   - settings.gradle.kts
-  commands:
-  - test_targeted
-  - test_full
-  - lint
+  commands: [test_full]
 
 - paths:
   - project-capsule.yaml
@@ -406,10 +219,9 @@ change_verification:
   - fastlane/metadata/android/**
   - operations/evidence/**
   - operations/task-state/**
-  - tests/test_project_capsule*.py
+  - tests/**
   - tools/**
-  commands:
-  - test_targeted
+  commands: [test_full]
 
 - paths:
   - app/**
@@ -423,7 +235,4 @@ change_verification:
   - docs/PLAY_SUBSCRIPTIONS.md
   - .codex/CODE_MAP.tsv
   - NV.txt
-  commands:
-  - build
-  - test_full
-  - lint
+  commands: [test_full]
