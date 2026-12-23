@@ -1,0 +1,77 @@
+{
+  "checks": [
+    {
+      "reason": "identity",
+      "sql": "SELECT 1 WHERE (SELECT count(*) FROM places p JOIN hub_entities h ON h.canonical_id=p.uuid AND h.lifecycle='ACTIVE' WHERE p.uuid IN (?1,?2) AND p.archived=0)<>2 OR ?1=?2"
+    },
+    {
+      "reason": "photo",
+      "sql": "SELECT 1 FROM places a,places b WHERE a.uuid=?1 AND b.uuid=?2 AND a.photo_uri IS NOT NULL AND b.photo_uri IS NOT NULL AND a.photo_uri<>b.photo_uri"
+    },
+    {
+      "reason": "radius",
+      "sql": "SELECT 1 FROM places a,places b WHERE a.uuid=?1 AND b.uuid=?2 AND a.radius_m IS NOT NULL AND b.radius_m IS NOT NULL AND a.radius_m<>b.radius_m"
+    },
+    {
+      "reason": "store",
+      "sql": "SELECT 1 FROM finance_stores a,finance_stores b WHERE a.placeId=?1 AND b.placeId=?2 AND a.chainId IS NOT NULL AND b.chainId IS NOT NULL AND a.chainId<>b.chainId"
+    },
+    {
+      "reason": "geofence",
+      "sql": "SELECT 1 FROM place_geofence_configs a,place_geofence_configs b WHERE a.place_uuid=?1 AND b.place_uuid=?2 AND (a.enabled<>b.enabled OR a.enter_enabled<>b.enter_enabled OR a.exit_enabled<>b.exit_enabled OR a.enter_action<>b.enter_action OR a.exit_action<>b.exit_action)"
+    },
+    {
+      "reason": "counter",
+      "sql": "SELECT 1 FROM since_when_counters a,since_when_counters b WHERE a.source_entity_type='places/place' AND b.source_entity_type=a.source_entity_type AND a.source_entity_id=?1 AND b.source_entity_id=?2 AND a.initial_timestamp=b.initial_timestamp"
+    },
+    {
+      "reason": "external_link",
+      "sql": "SELECT 1 FROM place_links a JOIN place_links b ON a.owner_app=b.owner_app AND a.owner_type=b.owner_type AND a.owner_id=b.owner_id WHERE a.place_uuid=?2 AND a.owner_app='Google Timeline' AND a.owner_type='google_place_id' AND b.place_uuid NOT IN (?1,?2)"
+    },
+    {
+      "reason": "duplicate_visit",
+      "sql": "SELECT 1 FROM place_events a JOIN place_events b ON a.timestamp=b.timestamp AND a.event_type='CHECK_IN' AND b.event_type='CHECK_IN' JOIN place_events ao ON ao.session_uuid=a.session_uuid AND ao.event_type='CHECK_OUT' JOIN place_events bo ON bo.session_uuid=b.session_uuid AND bo.event_type='CHECK_OUT' AND bo.timestamp=ao.timestamp WHERE a.place_id=?1 AND b.place_id=?2"
+    }
+  ],
+  "updates": [
+    "INSERT INTO history_audit_log(audit_uuid,action,entity_type,entity_id,operated_at,before_json,after_json,source,reason)\nSELECT lower(hex(randomblob(16))), 'PLACE_MERGED','place',?2,?3,\njson_object('uuid',b.uuid,'nickname',b.nickname,'address',b.address,'lat',b.lat,'lon',b.lon,'radius_m',b.radius_m,'notes',b.notes,'photo_uri',b.photo_uri,'source_app',b.source_app,'created_at',b.created_at,'updated_at',b.updated_at,'first_check_in_at_place',b.first_check_in_at_place),\njson_object('canonical_place_id',?1),'Luoghi','Canonical place merge' FROM places b WHERE b.uuid=?2",
+    "INSERT INTO place_aliases(place_uuid,alias,app_scope,created_at,updated_at)\nSELECT ?1,b.nickname,NULL,?3,?3 FROM places b JOIN places a ON a.uuid=?1 WHERE b.uuid=?2 AND trim(b.nickname)<>'' AND b.nickname<>a.nickname AND NOT EXISTS(SELECT 1 FROM place_aliases x WHERE x.place_uuid=?1 AND x.alias=b.nickname AND x.app_scope IS NULL)",
+    "UPDATE place_aliases SET place_uuid=?1 WHERE place_uuid=?2",
+    "UPDATE place_links SET place_uuid=?1,updated_at=?3 WHERE place_uuid=?2",
+    "UPDATE place_events SET place_id=?1 WHERE place_id=?2",
+    "UPDATE finance_transactions SET placeId=?1,updatedAt=?3 WHERE placeId=?2",
+    "UPDATE sex_encounters SET luogo_id=?1,updated_at=?3 WHERE luogo_id=?2",
+    "UPDATE finance_recurrences SET placeId=?1,updatedAt=?3 WHERE placeId=?2",
+    "UPDATE finance_stores SET chainId=COALESCE(chainId,(SELECT chainId FROM finance_stores WHERE placeId=?2)) WHERE placeId=?1",
+    "UPDATE finance_stores SET placeId=?1 WHERE placeId=?2 AND NOT EXISTS(SELECT 1 FROM finance_stores WHERE placeId=?1)",
+    "DELETE FROM finance_stores WHERE placeId=?2",
+    "INSERT OR IGNORE INTO place_tag_cross_ref(place_uuid,tag_id) SELECT ?1,tag_id FROM place_tag_cross_ref WHERE place_uuid=?2",
+    "DELETE FROM place_tag_cross_ref WHERE place_uuid=?2",
+    "UPDATE place_geofence_configs SET last_enter_at=CASE WHEN last_enter_at IS NULL THEN (SELECT last_enter_at FROM place_geofence_configs WHERE place_uuid=?2) WHEN (SELECT last_enter_at FROM place_geofence_configs WHERE place_uuid=?2) IS NULL THEN last_enter_at ELSE max(last_enter_at,(SELECT last_enter_at FROM place_geofence_configs WHERE place_uuid=?2)) END,\nlast_exit_at=CASE WHEN last_exit_at IS NULL THEN (SELECT last_exit_at FROM place_geofence_configs WHERE place_uuid=?2) WHEN (SELECT last_exit_at FROM place_geofence_configs WHERE place_uuid=?2) IS NULL THEN last_exit_at ELSE max(last_exit_at,(SELECT last_exit_at FROM place_geofence_configs WHERE place_uuid=?2)) END,updated_at=?3 WHERE place_uuid=?1 AND EXISTS(SELECT 1 FROM place_geofence_configs WHERE place_uuid=?2)",
+    "UPDATE place_geofence_configs SET place_uuid=?1,updated_at=?3 WHERE place_uuid=?2 AND NOT EXISTS(SELECT 1 FROM place_geofence_configs WHERE place_uuid=?1)",
+    "DELETE FROM place_geofence_configs WHERE place_uuid=?2",
+    "UPDATE OR IGNORE place_geofence_transition_log SET place_uuid=?1 WHERE place_uuid=?2",
+    "DELETE FROM place_geofence_transition_log WHERE place_uuid=?2",
+    "UPDATE check_in_attempts SET selected_place_id=?1 WHERE selected_place_id=?2",
+    "UPDATE check_in_attempts SET matched_place_id=?1 WHERE matched_place_id=?2",
+    "INSERT INTO history_audit_log(audit_uuid,action,entity_type,entity_id,operated_at,before_json,after_json,source,reason)\nSELECT lower(hex(randomblob(16))),'PLACE_CANDIDATE_MERGED','place',?2,?3,json_object('attempt_id',c.attempt_id,'place_id',c.place_id,'place_name_snapshot',c.place_name_snapshot,'distance_m',c.distance_m,'threshold_m',c.threshold_m,'rank',c.rank,'result',c.result),json_object('canonical_place_id',?1),'Luoghi','Original recognition candidate' FROM check_in_attempt_candidates c WHERE c.place_id=?2 AND EXISTS(SELECT 1 FROM check_in_attempt_candidates a WHERE a.attempt_id=c.attempt_id AND a.place_id=?1)",
+    "UPDATE OR IGNORE check_in_attempt_candidates SET place_id=?1 WHERE place_id=?2",
+    "DELETE FROM check_in_attempt_candidates WHERE place_id=?2",
+    "UPDATE alert_rules SET entity_id=?1,updated_at=?3 WHERE domain='PLACE' AND target_kind='ENTITY' AND entity_id=?2",
+    "UPDATE since_when_counters SET source_entity_id=?1 WHERE source_entity_type='places/place' AND source_entity_id=?2",
+    "UPDATE hub_entity_bindings SET canonical_id=?1,lifecycle='ACTIVE',updated_at=?3 WHERE module_id='places' AND entity_kind='place' AND canonical_id=?2 AND NOT EXISTS(SELECT 1 FROM hub_entity_bindings WHERE module_id='places' AND entity_kind='place' AND canonical_id=?1)",
+    "UPDATE hub_context_members SET entity_canonical_id=?1 WHERE entity_id IN (SELECT id FROM hub_entity_bindings WHERE module_id='places' AND entity_kind='place' AND canonical_id=?1) AND entity_canonical_id=?2",
+    "INSERT OR IGNORE INTO hub_context_members(context_id,entity_id,role,position,entity_canonical_id)\nSELECT m.context_id,t.id,m.role,m.position,?1 FROM hub_context_members m JOIN hub_entity_bindings s ON s.id=m.entity_id JOIN hub_entity_bindings t ON t.module_id='places' AND t.entity_kind='place' AND t.canonical_id=?1 WHERE s.module_id='places' AND s.entity_kind='place' AND s.canonical_id=?2",
+    "INSERT OR IGNORE INTO hub_tag_assignments(target_binding_id,tag_id,assigned_at,provenance)\nSELECT t.id,a.tag_id,a.assigned_at,a.provenance FROM hub_tag_assignments a JOIN hub_entity_bindings s ON s.id=a.target_binding_id JOIN hub_entity_bindings t ON t.module_id='places' AND t.entity_kind='place' AND t.canonical_id=?1 WHERE s.module_id='places' AND s.entity_kind='place' AND s.canonical_id=?2",
+    "DELETE FROM hub_context_members WHERE entity_id IN (SELECT id FROM hub_entity_bindings WHERE module_id='places' AND entity_kind='place' AND canonical_id=?2)",
+    "DELETE FROM hub_entity_bindings WHERE module_id='places' AND entity_kind='place' AND canonical_id=?2",
+    "UPDATE hub_external_identities SET canonical_id=?1,updated_at=?3 WHERE entity_kind='places/place' AND canonical_id=?2",
+    "UPDATE hub_entity_aliases SET canonical_id=?1 WHERE canonical_id=?2",
+    "UPDATE hub_entities SET lifecycle='MERGED',updated_at=?3 WHERE canonical_id=?2 AND entity_kind='places/place'",
+    "INSERT INTO hub_entity_aliases(alias_canonical_id,canonical_id,reason,created_at) VALUES(?2,?1,'place_merge',?3)",
+    "UPDATE places SET address=COALESCE(NULLIF(address,''),(SELECT address FROM places WHERE uuid=?2)), lat=CASE WHEN lat IS NULL OR lon IS NULL THEN (SELECT lat FROM places WHERE uuid=?2) ELSE lat END, lon=CASE WHEN lat IS NULL OR lon IS NULL THEN (SELECT lon FROM places WHERE uuid=?2) ELSE lon END,\nradius_m=COALESCE(radius_m,(SELECT radius_m FROM places WHERE uuid=?2)),photo_uri=COALESCE(photo_uri,(SELECT photo_uri FROM places WHERE uuid=?2)),\nnotes=CASE WHEN notes IS NULL OR trim(notes)='' THEN (SELECT notes FROM places WHERE uuid=?2) WHEN (SELECT notes FROM places WHERE uuid=?2) IS NULL OR (SELECT notes FROM places WHERE uuid=?2)=notes OR trim((SELECT notes FROM places WHERE uuid=?2))='' THEN notes ELSE notes || char(10) || char(10) || (SELECT notes FROM places WHERE uuid=?2) END,\ncreated_at=min(created_at,(SELECT created_at FROM places WHERE uuid=?2)),updated_at=?3 WHERE uuid=?1",
+    "DELETE FROM route_distance_cache WHERE origin_place_id IN (?1,?2) OR destination_place_id IN (?1,?2)",
+    "DELETE FROM place_geo_metadata WHERE place_uuid=?1 AND NOT EXISTS(SELECT 1 FROM places p WHERE p.uuid=?1 AND p.lat=place_geo_metadata.latitude_snapshot AND p.lon=place_geo_metadata.longitude_snapshot)",
+    "DELETE FROM places WHERE uuid=?2"
+  ]
+}

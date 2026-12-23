@@ -1,0 +1,72 @@
+name: Android tests and lint
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'tools/android_test_history.py'
+      - '.github/workflows/android-unit-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'tools/android_test_history.py'
+      - '.github/workflows/android-unit-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-unit-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK
+        run: bash tools/ci_android_sdk.sh
+      - name: Run JVM and Robolectric tests for all modules
+        run: |
+          python3 tools/android_test_history.py run-junit \
+            --environment github-actions --git-sha "$GITHUB_SHA" \
+            --report feature/soldi/build/test-results/testDebugUnitTest/TEST-com.gernalix.personalhub.soldi.BankingModelsTest.xml \
+            --log "$RUNNER_TEMP/junit.log" -- \
+            ./gradlew --no-daemon --max-workers=2 --console=plain testDebugUnitTest
+      - name: Check Android lint
+        run: ./gradlew --no-daemon --max-workers=2 --console=plain lintDebug

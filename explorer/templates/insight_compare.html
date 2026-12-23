@@ -1,0 +1,15 @@
+{% extends "insight_base.html" %}
+{% block content %}
+<h1>Confronto fra snapshot</h1>
+{% if not hashes %}<p>È disponibile un solo snapshot. Dopo l’importazione di una seconda esportazione potrai confrontare i record.</p>
+{% else %}
+<form class="ix-form" action="{{ ctx.url('compare') }}"><label>Snapshot iniziale <select name="other">{% for h in hashes %}<option value="{{ h }}" {% if h==other %}selected{% endif %}>{{ h[:16] }}</option>{% endfor %}</select></label>
+<label>Tabella <select name="table"><option value="">Panoramica completa</option>{% for t in tables %}<option {% if t==selected_table %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label><button>Confronta</button></form>
+<p>Iniziale {{ other[:16] }} ({{ baseline_date or 'data di esportazione sconosciuta' }}). Finale {{ ctx.snap[:16] }} ({{ target_date or 'data di esportazione sconosciuta' }}).</p>
+<p>Abbinamento per tipo e ID canonico del registro PH. Per le esportazioni precedenti al registro si usano solo gli ID di dominio che il contratto PH conserva fra versioni. Valori vuoti e ID duplicati sono esclusi. I conteggi si riferiscono ai record identificabili in ciascuno snapshot. Quando ci sono esclusioni, una presenza in un solo registro può dipendere da copertura diversa.</p>
+<div class="ix-scroll"><table><thead><tr><th>Tabella</th><th>Aggiunti</th><th>Modificati</th><th>Scomparsi</th><th>Invariati</th><th>Esclusi iniziale / finale</th></tr></thead><tbody>{% for t,r in summaries %}<tr><th><a href="{{ ctx.url('compare',other=other,table=t) }}">{{ t }}</a></th><td>{{ r.added }}</td><td>{{ r.modified }}</td><td>{{ r.removed }}</td><td>{{ r.unchanged }}</td><td>{{ r.excluded_before }} / {{ r.excluded_after }}</td></tr>{% endfor %}</tbody></table></div>
+{% for row in samples %}<details><summary>{{ {'added':'Aggiunto','modified':'Modificato','removed':'Scomparso'}[row.state] }} · {{ row.identity|join(' / ') }}</summary>
+<p>{% if row.before %}<a href="{{ row.before }}">Record iniziale</a>{% endif %} {% if row.after %}<a href="{{ row.after }}">Record finale</a>{% endif %}</p>{% if row.fields %}{{ change_table(row.fields) }}{% endif %}</details>{% endfor %}
+{{ pager(links) }}
+{% if excluded %}<details><summary>{{ excluded|length }} tabelle fuori confronto</summary><p>Manca una tabella in uno snapshot, oppure manca un’identità di dominio verificabile. Le chiavi locali possono cambiare da un’esportazione all’altra.</p><p>{{ excluded|join(', ') }}</p></details>{% endif %}
+{% endif %}{% endblock %}

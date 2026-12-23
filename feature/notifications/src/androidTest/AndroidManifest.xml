@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name="com.gernalix.personalhub.notifications.capsules.archive.BundleRecoveryTestApplication">
+        <activity android:name="com.gernalix.personalhub.notifications.capsules.archive.BundleFixturePickerActivity" android:exported="false" />
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="com.gernalix.personalhub.notifications.test.fileprovider"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/bundle_test_paths" />
+        </provider>
+    </application>
+</manifest>

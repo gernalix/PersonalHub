@@ -1,0 +1,14 @@
+<resources>
+    <string name="session_editor_title">Edit typing session</string>
+    <string name="session_editor_start">Start (yyyy-MM-dd HH:mm)</string>
+    <string name="session_editor_end">End (yyyy-MM-dd HH:mm)</string>
+    <string name="session_editor_active">Active session: it remains open.</string>
+    <string name="session_editor_samples_preserved">Words and typing measurements are preserved.</string>
+    <string name="session_editor_missing">Session no longer available.</string>
+    <string name="session_editor_changed">Session changed. Close and reopen this editor.</string>
+    <string name="session_editor_invalid">End must not precede start. Keep the current open or closed state; an active session cannot start in the future.</string>
+    <string name="session_editor_excludes_samples">The interval must include all recorded words and corrections.</string>
+    <string name="session_editor_failed">Could not open or save the session.</string>
+    <string name="session_editor_save">Save</string>
+    <string name="session_editor_cancel">Cancel</string>
+</resources>

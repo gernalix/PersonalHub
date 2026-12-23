@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/atlas/atlas.css">{% endblock %}
+{% block content %}
+<section class="at-view">
+<header class="at-head"><div><h1>Galleria immagini</h1><p>{{ count }} immagini incorporate · {{ size(total) }} · {{ "%.2f"|format(total * 100 / db_size if db_size else 0) }}% dello snapshot</p></div><a href="{{ ctx.url('space') }}">Spazio SQLite →</a></header>
+<form class="at-controls" action="{{ ctx.url('gallery') }}" method="get">
+{% if p.get('key') %}<input type="hidden" name="key" value="{{ p.key }}"><input type="hidden" name="table" value="{{ p.table }}">{% endif %}
+{% for param,label,opts in [('module','Modulo',stats.module),('source','Tabella',stats.table)] %}
+<label>{{ label }}<select name="{{ param }}"><option value="">Tutti</option>{% for opt,n,sz in opts %}<option {% if p.get(param)==opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></label>
+{% endfor %}
+{% for table,label in [('contacts','Persona'),('places','Luogo')] %}<label>{{ label }}<select name="{{ table }}"><option value="">Tutti</option>{% for id,name in choices[table].items()|sort(attribute=1) %}<option value="{{ id }}" {% if p.get(table)==id %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endfor %}
+<label>Data UTC <input type="date" name="day" value="{{ p.get('day','') }}"></label>
+<label>Confronto<select name="mode">{% for value,label in [('','Tutte le immagini'),('exact','Copie identiche'),('similar','Somiglianze visive')] %}<option value="{{ value }}" {% if p.get('mode')==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<button>Applica</button><a href="{{ ctx.url('gallery') }}">Ripristina</a>
+</form>
+{% if p.get('key') %}<p>Immagini del record o dei suoi riferimenti documentati · <a href="{{ ctx.url('record',table=p.table,key=p.key) }}">Apri la scheda</a></p>{% endif %}
+{% if context_limited %}<p>Risultato contestuale parziale: oltre 1.000 riferimenti in uscita dal record.</p>{% endif %}
+<details><summary>Contabilità per tabella e modulo</summary><div class="at-columns">
+{% for field,label in [('table','Tabella'),('module','Modulo')] %}
+<div><table><thead><tr><th>{{ label }}</th><th>Immagini</th><th>Dimensione</th><th>% media</th><th>% DB</th></tr></thead><tbody>
+{% for name,count,bytes in stats[field] %}<tr><td>{{ name }}</td><td>{{ count }}</td><td>{{ size(bytes) }}</td><td>{{ "%.2f"|format(bytes * 100 / total) }}</td><td>{{ "%.2f"|format(bytes * 100 / db_size) }}</td></tr>{% endfor %}
+</tbody></table></div>{% endfor %}</div>
+<p>Ogni occorrenza conta una volta. Per le tabelle subordinate il modulo deriva dal proprietario documentato. Per le immagini suddivise in parti, dimensione e SHA-256 si riferiscono al file ricostruito.</p></details>
+{% if missing or warnings %}<details><summary>{{ missing|length }} riferimenti a immagini assenti · {{ warnings|length }} limiti di lettura</summary>
+<ul>{% for m in missing %}<li><a href="{{ ctx.row_url(m.table,m.key) }}">{{ m.table }} · {{ m.cell }}</a> — immagine indicata nel record, byte non disponibili</li>{% endfor %}
+{% for w in warnings %}<li>{% if w.key %}<a href="{{ ctx.row_url(w.table,w.key) }}">{{ w.table }}</a>{% else %}{{ w.table }}{% endif %} · {{ w.cell }} — {{ w.reason }}</li>{% endfor %}</ul></details>{% endif %}
+<p>{{ found }} risultati{% if found %} · {{ offset+1 }}–{{ [offset+page_size,found]|min }}{% endif %}</p>
+<div class="at-gallery">
+{% for i in images %}{% set key=json_key(i.key) %}
+<article><a href="{{ ctx.url('media',table=i.table,key=key,cell=i.cell) }}"><img loading="lazy" alt="Immagine da {{ i.table }}" src="{{ ctx.url('media',table=i.table,key=key,cell=i.cell,thumb=1) }}"></a>
+<div><strong>{{ i.module }} · {{ i.format }}</strong>
+<span>{{ i.width }} × {{ i.height }} · {{ size(i.size) }}{% if i.day %} · {{ i.day }}{% endif %}</span>
+<a href="{{ ctx.row_url(i.table,i.key) }}">{{ i.table }} · {{ i.cell }}</a>
+{% for o in i.owners if o.table in ('contacts','places','finance_transactions','finance_attachments') %}<a href="{{ ctx.row_url(o.table,o.key) }}">{{ o.label }}</a>{% endfor %}
+{% if dup[i.hash]>1 %}<a href="{{ ctx.url('gallery',sha=i.hash) }}">{{ dup[i.hash] }} copie con SHA-256 identico</a>{% endif %}
+{% if similar[i.hash] %}<a href="{{ ctx.url('gallery',match=i.hash) }}">{{ similar[i.hash]|length }} contenuti simili</a>{% endif %}
+</div></article>{% else %}<p>Nessuna immagine corrisponde ai filtri.</p>{% endfor %}</div>
+<nav class="at-pages">{% if offset %}<a href="{{ page_url(offset=[0,offset-page_size]|max) }}">← Precedenti</a>{% endif %}{% if offset+page_size<found %}<a href="{{ page_url(offset=offset+page_size) }}">Successive →</a>{% endif %}</nav>
+<details><summary>Come vengono riconosciute le immagini</summary><p>La scansione verifica BLOB e URI data:image in tutte le colonne delle tabelle dati, oltre agli allegati Soldi in parti verificate. Le anteprime mostrano il primo fotogramma. I formati raster supportati dipendono dai codec locali di Pillow. Il confronto visivo propone coppie con dHash a 64 bit (distanza massima 6), proporzioni e colore medio vicini. Una somiglianza richiede verifica visiva.</p></details>
+</section>{% endblock %}

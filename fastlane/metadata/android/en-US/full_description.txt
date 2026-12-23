@@ -1,0 +1,15 @@
+Keep your personal records together in PersonalHub: timers and sessions, people, places, reminders, finances and searchable history.
+
+Start and review timed activities, record places, manage personal transactions and find related records across modules. Optional WordPulse typing exercises provide personal performance context. Sleep context from Health Connect is optional and requires your permission; estimates are not medical advice or a diagnosis.
+
+The optional notification archive lets you search notifications observed on your device and view reconstructed conversations. You choose whether to enable Android Notification access. Android may redact or omit contents, so this is not a complete messaging backup.
+
+PersonalHub stores its core records locally. You control database imports, exports and any configured automatic backup folder or Git Data destination. Exported files can contain sensitive information; protect the destinations you select.
+
+Location, notification access and sleep access are optional and controlled through Android settings. Network-backed features such as place and route lookup require connectivity and send the parameters needed for the requested lookup to their providers. Optional bank and subscription integrations require configuration or authorization.
+
+The Google Play build does not request background location or call-log access. Some private-build background automation is unavailable in the Play version.
+
+No PersonalHub cloud account is required for the local core. No advertising SDK is included.
+
+Keep personal intake, stock and reminder records using rules you enter. PersonalHub is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Consult a qualified healthcare professional for medical decisions.

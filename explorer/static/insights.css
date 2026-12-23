@@ -1,0 +1,12 @@
+.ix-form,.ix-nav{display:flex;align-items:end;flex-wrap:wrap;gap:.7rem;margin:1rem 0}
+.ix-form label{display:grid;gap:.25rem;max-width:100%}.ix-form select,.ix-form input{max-width:100%}
+.ix-nav{align-items:center}.ix-scroll{overflow-x:auto;max-width:100%;margin:1rem 0}
+.ix-scroll td,.ix-scroll th{text-align:start;overflow-wrap:anywhere}.ix-scroll td:first-child{min-width:5rem}
+.ix-year{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1.25rem}
+.ix-year section{padding:.25rem}.ix-year h2{font-size:1.1rem}.ix-month{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.ix-month a{display:grid;place-content:center;text-decoration:none;aspect-ratio:1;border-radius:4px;font-variant-numeric:tabular-nums}
+.ix-month a:focus-visible,.ix-month a:hover{outline:2px solid currentColor;outline-offset:1px}
+.ix-i0{background:#eef2f1;color:#344540}.ix-i1{background:#d1e8dc;color:#18342a}.ix-i2{background:#97cdb0;color:#102b1b}.ix-i3{background:#478060;color:white}.ix-i4{background:#21543b;color:white}
+.ix-lanes td,.ix-lanes th{padding:.3rem;text-align:center;font-variant-numeric:tabular-nums}.ix-lanes{width:max-content;min-width:100%}
+.ix-chart{max-width:62rem}.ix-chart>div{display:grid;grid-template-columns:minmax(5rem,1fr) minmax(5rem,2fr) minmax(3rem,auto);align-items:center;gap:.6rem;margin:.4rem 0}
+.ix-chart span{overflow-wrap:anywhere}.ix-chart svg{display:block;width:100%;height:1rem}.ix-chart rect{fill:#42846c}

@@ -1,0 +1,30 @@
+<resources>
+    <string name="links_count_colour">Colour</string>
+    <string name="links_count_mode">Counting mode</string>
+    <string name="links_count_unit">Display unit</string>
+    <string name="links_count_origin">Linked record type</string>
+    <string name="links_person">Person</string>
+    <string name="links_teal">Teal</string>
+    <string name="links_blue">Blue</string>
+    <string name="links_terracotta">Terracotta</string>
+    <string name="links_violet">Violet</string>
+    <string name="links_changed_field">Changed field</string>
+    <string name="links_before">Previous value</string>
+    <string name="links_after">New value</string>
+    <string name="links_group">Operation group</string>
+    <string name="links_same_group">Related changes</string>
+    <string name="links_undo">Undo status</string>
+    <string name="links_undone">Undone</string>
+    <string name="links_not_undone">Not undone</string>
+    <string name="links_entity_type">Record type</string>
+    <string name="links_origin">Source</string>
+    <string name="links_manual">Manual</string>
+    <string name="links_automatic">Automatic</string>
+    <string name="links_actor">Action</string>
+    <string name="links_status">Status</string>
+    <string name="links_version">PH version</string>
+    <string name="links_recorded_undo">When recorded</string>
+    <string name="links_reversible">Reversible</string>
+    <string name="links_fixed">Not reversible</string>
+    <string name="links_date">Date</string>
+</resources>

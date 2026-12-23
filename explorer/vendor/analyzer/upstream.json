@@ -1,0 +1,1 @@
+{"repository": "https://github.com/akhil-dara/sqlite-gui-analyzer", "commit": "3c7184a13dc0cfc6d26bb1a25849b3823309a123", "branch": "main", "license": "MIT", "files": ["src/engine/fileformat/header.py", "src/engine/fileformat/record.py"]}

@@ -1,0 +1,22 @@
+<resources>
+    <string name="people_first_name">First name</string>
+    <string name="people_last_name">Last name</string>
+    <string name="people_related_person">Related records for %1$s</string>
+    <string name="people_open_maps">Open in Maps</string>
+    <string name="people_definition">Custom field</string>
+    <string name="people_dial">Calling code</string>
+    <string name="people_email_domain">Email domain</string>
+    <string name="people_site">Website</string>
+    <string name="people_page">Page</string>
+    <string name="people_platform">Platform</string>
+    <string name="people_born">Birth year</string>
+    <string name="people_source">Field source</string>
+    <string name="people_manual">Manual</string>
+    <string name="people_imported">Imported</string>
+    <string name="people_places">Places</string>
+    <string name="people_verification">Messaging link</string>
+    <string name="people_confirmed">Confirmed</string>
+    <string name="people_rejected">Rejected</string>
+    <string name="people_unverified">Unverified</string>
+    <string name="people_initiative">Initiative</string>
+</resources>

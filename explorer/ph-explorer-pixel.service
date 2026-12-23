@@ -1,0 +1,17 @@
+[Unit]
+Description=PH Explorer · accesso privato Pixel via Tailscale
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/PersonalHub
+EnvironmentFile=%h/.config/ph-explorer/pixel.env
+RuntimeDirectory=ph-explorer-pixel
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python3 -B -m explorer.pixel
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

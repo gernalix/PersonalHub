@@ -1,0 +1,15 @@
+<resources>
+    <string name="feedback_undo">Undo</string>
+    <string name="feedback_undone">Action undone</string>
+    <string name="feedback_undo_failed">Unable to undo this change</string>
+
+    <string name="search_clear">Clear search</string>
+    <string name="date_input_calendar">Show calendar</string>
+    <string name="date_input_type">Type date</string>
+    <string name="date_input_date">Date</string>
+    <string name="date_input_invalid">Enter a valid date.</string>
+    <string name="feedback_dismiss">Dismiss</string>
+    <string name="since_when_create_counter">Create “Since when” counter</string>
+    <string name="since_when_start_from">Start from</string>
+    <string name="since_when_starts_from">Starts from: %1$s</string>
+</resources>

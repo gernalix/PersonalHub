@@ -1,0 +1,23 @@
+{% extends "semantic_base.html" %}
+{% block content %}
+<a href="{{ctx.url('schema',table=table)}}">{{table}}</a>
+<h1>{{title}}</h1>
+<nav class="sm-actions"><a href="{{ctx.url('table',table=table,key=key)}}">Riga originale</a><a href="{{ctx.url('graph',table=table,key=key,group=p.get('group','') if p.get('item') else '',item=p.get('item',''))}}">Grafo</a><a href="{{ctx.url('path',table=table,key=key,group=p.get('group','') if p.get('item') else '',item=p.get('item',''))}}">Percorso da qui</a><a href="{{ctx.url('gallery',table=table,key=key)}}">Galleria correlata</a><a href="{{ctx.url('history',table=table,key=key)}}">Storia del record</a></nav>
+{% if permanent %}<p>Identità <strong>{{cid.kind}}</strong> · {{cid.state}} · <a class="sm-copyable" href="{{permanent}}">Link persistente</a> <button class="sm-copy" type="button">Copia link persistente</button></p>{% else %}<p><a class="sm-copyable" href="{{ctx.url('record',table=table,key=key)}}">Link a questo snapshot</a> <button class="sm-copy" type="button">Copia link</button></p>{% endif %}
+<nav class="sm-actions"><a href="#properties">Proprietà</a><a href="#out">In uscita</a><a href="#inc">In entrata</a><a href="#hist">Modifiche</a>{% if timer %}<a href="#timer">Documento Timer</a>{% endif %}</nav>
+{% if raw %}<section id="original"><h2>{{raw.column}} · valore SQLite</h2><small>Offset {{raw.offset}}</small><pre class="sm-value">{{raw.part}}</pre>{{pages(raw)}}</section>{% endif %}
+{% if timer %}<section id="timer"><h2>Documento Timer</h2><div class="sm-actions">{% for name,url,count in timer.groups %}<a href="{{url}}#timer">{{name}} ({{count}})</a>{% endfor %}</div>
+{% if timer.group %}<h3>{{timer.group}}</h3>{% if timer.absent %}<p>Oggetto assente a questo indice.</p>{% endif %}
+{% if timer.payload %}<pre class="sm-value">{{timer.payload}}</pre><h4>Riferimenti verificati</h4>{% endif %}
+<ul>{% for label,url in timer['items'] %}<li><a href="{{url}}">{{label}}</a></li>{% endfor %}</ul>{{pages(timer)}}{% endif %}</section>{% endif %}
+<section id="properties"><h2>Proprietà</h2>
+<dl class="sm-properties">{% for v in props %}<div id="property-{{loop.index}}"><dt><a href="{{ctx.url('table',table=table,key=key,cell=v.column)}}">{{v.column}}</a></dt><dd>{% if v.image %}<a href="{{ctx.url('media',table=table,key=key,cell=v.column)}}"><img loading="lazy" class="sm-image" src="{{ctx.url('media',table=table,key=key,cell=v.column,thumb=1)}}" alt="Immagine incorporata in {{v.column}}"></a>{% endif %}
+{% for link in v.links %}<a href="{{link.url}}">{{link.label}}</a> {% endfor %}
+{% if v.fmt %}{% if v.json_value %}<details><summary>Espandi JSON</summary><pre class="sm-value">{{v.fmt}}</pre></details>{% else %}<pre class="sm-value">{{v.fmt}}</pre>{% endif %}<details><summary>Valore SQLite</summary><pre class="sm-value">{{v.raw}}</pre></details>{% else %}<pre class="sm-value">{{v.raw}}</pre>{% endif %}
+{% if v.truncated %}<a href="{{ctx.url('record',table=table,key=key,raw=v.column)}}#original">Leggi il valore completo a pagine</a>{% endif %}</dd></div>{% endfor %}</dl></section>
+<section id="out"><h2>Collegamenti in uscita</h2>{{edge_list(outbound)}}</section>
+<section id="inc"><h2>Riferimenti in entrata</h2>{{edge_list(inbound)}}</section>
+{% if contracts %}<details><summary>Contratti tipizzati e JSON</summary><ul>{% for r in contracts %}<li><code>{{r.columns|join(', ')}}</code> · {{r.description}}</li>{% endfor %}</ul><p>I campi privi di destinazione univoca restano consultabili nelle proprietà.</p></details>{% endif %}
+<section id="hist"><h2>Modifiche registrate</h2><ul class="sm-list">{% for h in events.data %}<li><a href="{{h.url}}">{{h.stamp}} · {{h.action}}</a> <small>{{h.table}}{% if h.origin %} · {{h.origin}}{% endif %}</small>{% if h.before is not none or h.after is not none %}<details><summary>Prima e dopo</summary><div class="sm-duo"><div><b>Prima</b><pre class="sm-value">{{h.before if h.before is not none else 'Assente'}}</pre></div><div><b>Dopo</b><pre class="sm-value">{{h.after if h.after is not none else 'Assente'}}</pre></div></div></details>{% endif %}</li>{% else %}<li>Nessuna modifica associata nei registri disponibili.</li>{% endfor %}</ul>{{pages(events)}}</section>
+{% endblock %}
+{% block scripts %}<script defer src="/static/semantic.js"></script>{% endblock %}

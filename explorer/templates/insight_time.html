@@ -1,0 +1,21 @@
+{% extends "insight_base.html" %}
+{% block content %}
+<h1>{{ 'Pagina del giorno' if page=='day' else 'Timeline universale' }}</h1>
+<nav class="ix-nav"><a href="{{ ctx.url('timeline') }}">Timeline</a><a href="{{ ctx.url('day',date=day) }}">Giornata e timeline parallele</a><a href="{{ ctx.url('heatmap') }}">Calendario annuale</a></nav>
+<form class="ix-form" action="{{ ctx.url(page) }}">
+{% if page=='day' %}<label>Giorno <input type="date" name="date" value="{{ day }}" required></label>
+<label>Ordine <select name="group"><option value="">Cronologico</option><option value="module" {% if p.get('group')=='module' %}selected{% endif %}>Per modulo</option></select></label>
+{% else %}<label>Dal <input type="date" name="start" value="{{ p.get('start','') }}"></label><label>Al <input type="date" name="end" value="{{ p.get('end','') }}"></label>{% endif %}
+<label>Modulo <select name="module"><option value="">Tutti</option>{% for m in modules %}<option {% if m==module %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label><button>Applica</button><a href="{{ ctx.url(page) }}">Ripristina</a>
+</form>
+{% if page=='day' %}
+<h2>Timeline parallele</h2><p>Numero di date registrate nella stessa ora locale per ogni modulo. Seleziona un modulo per aprire i dettagli.</p>
+<div class="ix-scroll"><table class="ix-lanes"><thead><tr><th>Modulo</th>{% for hour in range(24) %}<th>{{ '%02d'|format(hour) }}</th>{% endfor %}</tr></thead><tbody>
+{% for m,counts in parallel.items() %}<tr><th><a href="{{ ctx.url('day',date=day,module=m) }}">{{ m }}</a></th>{% for count in counts %}<td class="ix-i{{ 2 if count else 0 }}">{{ count or '·' }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="25">Nessuna registrazione in questa data.</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+<p>Fuso orario Europe/Copenhagen. Ogni voce identifica il campo temporale e il record di origine. Uno stesso record può avere più date.</p>
+<div class="ix-scroll"><table><thead><tr><th>Data e ora</th><th>Modulo</th><th>Record</th><th>Data registrata</th></tr></thead><tbody>
+{% for e in events %}<tr><td><a href="{{ ctx.url('day',date=e.day) }}">{{ e.day }}</a> {{ e.clock }}</td><td>{{ e.module }}</td><td><a href="{{ e.url }}">{{ e.label }}</a></td><td>{{ e.tbl }} · {{ e.field }}</td></tr>{% else %}<tr><td colspan="4">Nessun evento nel periodo selezionato.</td></tr>{% endfor %}</tbody></table></div>{{ pager(links) }}
+{% if page=='day' and spans %}<h2>Intervalli che attraversano il giorno</h2><p>Sessioni, periodi e contatori con un intervallo osservabile. Per gli intervalli ancora aperti, la durata è limitata all’ora di esportazione disponibile.</p><div class="ix-scroll"><table><thead><tr><th>Record</th><th>Modulo</th><th>Ore nella giornata</th></tr></thead><tbody>{% for s in spans %}<tr><td><a href="{{ s.url }}">{{ s.label }}</a></td><td>{{ s.module }}</td><td>{{ '%.2f'|format(s.hours) }}</td></tr>{% endfor %}</tbody></table></div>{{ pager(span_links,'Intervalli') }}{% endif %}
+<details><summary>Fonti e copertura delle date</summary><p>Le date operative e di ciclo di vita riconosciute sono elencate sotto. Durate, copie UTC dello stesso istante e statistiche aggregate restano nella scheda del record.</p><div class="ix-scroll"><table><thead><tr><th>Tabella</th><th>Campi</th><th>Valori scartati</th></tr></thead><tbody>{% for t,fields,n in coverage %}<tr><td>{{ t }}</td><td>{{ fields }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% endblock %}

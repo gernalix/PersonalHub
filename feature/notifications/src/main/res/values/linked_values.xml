@@ -1,0 +1,27 @@
+<resources>
+    <string name="open_thread">Thread</string>
+    <string name="ph_reminders">PH reminders</string>
+    <string name="show_access">Settings and backup</string>
+    <string name="hide_access">Hide settings</string>
+    <string name="show_dates">Filter by date</string>
+    <string name="hide_dates">Hide dates</string>
+    <string name="links_category_message">Message</string>
+    <string name="links_category_mail">Email</string>
+    <string name="links_category_call">Call</string>
+    <string name="links_category_alarm">Alarm</string>
+    <string name="links_category_reminder">Reminder</string>
+    <string name="links_individual">Individual</string>
+    <string name="links_profile">Android profile %1$s</string>
+    <string name="links_opened">Opened</string>
+    <string name="links_dismissed">Dismissed</string>
+    <string name="links_cleared">Cleared all</string>
+    <string name="links_cancelled">Removed by app</string>
+    <string name="links_timeout">Expired</string>
+    <string name="links_known_sender">Identified sender</string>
+    <string name="links_channel">Channel</string>
+    <string name="links_event">Event</string>
+    <string name="links_target_kind">Linked record type</string>
+    <string name="links_reminder_scheduled_time">Scheduled time</string>
+    <string name="links_delay">Delay</string>
+    <string name="links_early">Early by</string>
+</resources>

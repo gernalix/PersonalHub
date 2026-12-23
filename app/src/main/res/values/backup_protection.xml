@@ -1,0 +1,31 @@
+<resources>
+    <string name="backup_encrypt">Encrypt new backups</string>
+    <string name="backup_encrypted_help">New encrypted backups use a hybrid age recovery key. Keep your previous key to restore older backups.</string>
+    <string name="backup_plaintext_help">New backups are unencrypted. DriveSync may upload those readable files. Existing copies and recovery keys are unchanged.</string>
+    <string name="backup_recipient">Hybrid age public key</string>
+    <string name="backup_save_recipient">Save public key</string>
+    <string name="backup_recipient_required">Enter a hybrid age public key starting with age1pq1 to resume encrypted backups. Store its private key outside this phone.</string>
+    <string name="backup_restore_complete">Restore complete backup</string>
+    <string name="backup_recovery_key">Private recovery key</string>
+    <string name="backup_restore_confirm">Replace all profiles and the notification archive with this backup? A recovery copy of the current data will be kept.</string>
+    <string name="backup_restore_action">Restore</string>
+    <plurals name="backup_retained_summary">
+        <item quantity="one">%1$d recorded copy, %2$s</item>
+        <item quantity="other">%1$d recorded copies, %2$s</item>
+    </plurals>
+    <string name="backup_retention_help">Older copies are thinned across 30 days, aiming for about 500 MB. The two latest and one per recovery key or format remain even if older or larger. Automatic frequency adapts to size; manual backups remain available.</string>
+    <string name="backup_retention_warning">Cleanup of older copies is incomplete. Required recovery copies are excluded from automatic deletion.</string>
+    <string name="backup_failure_scheduling">Android could not schedule the automatic backup.</string>
+    <string name="backup_failure_startup">The database did not pass the startup check.</string>
+    <string name="backup_failure_restart">Restart PersonalHub to finish the restore before exporting again.</string>
+    <string name="backup_failure_preparation">Could not prepare all backup data.</string>
+    <string name="backup_failure_destination">Cannot access the backup folder. Choose it again in Database and backup.</string>
+    <string name="backup_failure_publication">Could not write or verify the backup in the selected folder.</string>
+    <string name="backup_failure_receipt">The file was verified, but the app could not register the backup.</string>
+    <string name="backup_monitor_title">Uptime Kuma</string>
+    <string name="backup_monitor_on">Configured. PersonalHub sends a signal after a verified backup and tries daily even when data is unchanged.</string>
+    <string name="backup_monitor_off">Configure a Kuma Push URL to monitor verified backups from this device.</string>
+    <string name="backup_monitor_url">HTTPS Push URL</string>
+    <string name="backup_monitor_save">Save Push URL</string>
+    <string name="backup_monitor_remove">Remove Push URL</string>
+</resources>

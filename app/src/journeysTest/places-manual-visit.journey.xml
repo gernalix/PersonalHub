@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<journey name="Places - create a place and close a manual visit">
+    <description>Fresh synthetic PersonalHub QA on the isolated AVD only. Start on Home without an active visit. No install, reset, address lookup, location permission or real GPS. See docs/ANDROID_JOURNEYS.md before running.</description>
+    <actions>
+        <action>Open Places from Home.</action>
+        <action>Tap New place.</action>
+        <action>Enter RabbitPlace42 in Nickname and dismiss the keyboard if visible. Leave the location empty.</action>
+        <action>Tap Save and wait for the places list.</action>
+        <action>Verify RabbitPlace42 is listed once and the status is Not checked in.</action>
+        <action>Tap Manual check-in.</action>
+        <action>Choose RabbitPlace42 in the saved places list.</action>
+        <action>Clear the prefilled Check-out time completely and dismiss the keyboard if visible. Keep the default Check-in time.</action>
+        <action>Verify RabbitPlace42 is selected, Check-in time contains a timestamp and Check-out time is empty.</action>
+        <action>Tap Save and wait for Places to show the active visit.</action>
+        <action>Verify the active visit shows RabbitPlace42 with a start time above the search field and Check out is available.</action>
+        <action>Open Recent visits from the Places menu.</action>
+        <action>Verify there is one visit to RabbitPlace42 in progress, with a start time and no end time.</action>
+        <action>Close Recent visits.</action>
+        <action>Tap Check out and wait for the status to update.</action>
+        <action>Verify the status is Not checked in and Check in is available again.</action>
+        <action>Open Recent visits from the Places menu.</action>
+        <action>Verify there is exactly one completed visit to RabbitPlace42 with a start and an end time, and no open visit.</action>
+    </actions>
+</journey>

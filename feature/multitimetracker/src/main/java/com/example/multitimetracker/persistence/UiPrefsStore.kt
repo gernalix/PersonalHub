@@ -1,0 +1,380 @@
+// v376
+package com.example.multitimetracker.persistence
+
+import androidx.core.content.edit
+import android.content.Context
+import android.content.SharedPreferences
+import com.gernalix.personalhub.core.database.LegacyDatabase as SQLiteDatabase
+import com.example.multitimetracker.BuildConfig
+import com.example.multitimetracker.model.LifePeriodDurationMode
+import org.json.JSONObject
+
+/**
+ * UI preferences stored in the canonical personalhub.db ui_prefs_mirror row.
+ * Keep this intentionally small: only view toggles that affect rendering.
+ */
+// === FEATURE CAPSULE: UiPrefsStore (Repository) START ===
+@OptIn(com.example.multitimetracker.util.CapsuleWriteApi::class)
+object UiPrefsStore {
+    private const val PREFS = "ui_prefs"
+
+    private const val MIRROR_TABLE = "ui_prefs_mirror"
+
+    // v391: one-time auto-consistency run marker (mirrored into DB)
+    const val KEY_LAST_AUTOCONSIST_PATCH = "autoConsistency_lastPatch"
+
+
+fun getLong(context: Context, key: String, default: Long): Long {
+    val prefs = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+    return getLongCompat(prefs, key) ?: default
+}
+
+fun putLong(context: Context, key: String, value: Long) {
+    val prefs = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+    prefs.edit().putLong(key, value).apply()
+}
+
+// Settings are already canonical database rows; these compatibility hooks cannot rewrite them.
+fun mirrorAllToSqlite(context: Context) = Unit
+fun restoreAllFromSqliteIfPresent(context: Context, overwrite: Boolean) = Unit
+
+    private const val KEY_SESSION_ONLY_MODE = "session_only_mode"
+    private const val KEY_SESSIONS_BOOTSTRAP_DONE = "sessions_bootstrap_done"
+
+    private const val KEY_HIDE_INACTIVE_TIME = "hide_inactive_task_time"
+    private const val KEY_HIDE_INACTIVE_TAGS = "hide_inactive_task_tags"
+    private const val KEY_TIME_FENCE_CRITICAL_DISCLAIMER_SHOWN = "time_fence_critical_disclaimer_shown"
+
+    // Developer-only toggles. These must stay unreachable in release builds.
+    private const val KEY_DEV_CHRONOLOGY_USE_SESSIONS = "dev_chronology_use_sessions"
+
+    // Hidden developer mode for debug/dev builds only.
+    private const val KEY_DEV_MODE_ENABLED = "dev_mode_enabled"
+    private const val KEY_SHOW_SECONDS = "show_seconds"
+    private const val KEY_HIDE_HOURS_IF_ZERO = "hide_hours_if_zero"
+    private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+    private const val KEY_LIFE_PERIOD_DURATION_MODE = "life_period_duration_mode"
+
+    // Timeline v2: show/hide tags column in the list.
+    private const val KEY_TIMELINE_SHOW_TAGS_IN_LIST = "timeline_show_tags_in_list"
+
+    private const val KEY_REQUIRE_LONG_PRESS_TOGGLE = "require_long_press_toggle"
+    private const val KEY_IGNORE_SHORT_SESSIONS = "ignore_short_sessions"
+    private const val KEY_IGNORE_SHORT_THRESHOLD_SECS = "ignore_short_threshold_secs"
+
+    private const val KEY_LAST_LOGGED_APP_VERSION_CODE = "last_logged_app_version_code"
+    private const val KEY_FIRST_INSTALLED_APP_VERSION_CODE = "first_installed_app_version_code"
+    private const val KEY_FIRST_INSTALL_TIME_MS = "first_install_time_ms"
+
+    /**
+     * Returns the OS-reported first install time for this package.
+     * This is stable across app runs, and changes when the app is truly reinstalled.
+     */
+    fun currentFirstInstallTimeMs(context: Context): Long {
+        return try {
+            val pm = context.packageManager
+            val pkg = context.packageName
+            val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(pkg, 0)
+            }
+            info.firstInstallTime
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    fun getStoredFirstInstallTimeMs(context: Context): Long? {
+        val prefs = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        return if (!prefs.contains(KEY_FIRST_INSTALL_TIME_MS)) null else getLongCompat(prefs, KEY_FIRST_INSTALL_TIME_MS)
+    }
+
+    fun setStoredFirstInstallTimeMs(context: Context, valueMs: Long) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putLong(KEY_FIRST_INSTALL_TIME_MS, valueMs)
+            .apply()
+    }
+
+    // v114: one-time bootstrap guard for session-only tables.
+    // Prevents accidental resurrection when the user intentionally deletes all sessions.
+    private const val KEY_SESSION_BOOTSTRAP_DONE = "session_bootstrap_done"
+
+
+    fun getHideInactiveTime(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_HIDE_INACTIVE_TIME, false)
+
+    fun setHideInactiveTime(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_HIDE_INACTIVE_TIME, value)
+            .apply()
+        trackPersistentSetting(context, "setHideInactiveTime")
+    }
+
+    fun getHideInactiveTags(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_HIDE_INACTIVE_TAGS, false)
+
+    fun setHideInactiveTags(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_HIDE_INACTIVE_TAGS, value)
+            .apply()
+        trackPersistentSetting(context, "setHideInactiveTags")
+    }
+
+    fun getShowSeconds(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_SHOW_SECONDS, true)
+
+    fun setShowSeconds(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_SHOW_SECONDS, value)
+            .apply()
+        trackPersistentSetting(context, "setShowSeconds")
+    }
+
+    fun getHideHoursIfZero(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_HIDE_HOURS_IF_ZERO, false)
+
+    fun setHideHoursIfZero(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_HIDE_HOURS_IF_ZERO, value)
+            .apply()
+        trackPersistentSetting(context, "setHideHoursIfZero")
+    }
+
+    fun getTimelineShowTagsInList(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_TIMELINE_SHOW_TAGS_IN_LIST, true)
+
+    fun setTimelineShowTagsInList(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_TIMELINE_SHOW_TAGS_IN_LIST, value)
+            .apply()
+        trackPersistentSetting(context, "setTimelineShowTagsInList")
+    }
+
+    fun getKeepScreenOn(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_KEEP_SCREEN_ON, false)
+
+    fun setKeepScreenOn(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_KEEP_SCREEN_ON, value)
+            .apply()
+        trackPersistentSetting(context, "setKeepScreenOn")
+    }
+
+    fun getLifePeriodDurationMode(context: Context): LifePeriodDurationMode {
+        val raw = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getString(KEY_LIFE_PERIOD_DURATION_MODE, null)
+        return LifePeriodDurationMode.entries.firstOrNull { it.name == raw }
+            ?: LifePeriodDurationMode.EXACT_DURATION
+    }
+
+    fun setLifePeriodDurationMode(context: Context, value: LifePeriodDurationMode) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putString(KEY_LIFE_PERIOD_DURATION_MODE, value.name)
+            .apply()
+        trackPersistentSetting(context, "setLifePeriodDurationMode")
+    }
+
+    fun getTimeFenceCriticalDisclaimerShown(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_TIME_FENCE_CRITICAL_DISCLAIMER_SHOWN, false)
+
+    fun setTimeFenceCriticalDisclaimerShown(context: Context, shown: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_TIME_FENCE_CRITICAL_DISCLAIMER_SHOWN, shown)
+            .apply()
+        trackPersistentSetting(context, "setTimeFenceCriticalDisclaimerShown")
+    }
+
+
+
+    fun getRequireLongPressToggle(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_REQUIRE_LONG_PRESS_TOGGLE, true)
+
+    fun setRequireLongPressToggle(context: Context, value: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_REQUIRE_LONG_PRESS_TOGGLE, value)
+            .apply()
+        trackPersistentSetting(context, "setRequireLongPressToggle")
+    }
+
+    fun getIgnoreShortSessions(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_IGNORE_SHORT_SESSIONS, true)
+
+    fun setIgnoreShortSessions(context: Context, value: Boolean) {
+        val prefs = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        val old = prefs.getBoolean(KEY_IGNORE_SHORT_SESSIONS, true)
+        if (old == value) return
+
+        prefs.edit().putBoolean(KEY_IGNORE_SHORT_SESSIONS, value).apply()
+        trackPersistentSetting(context, "setIgnoreShortSessions")
+
+    }
+
+    fun getIgnoreShortSessionsThresholdSecs(context: Context): Int =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getInt(KEY_IGNORE_SHORT_THRESHOLD_SECS, 5)
+
+    fun setIgnoreShortSessionsThresholdSecs(context: Context, valueSecs: Int) {
+        val v = valueSecs.coerceAtLeast(0)
+        val prefs = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        val old = prefs.getInt(KEY_IGNORE_SHORT_THRESHOLD_SECS, 5)
+        if (old == v) return
+
+        prefs.edit().putInt(KEY_IGNORE_SHORT_THRESHOLD_SECS, v).apply()
+        trackPersistentSetting(context, "setIgnoreShortSessionsThresholdSecs")
+
+    }
+
+    private fun prefs(context: Context) = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+    private fun trackPersistentSetting(context: Context, source: String) {
+        PersistentMutationTracker.record(context, "UiPrefsStore.$source")
+    }
+/**
+ * SharedPreferences compat read: older versions may have stored version codes as Int.
+ * We migrate to Long on read to avoid ClassCastException after upgrades/imports.
+ */
+private fun getLongCompat(p: SharedPreferences, key: String): Long? {
+    val raw = p.all[key] ?: return null
+    val v: Long? = when (raw) {
+        is Long -> raw
+        is Int -> raw.toLong()
+        is String -> raw.toLongOrNull()
+        else -> null
+    }
+    if (v != null && raw !is Long) {
+        p.edit { putLong(key, v)}
+    }
+    return v
+}
+
+    // --- Session-only bootstrap guard ---
+    // NOTE: historical key names existed in the wild (singular vs plural). To avoid
+    // reinstall/upgrade edge cases, we treat KEY_SESSION_BOOTSTRAP_DONE as canonical,
+    // but also read/write the legacy KEY_SESSIONS_BOOTSTRAP_DONE.
+    fun getSessionsBootstrapDone(context: Context): Boolean {
+        val p = prefs(context)
+        return if (p.contains(KEY_SESSION_BOOTSTRAP_DONE)) {
+            p.getBoolean(KEY_SESSION_BOOTSTRAP_DONE, false)
+        } else {
+            // Legacy fallback (older builds)
+            p.getBoolean(KEY_SESSIONS_BOOTSTRAP_DONE, false)
+        }
+    }
+
+    fun setSessionsBootstrapDone(context: Context, value: Boolean) {
+        // Write both keys for maximum backwards compatibility.
+        prefs(context)
+            .edit()
+            .putBoolean(KEY_SESSION_BOOTSTRAP_DONE, value)
+            .putBoolean(KEY_SESSIONS_BOOTSTRAP_DONE, value)
+            .apply()
+    }
+
+    fun getLastLoggedAppVersionCode(context: Context): Long? {
+        val p = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        val v = getLongCompat(p, KEY_LAST_LOGGED_APP_VERSION_CODE) ?: -1L
+        return if (v > 0L) v else null
+    }
+
+    fun setLastLoggedAppVersionCode(context: Context, versionCode: Long) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putLong(KEY_LAST_LOGGED_APP_VERSION_CODE, versionCode)
+            .apply()
+    }
+    // --- Cold-start guardrail ---
+    // We use this to distinguish "fresh install / clear data" from "upgrade with existing prefs".
+    fun getFirstInstalledAppVersionCode(context: Context): Long? {
+        val p = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        val v = getLongCompat(p, KEY_FIRST_INSTALLED_APP_VERSION_CODE) ?: -1L
+        return if (v <= 0L) null else v
+    }
+
+    fun ensureFirstInstalledAppVersionCode(context: Context, currentVersionCode: Long) {
+        val p = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        if ((getLongCompat(p, KEY_FIRST_INSTALLED_APP_VERSION_CODE) ?: -1L) <= 0L) {
+            p.edit().putLong(KEY_FIRST_INSTALLED_APP_VERSION_CODE, currentVersionCode).apply()
+        }
+    }
+
+
+    // v114: backwards-compatible wrappers
+    fun getSessionBootstrapDone(context: Context): Boolean = getSessionsBootstrapDone(context)
+    fun setSessionBootstrapDone(context: Context, value: Boolean) = setSessionsBootstrapDone(context, value)
+
+    // --- Hidden developer mode (debug/dev builds only) ---
+
+    fun isDeveloperSurfaceAvailable(): Boolean = BuildConfig.DEBUG
+
+    fun isDevModeEnabled(context: Context): Boolean =
+        if (!isDeveloperSurfaceAvailable()) {
+            false
+        } else {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_DEV_MODE_ENABLED, false)
+        }
+
+    /** Toggles dev mode and returns the new state. */
+    fun toggleDevMode(context: Context): Boolean {
+        if (!isDeveloperSurfaceAvailable()) {
+            com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+                .edit()
+                .putBoolean(KEY_DEV_MODE_ENABLED, false)
+                .apply()
+            return false
+        }
+        val prefs = com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+        val newValue = !prefs.getBoolean(KEY_DEV_MODE_ENABLED, false)
+        prefs.edit().putBoolean(KEY_DEV_MODE_ENABLED, newValue).apply()
+        return newValue
+    }
+
+    fun getDevChronologyUseSessions(context: Context): Boolean {
+        if (!isDevModeEnabled(context)) return false
+        return com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_DEV_CHRONOLOGY_USE_SESSIONS, false)
+    }
+
+    fun setDevChronologyUseSessions(context: Context, value: Boolean) {
+        if (!isDevModeEnabled(context)) return
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_DEV_CHRONOLOGY_USE_SESSIONS, value)
+            .apply()
+    }
+
+
+
+    fun isSessionOnlyMode(context: Context): Boolean =
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .getBoolean(KEY_SESSION_ONLY_MODE, true)
+
+    fun setSessionOnlyMode(context: Context, enabled: Boolean) {
+        com.gernalix.personalhub.core.database.DatabasePreferences(context, PREFS)
+            .edit()
+            .putBoolean(KEY_SESSION_ONLY_MODE, enabled)
+            .apply()
+        trackPersistentSetting(context, "setSessionOnlyMode")
+    }
+}
+// === FEATURE CAPSULE: UiPrefsStore (Repository) END ===

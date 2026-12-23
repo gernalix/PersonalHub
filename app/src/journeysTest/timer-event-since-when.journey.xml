@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<journey name="Timer - create an Event with a linked Since When">
+    <description>Fresh synthetic PersonalHub QA on the isolated AVD only. Start on Home. No install, reset, permissions or external navigation. See docs/ANDROID_JOURNEYS.md before running.</description>
+    <actions>
+        <action>Open Timer from Home.</action>
+        <action>Open Events in Timer.</action>
+        <action>Tap Register event.</action>
+        <action>Enter RabbitEvent41 in Title and dismiss the keyboard if visible.</action>
+        <action>Enable Create Since when counter in this event editor, scrolling within the editor if needed.</action>
+        <action>Verify the counter option is checked and its start date is shown before saving.</action>
+        <action>Tap Save once and wait for the event editor to close.</action>
+        <action>Scroll to Event history if needed.</action>
+        <action>Verify Event history shows exactly one RabbitEvent41 entry with a timestamp.</action>
+        <action>Return to PersonalHub Home.</action>
+        <action>Open Since When and wait for the counter source to load.</action>
+        <action>Verify there is one RabbitEvent41 counter with a start date and a source link labelled Event: RabbitEvent41 on that counter.</action>
+    </actions>
+</journey>

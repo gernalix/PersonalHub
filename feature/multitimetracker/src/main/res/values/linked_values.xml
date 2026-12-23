@@ -1,0 +1,27 @@
+<resources>
+    <string name="links_position">Step</string>
+    <string name="links_chain">Chain</string>
+    <string name="links_resource">Resource</string>
+    <string name="links_domain">Domain</string>
+    <string name="links_session">Session</string>
+    <string name="links_event">Event</string>
+    <string name="links_entry_type">Record type</string>
+    <string name="links_field">Field</string>
+    <string name="links_field_type">Field type</string>
+    <string name="links_event_name">Event name</string>
+    <string name="links_state">Status</string>
+    <string name="links_start">Started</string>
+    <string name="links_end">Ended</string>
+    <string name="links_running">In progress</string>
+    <string name="links_finished">Completed</string>
+    <string name="links_planned">Planned duration</string>
+    <string name="links_trigger">Trigger</string>
+    <string name="links_delivery">Delivery</string>
+    <string name="links_frequency">Frequency</string>
+    <string name="links_scope">Scope</string>
+    <string name="links_match">Match</string>
+    <string name="links_cooldown">Cooldown</string>
+    <string name="links_in_app">In-app notification</string>
+    <string name="links_per_event">On trigger</string>
+    <string name="quick_event_related_entries">Related events</string>
+</resources>

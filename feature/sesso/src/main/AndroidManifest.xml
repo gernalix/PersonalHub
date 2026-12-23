@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".SessoActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity-alias android:name="com.gernalix.personalhub.shortcut.SessoShortcutActivity"
+            android:targetActivity=".SessoActivity" android:exported="true" />
+    </application>
+</manifest>

@@ -1,0 +1,251 @@
+{
+  "room_manifest": "docs/DATABASE_RELATIONS.json",
+  "module_policy": "Functional table ownership. A module may reference another module's storage without transferring ownership.",
+  "bridge_policy": "Published source baseline. Check the installed bridge with status and schema before access.",
+  "modules": {
+    "people": {
+      "tables": [
+        "contacts",
+        "contact_fields",
+        "contact_custom_field_definitions",
+        "contact_events",
+        "contact_initiatives",
+        "contact_messaging_links",
+        "saved_searches",
+        "saved_search_tags",
+        "tags",
+        "contact_tags",
+        "people_photos"
+      ],
+      "bridge_entities": {
+        "contacts": "public_id",
+        "contact_fields": "id",
+        "contact_custom_field_definitions": "id"
+      },
+      "bridge_actions": [
+        "people.create",
+        "people.save_local_field",
+        "people.delete_local_field"
+      ]
+    },
+    "soldi": {
+      "tables": [
+        "finance_accounts",
+        "finance_line_items",
+        "finance_cards",
+        "finance_products",
+        "finance_titles",
+        "finance_chains",
+        "finance_stores",
+        "finance_transactions",
+        "finance_tags",
+        "finance_transaction_tags",
+        "finance_transfers",
+        "finance_macros",
+        "finance_recurrences",
+        "finance_recurrence_tags",
+        "finance_recurrence_overrides",
+        "finance_attachments",
+        "finance_photo_index",
+        "finance_owned_items"
+      ],
+      "bridge_entities": {
+        "finance_transactions": "uuid",
+        "finance_line_items": "uuid",
+        "finance_accounts": "id",
+        "finance_titles": "id"
+      },
+      "bridge_actions": [
+        "finance.set_amount"
+      ]
+    },
+    "places": {
+      "tables": [
+        "places",
+        "place_geo_metadata",
+        "place_aliases",
+        "place_links",
+        "place_events",
+        "check_in_attempts",
+        "check_in_attempt_candidates",
+        "global_stats_state",
+        "route_distance_cache",
+        "history_audit_log",
+        "history_actions",
+        "place_geofence_configs",
+        "place_geofence_transition_log",
+        "place_tags",
+        "place_tag_cross_ref"
+      ],
+      "bridge_entities": {
+        "places": "uuid"
+      },
+      "bridge_actions": [
+        "places.merge",
+        "places.import_history",
+        "places.revert_import_history"
+      ],
+      "bridge_read_commands": [
+        "geofence_history"
+      ],
+      "namespace_references": [
+        "places.geofence.learning.v1"
+      ]
+    },
+    "timer": {
+      "tables": [
+        "sessions",
+        "session_tags",
+        "quick_event_entries",
+        "quick_event_entry_field_values",
+        "quick_event_entry_tags",
+        "quick_event_macro_actions",
+        "quick_event_macro_tags",
+        "quick_event_macros",
+        "quick_event_template_fields",
+        "quick_event_template_tags",
+        "quick_event_templates",
+        "snapshot",
+        "snapshot_history",
+        "snapshot_payloads",
+        "ui_prefs_mirror"
+      ],
+      "bridge_entities": {
+        "sessions": "canonical_id"
+      },
+      "bridge_actions": [
+        "timer.set_closed_times"
+      ]
+    },
+    "substances": {
+      "tables": [
+        "substances",
+        "intake_events",
+        "stock_adjustments",
+        "prescriptions",
+        "interaction_rules",
+        "interaction_targets",
+        "notification_state",
+        "settings",
+        "macros",
+        "macro_items"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "wordpulse": {
+      "tables": [
+        "app_state",
+        "correction_events",
+        "word_entries",
+        "wordpulse_sessions",
+        "pvt_results",
+        "audit_events",
+        "integrity_stats"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "shipments": {
+      "tables": [],
+      "room_json": {
+        "table": "hub_preferences",
+        "column": "json",
+        "selector": {
+          "namespace": "shipments.v1"
+        },
+        "format": 1,
+        "source": "feature/shipments/src/main/java/com/gernalix/personalhub/shipments/ShipmentStore.kt"
+      },
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "sesso": {
+      "tables": [
+        "sex_encounters"
+      ],
+      "form_source": "feature/sesso/src/main/assets/sesso_form.json",
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "notifications": {
+      "tables": [],
+      "auxiliary_database": "notifications.sqlite",
+      "source_paths": [
+        "feature/notifications/src/main/java/com/gernalix/personalhub/notifications/capsules/archive/ArchiveStore.kt",
+        "feature/notifications/src/main/java/com/gernalix/personalhub/notifications/capsules/archive/NormalizedArchive.kt"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "since_when": {
+      "tables": [
+        "since_when_counters",
+        "since_when_migration_state"
+      ],
+      "features": [
+        "Since When",
+        "Countdown"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "alerts": {
+      "tables": [
+        "alert_rules",
+        "alert_place_tag_targets"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "hub": {
+      "tables": [
+        "hub_entity_bindings",
+        "hub_context_types",
+        "hub_context_type_fields",
+        "hub_contexts",
+        "hub_context_members",
+        "hub_resources",
+        "hub_entities",
+        "hub_external_identities",
+        "hub_entity_aliases"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "tags": {
+      "tables": [
+        "hub_tags",
+        "hub_tag_aliases",
+        "hub_tag_assignments",
+        "hub_tag_parents",
+        "hub_saved_tag_filters"
+      ],
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "settings": {
+      "tables": [
+        "hub_preferences"
+      ],
+      "namespace_policy": "Resolve each namespace and its JSON codec in the owning feature; Settings, Workflowy and other modules share this table.",
+      "bridge_entities": {},
+      "bridge_actions": []
+    },
+    "infrastructure": {
+      "tables": [
+        "backup_metadata",
+        "sync_meta",
+        "sync_queue",
+        "sync_shadow",
+        "hub_generation",
+        "hub_sync_pending",
+        "hub_sync_known",
+        "hub_activity_log"
+      ],
+      "runtime_and_generated_tables": "See DATABASE_RELATIONS.json runtime_tables, runtime_sql_foreign_keys and generated_table_families.",
+      "bridge_entities": {},
+      "bridge_actions": []
+    }
+  }
+}

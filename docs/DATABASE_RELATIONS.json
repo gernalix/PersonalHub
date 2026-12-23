@@ -1,0 +1,4294 @@
+{
+  "contract_version": 1,
+  "purpose": "Documentation and independent bidirectional exploration; not a data migration or a SQLite constraint installer.",
+  "room_schema_version": 30,
+  "room_identity_hash": "eb696bcfde2fd606dafb38ba59c29770",
+  "room_schema_path": "core/database/schemas/com.gernalix.personalhub.core.database.PersonalHubDatabase/30.json",
+  "room_tables": [
+    {
+      "table": "finance_accounts",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "currency",
+        "openingBalance",
+        "openedAt",
+        "included"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/account"
+    },
+    {
+      "table": "finance_line_items",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "transactionId",
+        "name",
+        "quantity",
+        "unitPrice",
+        "productId",
+        "uuid"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_cards",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "network",
+        "bank",
+        "accountId",
+        "lastFour",
+        "expiry",
+        "manualStatus",
+        "number"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_products",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "uuid"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/product"
+    },
+    {
+      "table": "finance_titles",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/title"
+    },
+    {
+      "table": "finance_chains",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/chain"
+    },
+    {
+      "table": "finance_stores",
+      "primary_key": [
+        "placeId"
+      ],
+      "columns": [
+        "placeId",
+        "chainId"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_transactions",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "accountId",
+        "uuid",
+        "titleId",
+        "amount",
+        "currency",
+        "chainId",
+        "placeId",
+        "fromReceipt",
+        "notes",
+        "occurredAt",
+        "createdAt",
+        "updatedAt",
+        "personId",
+        "macroId",
+        "recurrenceId",
+        "occurrenceKey",
+        "reminderAt",
+        "person_canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/transaction"
+    },
+    {
+      "table": "finance_tags",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/tag"
+    },
+    {
+      "table": "finance_transaction_tags",
+      "primary_key": [
+        "transactionId",
+        "tagId"
+      ],
+      "columns": [
+        "transactionId",
+        "tagId"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_transfers",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "sourceTransactionId",
+        "targetTransactionId",
+        "quotedRate",
+        "feeAmount",
+        "feeCurrency",
+        "createdAt"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/transfer"
+    },
+    {
+      "table": "finance_macros",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "accountId",
+        "currency",
+        "occurredAt",
+        "notes",
+        "createdAt"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/macro"
+    },
+    {
+      "table": "finance_recurrences",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "amount",
+        "currency",
+        "accountId",
+        "personId",
+        "chain",
+        "placeId",
+        "notes",
+        "dayOfMonth",
+        "lastBusinessDay",
+        "startDate",
+        "endDate",
+        "reminderDaysBefore",
+        "enabled",
+        "createdAt",
+        "updatedAt",
+        "kind",
+        "targetAccountId",
+        "targetAmount",
+        "quotedRate",
+        "feeAmount",
+        "feeCurrency",
+        "person_canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/recurrence"
+    },
+    {
+      "table": "finance_recurrence_tags",
+      "primary_key": [
+        "recurrenceId",
+        "tagId"
+      ],
+      "columns": [
+        "recurrenceId",
+        "tagId"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_recurrence_overrides",
+      "primary_key": [
+        "recurrenceId",
+        "occurrenceDate"
+      ],
+      "columns": [
+        "recurrenceId",
+        "occurrenceDate",
+        "amount",
+        "targetAmount",
+        "skipped",
+        "transactionId",
+        "createdAt"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_attachments",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "transactionId",
+        "kind",
+        "uri",
+        "title",
+        "mimeType",
+        "createdAt"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/attachment"
+    },
+    {
+      "table": "finance_photo_index",
+      "primary_key": [
+        "attachmentId"
+      ],
+      "columns": [
+        "attachmentId",
+        "transactionId",
+        "sourceRef",
+        "sourceHash",
+        "modelId",
+        "modelVersion",
+        "embedding",
+        "ocrText",
+        "labels",
+        "status",
+        "error",
+        "createdAt",
+        "updatedAt"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "finance_owned_items",
+      "primary_key": [
+        "uuid"
+      ],
+      "columns": [
+        "uuid",
+        "sourceTransactionId",
+        "name",
+        "primaryAttachmentId",
+        "createdAt",
+        "updatedAt",
+        "archivedAt",
+        "disposedAt"
+      ],
+      "classification": "canonical",
+      "module": "soldi",
+      "entity_kind": "soldi/owned_item"
+    },
+    {
+      "table": "backup_metadata",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "app_id",
+        "schema_version",
+        "backup_format_version",
+        "exported_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "contacts",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "public_id",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "archived_at"
+      ],
+      "classification": "canonical",
+      "module": "people",
+      "entity_kind": "people/person"
+    },
+    {
+      "table": "contact_fields",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "contact_id",
+        "field_type",
+        "value",
+        "normalized_value",
+        "sort_value",
+        "added_at",
+        "edited_at",
+        "position",
+        "is_primary",
+        "source",
+        "latitude",
+        "longitude",
+        "country_code",
+        "description",
+        "custom_definition_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "contact_custom_field_definitions",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "owner_contact_id",
+        "title",
+        "kind",
+        "position",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "contact_events",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "contact_id",
+        "entity_type",
+        "action_type",
+        "event_type",
+        "field_type",
+        "old_value",
+        "new_value",
+        "occurred_at",
+        "metadata_json"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "contact_initiatives",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "contact_id",
+        "timestamp_utc",
+        "initiative_type"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "contact_messaging_links",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "contact_id",
+        "platform",
+        "normalized_phone",
+        "deep_link",
+        "generation_status",
+        "verification_status",
+        "last_scan_at",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "saved_searches",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "public_id",
+        "title",
+        "query",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "canonical",
+      "module": "people",
+      "entity_kind": "people/saved_search"
+    },
+    {
+      "table": "saved_search_tags",
+      "primary_key": [
+        "saved_search_id",
+        "tag_id"
+      ],
+      "columns": [
+        "saved_search_id",
+        "tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "tags",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "normalized_name",
+        "created_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "contact_tags",
+      "primary_key": [
+        "contact_id",
+        "tag_id"
+      ],
+      "columns": [
+        "contact_id",
+        "tag_id",
+        "added_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "places",
+      "primary_key": [
+        "uuid"
+      ],
+      "columns": [
+        "uuid",
+        "nickname",
+        "address",
+        "lat",
+        "lon",
+        "radius_m",
+        "notes",
+        "photo_uri",
+        "source_app",
+        "created_at",
+        "updated_at",
+        "archived",
+        "first_check_in_at_place"
+      ],
+      "classification": "canonical",
+      "module": "places",
+      "entity_kind": "places/place"
+    },
+    {
+      "table": "place_geo_metadata",
+      "primary_key": [
+        "place_uuid"
+      ],
+      "columns": [
+        "place_uuid",
+        "latitude_snapshot",
+        "longitude_snapshot",
+        "source",
+        "status",
+        "raw_json",
+        "search_text",
+        "fetched_at"
+      ],
+      "classification": "exempt",
+      "module": "places"
+    },
+    {
+      "table": "place_aliases",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "place_uuid",
+        "alias",
+        "app_scope",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "place_links",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "place_uuid",
+        "owner_app",
+        "owner_type",
+        "owner_id",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "place_events",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "event_uuid",
+        "session_uuid",
+        "place_id",
+        "event_type",
+        "timestamp",
+        "lat",
+        "lon",
+        "accuracy_m",
+        "source",
+        "notes"
+      ],
+      "classification": "canonical",
+      "module": "places",
+      "entity_kind": "places/event"
+    },
+    {
+      "table": "check_in_attempts",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "started_at",
+        "finished_at",
+        "source",
+        "stage",
+        "outcome",
+        "lat",
+        "lon",
+        "accuracy_m",
+        "selected_place_id",
+        "matched_place_id",
+        "error_code",
+        "error_message"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "check_in_attempt_candidates",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "attempt_id",
+        "place_id",
+        "place_name_snapshot",
+        "distance_m",
+        "threshold_m",
+        "rank",
+        "result"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "global_stats_state",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "first_check_in_at_global"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "route_distance_cache",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "origin_place_id",
+        "destination_place_id",
+        "travel_mode",
+        "provider",
+        "distance_meters",
+        "duration_seconds",
+        "computed_at",
+        "origin_latitude_snapshot",
+        "origin_longitude_snapshot",
+        "destination_latitude_snapshot",
+        "destination_longitude_snapshot",
+        "origin_version",
+        "destination_version",
+        "metadata"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "history_audit_log",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "audit_uuid",
+        "action_uuid",
+        "action",
+        "entity_type",
+        "entity_id",
+        "session_uuid",
+        "operated_at",
+        "before_json",
+        "after_json",
+        "source",
+        "reason"
+      ],
+      "classification": "canonical",
+      "module": "places",
+      "entity_kind": "places/audit"
+    },
+    {
+      "table": "history_actions",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "action_uuid",
+        "action_type",
+        "entity_id",
+        "session_uuid",
+        "before_json",
+        "after_json",
+        "created_at",
+        "updated_at",
+        "status",
+        "source",
+        "reason"
+      ],
+      "classification": "canonical",
+      "module": "places",
+      "entity_kind": "places/action"
+    },
+    {
+      "table": "place_geofence_configs",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "place_uuid",
+        "enabled",
+        "enter_enabled",
+        "exit_enabled",
+        "enter_action",
+        "exit_action",
+        "last_enter_at",
+        "last_exit_at",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "place_geofence_transition_log",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "place_uuid",
+        "transition",
+        "bucket",
+        "created_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "place_tags",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "normalized_name",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "place_tag_cross_ref",
+      "primary_key": [
+        "place_uuid",
+        "tag_id"
+      ],
+      "columns": [
+        "place_uuid",
+        "tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "alert_rules",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "domain",
+        "trigger",
+        "target_kind",
+        "entity_id",
+        "match_mode",
+        "message",
+        "scope",
+        "enabled",
+        "cooldown_ms",
+        "last_fired_at",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ],
+      "classification": "canonical",
+      "module": "alerts",
+      "entity_kind": "alerts/alert"
+    },
+    {
+      "table": "alert_place_tag_targets",
+      "primary_key": [
+        "rule_id",
+        "place_tag_id"
+      ],
+      "columns": [
+        "rule_id",
+        "place_tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "substances",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "canonical_name",
+        "type",
+        "stock_current",
+        "stock_unit",
+        "dose_per_intake",
+        "dose_unit",
+        "daily_frequency",
+        "start_epoch_day",
+        "end_epoch_day",
+        "forever",
+        "archived",
+        "prn",
+        "dose_times_csv",
+        "days_mask",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "substances",
+      "entity_kind": "substances/substance"
+    },
+    {
+      "table": "intake_events",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "substance_id",
+        "timestamp_ms",
+        "timestamp_utc",
+        "dose",
+        "dose_unit",
+        "tap_group_id",
+        "quantity",
+        "applied_stock_delta",
+        "prescription_id",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "substances",
+      "entity_kind": "substances/intake"
+    },
+    {
+      "table": "stock_adjustments",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "substance_id",
+        "timestamp_ms",
+        "timestamp_utc",
+        "delta",
+        "note",
+        "resulting_stock"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "prescriptions",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "substance_id",
+        "prescription_epoch_day",
+        "prescription_date_utc",
+        "quantity_prescribed",
+        "refill_every_months",
+        "alert_refill",
+        "order_epoch_day",
+        "package_dose_count",
+        "remaining_doses",
+        "dose_mg",
+        "frequency_period",
+        "frequency_count",
+        "doctor_contact_id",
+        "finance_transaction_id",
+        "canonical_id",
+        "doctor_canonical_id",
+        "transaction_canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "substances",
+      "entity_kind": "substances/prescription"
+    },
+    {
+      "table": "interaction_rules",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "source_substance_id",
+        "avoid_before_hours",
+        "avoid_after_hours",
+        "enforcement",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "substances",
+      "entity_kind": "substances/interaction_rule"
+    },
+    {
+      "table": "interaction_targets",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "rule_id",
+        "target_substance_id",
+        "target_kind"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "notification_state",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "kind",
+        "entity_id",
+        "scheduled_for_ms",
+        "scheduled_for_utc",
+        "sent_at_ms",
+        "sent_at_utc"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "settings",
+      "primary_key": [
+        "key"
+      ],
+      "columns": [
+        "key",
+        "value"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "macros",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "archived",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "substances",
+      "entity_kind": "substances/macro"
+    },
+    {
+      "table": "macro_items",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "macro_id",
+        "substance_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "app_state",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "current_session_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "correction_events",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "original_word_entry_id",
+        "original_word",
+        "normalized_word",
+        "session_id",
+        "submitted_at_utc_ms",
+        "corrected_at_utc_ms",
+        "correction_latency_ms",
+        "action_type"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "word_entries",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "original_word",
+        "normalized_word",
+        "created_at_utc_ms",
+        "session_id",
+        "capture_policy_version",
+        "typing_started_at_utc_ms",
+        "submitted_at_utc_ms",
+        "typing_duration_ms",
+        "final_character_count",
+        "inserted_character_count",
+        "deleted_character_count",
+        "replacement_count",
+        "correction_action_count",
+        "longest_inter_key_pause_ms",
+        "mean_inter_key_interval_ms",
+        "inter_key_interval_variability_ms",
+        "invalid_input_attempt_count",
+        "median_inter_key_interval_ms",
+        "p95_inter_key_interval_ms",
+        "inter_key_interval_cv",
+        "micro_pause_count",
+        "last_edit_to_submit_ms",
+        "fatigue_score"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "wordpulse_sessions",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "started_at_utc_ms",
+        "ended_at_utc_ms"
+      ],
+      "classification": "canonical",
+      "module": "wordpulse",
+      "entity_kind": "wordpulse/word_session"
+    },
+    {
+      "table": "pvt_results",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "started_at_utc_ms",
+        "completed_at_utc_ms",
+        "duration_ms",
+        "trial_count",
+        "median_reaction_time_ms",
+        "p90_reaction_time_ms",
+        "lapse_count",
+        "false_start_count",
+        "paired_fatigue_score",
+        "speed_domain_score",
+        "rhythm_domain_score",
+        "control_domain_score",
+        "session_drift_domain_score",
+        "sleep_context_domain_score",
+        "hours_awake"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "audit_events",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "ts_ms",
+        "is_system",
+        "action",
+        "entity_type",
+        "entity_id",
+        "summary",
+        "payload_json",
+        "undone_at_ms"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "integrity_stats",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "json",
+        "computed_at_ms"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_entries",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "template_id",
+        "macro_id",
+        "title",
+        "timestamp_ms",
+        "created_at_ms",
+        "updated_at_ms",
+        "deleted_at_ms",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "timer",
+      "entity_kind": "timer/quick_event_entry"
+    },
+    {
+      "table": "quick_event_entry_field_values",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "entry_id",
+        "field_id",
+        "label",
+        "type",
+        "value",
+        "display_order"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_entry_tags",
+      "primary_key": [
+        "entry_id",
+        "tag_id"
+      ],
+      "columns": [
+        "entry_id",
+        "tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_macro_actions",
+      "primary_key": [
+        "macro_id",
+        "template_id"
+      ],
+      "columns": [
+        "macro_id",
+        "template_id",
+        "display_order"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_macro_tags",
+      "primary_key": [
+        "macro_id",
+        "tag_id"
+      ],
+      "columns": [
+        "macro_id",
+        "tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_macros",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "sort_order",
+        "is_archived",
+        "created_at_ms",
+        "updated_at_ms",
+        "deleted_at_ms",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "timer",
+      "entity_kind": "timer/quick_event_macro"
+    },
+    {
+      "table": "quick_event_template_fields",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "template_id",
+        "label",
+        "type",
+        "required",
+        "default_value",
+        "choice_options_json",
+        "display_order",
+        "created_at_ms",
+        "updated_at_ms",
+        "deleted_at_ms"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_template_tags",
+      "primary_key": [
+        "template_id",
+        "tag_id"
+      ],
+      "columns": [
+        "template_id",
+        "tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "quick_event_templates",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "sort_order",
+        "is_archived",
+        "created_at_ms",
+        "updated_at_ms",
+        "deleted_at_ms",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "timer",
+      "entity_kind": "timer/quick_event_template"
+    },
+    {
+      "table": "session_tags",
+      "primary_key": [
+        "session_id",
+        "tag_id"
+      ],
+      "columns": [
+        "session_id",
+        "tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "sessions",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "start_ms",
+        "end_ms",
+        "expected_end_ms",
+        "created_at_ms",
+        "updated_at_ms",
+        "deleted_at_ms",
+        "canonical_id"
+      ],
+      "classification": "canonical",
+      "module": "timer",
+      "entity_kind": "timer/session"
+    },
+    {
+      "table": "snapshot",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "json",
+        "saved_at_ms"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "snapshot_history",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "json",
+        "saved_at_ms",
+        "kind",
+        "payload_id",
+        "base_history_id",
+        "delta_json",
+        "payload_hash"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "snapshot_payloads",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "hash",
+        "json",
+        "created_at_ms",
+        "size_bytes"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "ui_prefs_mirror",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "json",
+        "saved_at_ms"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "sync_meta",
+      "primary_key": [
+        "key"
+      ],
+      "columns": [
+        "key",
+        "long_value"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "sync_queue",
+      "primary_key": [
+        "sync_id"
+      ],
+      "columns": [
+        "sync_id",
+        "row_json",
+        "revision",
+        "attempt_count",
+        "created_at_ms",
+        "last_attempt_at_ms",
+        "last_failure_class"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "sync_shadow",
+      "primary_key": [
+        "sync_id"
+      ],
+      "columns": [
+        "sync_id",
+        "fingerprint",
+        "row_json"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "people_photos",
+      "primary_key": [
+        "field_id"
+      ],
+      "columns": [
+        "field_id",
+        "contact_id",
+        "reference",
+        "mime_type",
+        "bytes",
+        "sha256",
+        "created_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_generation",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "generation"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_preferences",
+      "primary_key": [
+        "namespace"
+      ],
+      "columns": [
+        "namespace",
+        "json"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_sync_pending",
+      "primary_key": [
+        "table_name",
+        "row_key"
+      ],
+      "columns": [
+        "table_name",
+        "row_key",
+        "revision"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_sync_known",
+      "primary_key": [
+        "table_name",
+        "row_key"
+      ],
+      "columns": [
+        "table_name",
+        "row_key"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_entity_bindings",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "module_id",
+        "entity_kind",
+        "canonical_id",
+        "lifecycle",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_context_types",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "created_at",
+        "updated_at",
+        "locked"
+      ],
+      "classification": "canonical",
+      "module": "hub",
+      "entity_kind": "hub/context_type"
+    },
+    {
+      "table": "hub_context_type_fields",
+      "primary_key": [
+        "context_type_id",
+        "field_id"
+      ],
+      "columns": [
+        "context_type_id",
+        "field_id",
+        "position",
+        "label",
+        "role",
+        "accepted_module_id",
+        "accepted_entity_kind",
+        "accepted_capability",
+        "min_cardinality",
+        "max_cardinality"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_contexts",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "context_type_id",
+        "title",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "canonical",
+      "module": "hub",
+      "entity_kind": "hub/context"
+    },
+    {
+      "table": "hub_context_members",
+      "primary_key": [
+        "context_id",
+        "entity_id",
+        "role"
+      ],
+      "columns": [
+        "context_id",
+        "entity_id",
+        "role",
+        "position",
+        "entity_canonical_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_tags",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "namespace",
+        "kind",
+        "name",
+        "normalized_name",
+        "description",
+        "icon",
+        "color",
+        "created_at",
+        "updated_at",
+        "archived",
+        "pinned",
+        "is_global",
+        "last_used_at",
+        "usage_count",
+        "metadata_json"
+      ],
+      "classification": "canonical",
+      "module": "tags",
+      "entity_kind": "tags/tag"
+    },
+    {
+      "table": "hub_tag_aliases",
+      "primary_key": [
+        "tag_id",
+        "normalized_alias"
+      ],
+      "columns": [
+        "tag_id",
+        "namespace",
+        "alias",
+        "normalized_alias"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_tag_assignments",
+      "primary_key": [
+        "target_binding_id",
+        "tag_id"
+      ],
+      "columns": [
+        "target_binding_id",
+        "tag_id",
+        "assigned_at",
+        "provenance"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_tag_parents",
+      "primary_key": [
+        "child_tag_id",
+        "parent_tag_id"
+      ],
+      "columns": [
+        "child_tag_id",
+        "parent_tag_id"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_saved_tag_filters",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "namespace",
+        "name",
+        "query_json",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "canonical",
+      "module": "tags",
+      "entity_kind": "tags/saved_filter"
+    },
+    {
+      "table": "hub_resources",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "kind",
+        "title",
+        "value",
+        "persistedPermission",
+        "createdAt",
+        "updatedAt"
+      ],
+      "classification": "canonical",
+      "module": "hub",
+      "entity_kind": "hub/resource"
+    },
+    {
+      "table": "hub_activity_log",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "occurred_at",
+        "module_id",
+        "action",
+        "entity_kind",
+        "entity_id",
+        "entity_label",
+        "detail_key",
+        "detail_value",
+        "origin",
+        "is_system",
+        "source_table",
+        "source_row_key",
+        "payload_kind",
+        "payload_columns",
+        "before_payload",
+        "after_payload",
+        "payload_version",
+        "app_version",
+        "group_id",
+        "reversible",
+        "status",
+        "reverted_at",
+        "reverts_activity_id"
+      ],
+      "classification": "canonical",
+      "module": "hub",
+      "entity_kind": "hub/activity"
+    },
+    {
+      "table": "since_when_counters",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "description",
+        "initial_timestamp",
+        "end_timestamp",
+        "color_argb",
+        "display_units_json",
+        "legacy_tag_ids_json",
+        "source_entity_type",
+        "source_entity_id",
+        "source_timestamp_field",
+        "created_at",
+        "canonical_id",
+        "legacy_source_entity_id",
+        "mode"
+      ],
+      "classification": "canonical",
+      "module": "since_when",
+      "entity_kind": "since_when/counter"
+    },
+    {
+      "table": "since_when_migration_state",
+      "primary_key": [
+        "key"
+      ],
+      "columns": [
+        "key",
+        "completedAt"
+      ],
+      "classification": "exempt",
+      "module": "internal"
+    },
+    {
+      "table": "hub_entities",
+      "primary_key": [
+        "canonical_id"
+      ],
+      "columns": [
+        "canonical_id",
+        "entity_kind",
+        "owning_module",
+        "local_table",
+        "local_key",
+        "lifecycle",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "registry",
+      "module": "hub"
+    },
+    {
+      "table": "hub_external_identities",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "canonical_id",
+        "entity_kind",
+        "system",
+        "source_scope",
+        "external_id",
+        "external_id_normalized",
+        "link_method",
+        "first_seen_at",
+        "last_seen_at",
+        "verified_at",
+        "lifecycle",
+        "metadata_json",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "registry",
+      "module": "hub"
+    },
+    {
+      "table": "hub_entity_aliases",
+      "primary_key": [
+        "alias_canonical_id"
+      ],
+      "columns": [
+        "alias_canonical_id",
+        "canonical_id",
+        "reason",
+        "created_at"
+      ],
+      "classification": "registry",
+      "module": "hub"
+    },
+    {
+      "table": "sex_encounters",
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        "id",
+        "inizio",
+        "fine",
+        "partner_id",
+        "luogo_id",
+        "timer_session_id",
+        "sesh_id",
+        "orgia_id",
+        "cruising_id",
+        "anale",
+        "orale",
+        "masturbazione",
+        "gruppo",
+        "cruising",
+        "sostanze",
+        "eiaculazione",
+        "droghe_offerte",
+        "overdose",
+        "mia_iniz",
+        "gli_piacque",
+        "voto",
+        "video",
+        "audio",
+        "lui_succhia",
+        "io_scopo",
+        "io_succhio",
+        "lui_scopa",
+        "bb",
+        "record",
+        "lube",
+        "workflowy",
+        "libido",
+        "dom",
+        "dolore",
+        "dove_sborra",
+        "chiacchiere",
+        "kink",
+        "viene_sega",
+        "notes",
+        "created_at",
+        "updated_at"
+      ],
+      "classification": "exempt",
+      "module": "sesso"
+    }
+  ],
+  "sqlite_foreign_keys": [
+    {
+      "source": "alert_place_tag_targets",
+      "columns": [
+        "place_tag_id"
+      ],
+      "target": "hub_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "alert_place_tag_targets",
+      "columns": [
+        "rule_id"
+      ],
+      "target": "alert_rules",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "check_in_attempt_candidates",
+      "columns": [
+        "attempt_id"
+      ],
+      "target": "check_in_attempts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_custom_field_definitions",
+      "columns": [
+        "owner_contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_events",
+      "columns": [
+        "contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_fields",
+      "columns": [
+        "contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_fields",
+      "columns": [
+        "custom_definition_id"
+      ],
+      "target": "contact_custom_field_definitions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_initiatives",
+      "columns": [
+        "contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_messaging_links",
+      "columns": [
+        "contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_tags",
+      "columns": [
+        "contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "contact_tags",
+      "columns": [
+        "tag_id"
+      ],
+      "target": "tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_attachments",
+      "columns": [
+        "transactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_cards",
+      "columns": [
+        "accountId"
+      ],
+      "target": "finance_accounts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_line_items",
+      "columns": [
+        "productId"
+      ],
+      "target": "finance_products",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_line_items",
+      "columns": [
+        "transactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_macros",
+      "columns": [
+        "accountId"
+      ],
+      "target": "finance_accounts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_owned_items",
+      "columns": [
+        "primaryAttachmentId"
+      ],
+      "target": "finance_attachments",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_owned_items",
+      "columns": [
+        "sourceTransactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_photo_index",
+      "columns": [
+        "attachmentId"
+      ],
+      "target": "finance_attachments",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_photo_index",
+      "columns": [
+        "transactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_recurrence_overrides",
+      "columns": [
+        "recurrenceId"
+      ],
+      "target": "finance_recurrences",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_recurrence_overrides",
+      "columns": [
+        "transactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_recurrence_tags",
+      "columns": [
+        "recurrenceId"
+      ],
+      "target": "finance_recurrences",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_recurrence_tags",
+      "columns": [
+        "tagId"
+      ],
+      "target": "finance_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_recurrences",
+      "columns": [
+        "accountId"
+      ],
+      "target": "finance_accounts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_stores",
+      "columns": [
+        "chainId"
+      ],
+      "target": "finance_chains",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_stores",
+      "columns": [
+        "placeId"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transaction_tags",
+      "columns": [
+        "tagId"
+      ],
+      "target": "finance_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transaction_tags",
+      "columns": [
+        "transactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "accountId"
+      ],
+      "target": "finance_accounts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "chainId"
+      ],
+      "target": "finance_chains",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "placeId"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "titleId"
+      ],
+      "target": "finance_titles",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transfers",
+      "columns": [
+        "sourceTransactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "finance_transfers",
+      "columns": [
+        "targetTransactionId"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_context_members",
+      "columns": [
+        "context_id"
+      ],
+      "target": "hub_contexts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_context_members",
+      "columns": [
+        "entity_id"
+      ],
+      "target": "hub_entity_bindings",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_context_type_fields",
+      "columns": [
+        "context_type_id"
+      ],
+      "target": "hub_context_types",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_contexts",
+      "columns": [
+        "context_type_id"
+      ],
+      "target": "hub_context_types",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_entity_aliases",
+      "columns": [
+        "canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_external_identities",
+      "columns": [
+        "canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_tag_aliases",
+      "columns": [
+        "tag_id"
+      ],
+      "target": "hub_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_tag_assignments",
+      "columns": [
+        "tag_id"
+      ],
+      "target": "hub_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_tag_assignments",
+      "columns": [
+        "target_binding_id"
+      ],
+      "target": "hub_entity_bindings",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_tag_parents",
+      "columns": [
+        "child_tag_id"
+      ],
+      "target": "hub_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "hub_tag_parents",
+      "columns": [
+        "parent_tag_id"
+      ],
+      "target": "hub_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "intake_events",
+      "columns": [
+        "substance_id"
+      ],
+      "target": "substances",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "interaction_rules",
+      "columns": [
+        "source_substance_id"
+      ],
+      "target": "substances",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "interaction_targets",
+      "columns": [
+        "rule_id"
+      ],
+      "target": "interaction_rules",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "interaction_targets",
+      "columns": [
+        "target_substance_id"
+      ],
+      "target": "substances",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "macro_items",
+      "columns": [
+        "macro_id"
+      ],
+      "target": "macros",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "macro_items",
+      "columns": [
+        "substance_id"
+      ],
+      "target": "substances",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "people_photos",
+      "columns": [
+        "contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "people_photos",
+      "columns": [
+        "field_id"
+      ],
+      "target": "contact_fields",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_aliases",
+      "columns": [
+        "place_uuid"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_events",
+      "columns": [
+        "place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_geo_metadata",
+      "columns": [
+        "place_uuid"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_geofence_configs",
+      "columns": [
+        "place_uuid"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_links",
+      "columns": [
+        "place_uuid"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_tag_cross_ref",
+      "columns": [
+        "place_uuid"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "place_tag_cross_ref",
+      "columns": [
+        "tag_id"
+      ],
+      "target": "place_tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "prescriptions",
+      "columns": [
+        "substance_id"
+      ],
+      "target": "substances",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "route_distance_cache",
+      "columns": [
+        "destination_place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "route_distance_cache",
+      "columns": [
+        "origin_place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "saved_search_tags",
+      "columns": [
+        "saved_search_id"
+      ],
+      "target": "saved_searches",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "saved_search_tags",
+      "columns": [
+        "tag_id"
+      ],
+      "target": "tags",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "stock_adjustments",
+      "columns": [
+        "substance_id"
+      ],
+      "target": "substances",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "word_entries",
+      "columns": [
+        "session_id"
+      ],
+      "target": "wordpulse_sessions",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "sex_encounters",
+      "columns": [
+        "partner_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "public_id"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "NO ACTION"
+    },
+    {
+      "source": "sex_encounters",
+      "columns": [
+        "luogo_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "NO ACTION"
+    }
+  ],
+  "logical_foreign_keys": [
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "personId"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Contatto associato alla transazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "macroId"
+      ],
+      "target": "finance_macros",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Macro che ha generato la transazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "recurrenceId"
+      ],
+      "target": "finance_recurrences",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Ricorrenza origine dell'occorrenza.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_transactions",
+      "columns": [
+        "person_canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Identita' canonica del contatto; l'ID legacy rimane separato.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_recurrences",
+      "columns": [
+        "personId"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Contatto associato alla ricorrenza.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_recurrences",
+      "columns": [
+        "placeId"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "description": "Luogo della ricorrenza.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_recurrences",
+      "columns": [
+        "targetAccountId"
+      ],
+      "target": "finance_accounts",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Conto destinazione della ricorrenza.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "finance_recurrences",
+      "columns": [
+        "person_canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Contatto canonico associato.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "check_in_attempts",
+      "columns": [
+        "selected_place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "description": "Luogo selezionato durante il check-in.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "check_in_attempts",
+      "columns": [
+        "matched_place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "description": "Luogo riconosciuto durante il check-in.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "check_in_attempt_candidates",
+      "columns": [
+        "place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "description": "Luogo candidato; il nome salvato e' uno snapshot.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "intake_events",
+      "columns": [
+        "prescription_id"
+      ],
+      "target": "prescriptions",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Prescrizione associata alla registrazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "prescriptions",
+      "columns": [
+        "doctor_contact_id"
+      ],
+      "target": "contacts",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Contatto del prescrittore.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "prescriptions",
+      "columns": [
+        "finance_transaction_id"
+      ],
+      "target": "finance_transactions",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Transazione associata alla prescrizione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "prescriptions",
+      "columns": [
+        "doctor_canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Identita' canonica del prescrittore.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "prescriptions",
+      "columns": [
+        "transaction_canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Identita' canonica della transazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "app_state",
+      "columns": [
+        "current_session_id"
+      ],
+      "target": "wordpulse_sessions",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Sessione WordPulse corrente.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "correction_events",
+      "columns": [
+        "original_word_entry_id"
+      ],
+      "target": "word_entries",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Voce originaria corretta.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "correction_events",
+      "columns": [
+        "session_id"
+      ],
+      "target": "wordpulse_sessions",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Sessione WordPulse della correzione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_entries",
+      "columns": [
+        "template_id"
+      ],
+      "target": "quick_event_templates",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Template dell'evento rapido.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_entries",
+      "columns": [
+        "macro_id"
+      ],
+      "target": "quick_event_macros",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Macro che ha generato l'evento rapido.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_entry_field_values",
+      "columns": [
+        "entry_id"
+      ],
+      "target": "quick_event_entries",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Evento rapido proprietario del valore.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_entry_field_values",
+      "columns": [
+        "field_id"
+      ],
+      "target": "quick_event_template_fields",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Definizione del campo compilato.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_entry_tags",
+      "columns": [
+        "entry_id"
+      ],
+      "target": "quick_event_entries",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Evento rapido al quale appartiene il tag.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_macro_actions",
+      "columns": [
+        "macro_id"
+      ],
+      "target": "quick_event_macros",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Macro proprietaria dell'azione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_macro_actions",
+      "columns": [
+        "template_id"
+      ],
+      "target": "quick_event_templates",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Template richiamato dalla macro.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_macro_tags",
+      "columns": [
+        "macro_id"
+      ],
+      "target": "quick_event_macros",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Macro proprietaria dell'associazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_template_fields",
+      "columns": [
+        "template_id"
+      ],
+      "target": "quick_event_templates",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Template proprietario del campo.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "quick_event_template_tags",
+      "columns": [
+        "template_id"
+      ],
+      "target": "quick_event_templates",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Template proprietario dell'associazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "session_tags",
+      "columns": [
+        "session_id"
+      ],
+      "target": "sessions",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Sessione Timer proprietaria dell'associazione.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "snapshot_history",
+      "columns": [
+        "payload_id"
+      ],
+      "target": "snapshot_payloads",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Payload storico deduplicato.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "snapshot_history",
+      "columns": [
+        "base_history_id"
+      ],
+      "target": "snapshot_history",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Record storico precedente per delta.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "hub_entity_bindings",
+      "columns": [
+        "canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Identita' registrata del binding cross-modulo.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "hub_context_members",
+      "columns": [
+        "entity_canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Identita' canonica del membro; in parallelo esiste FK del binding.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "hub_entity_aliases",
+      "columns": [
+        "alias_canonical_id"
+      ],
+      "target": "hub_entities",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Identita' perdente dell'alias, conservata nel registro. Per Luoghi fusi, il registry mantiene lifecycle MERGED e rimanda al luogo conservato; le visite e gli altri riferimenti attivi vengono riallocati.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "hub_activity_log",
+      "columns": [
+        "reverts_activity_id"
+      ],
+      "target": "hub_activity_log",
+      "target_columns": [
+        "id"
+      ],
+      "description": "Evento annullato da questo evento.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "history_audit_log",
+      "columns": [
+        "action_uuid"
+      ],
+      "target": "history_actions",
+      "target_columns": [
+        "action_uuid"
+      ],
+      "description": "Azione della cronologia correlata all'audit.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    },
+    {
+      "source": "sex_encounters",
+      "columns": [
+        "timer_session_id"
+      ],
+      "target": "sessions",
+      "target_columns": [
+        "canonical_id"
+      ],
+      "description": "Sessione Timer canonica; riferimento logico per sopravvivere alla ricostruzione della proiezione Timer.",
+      "enforcement": "not_sql_fk",
+      "navigation": "direct_or_filtered_reverse"
+    }
+  ],
+  "typed_references": [
+    {
+      "source": "place_geofence_transition_log",
+      "columns": ["place_uuid"],
+      "discriminator_columns": ["place_uuid"],
+      "target_contract": "places.uuid or a historical alias for local rules, external catalog ID for osm:* public candidates",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Luogo del geofence. Nelle nuove righe bucket conserva il timestamp con segno invertito. Le righe storiche conservano il numero di intervallo. ENTER, DWELL ed EXIT sono segnali. Risolvere una proposta preserva bucket e registra in created_at il momento della decisione."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": ["namespace"],
+      "discriminator_columns": ["namespace"],
+      "target_contract": "places.collection.v1:<uuid> identifies places.uuid or the retained hub_entity_aliases.alias_canonical_id after a merge",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Explicit collection choice in the profile. The history marker is only effective with archived=1. A batch identifies a reversible offline change."
+    },
+    {
+      "source": "finance_attachments",
+      "columns": ["kind"],
+      "discriminator_columns": ["kind"],
+      "target_contract": "PHOTO_ITEM:<uuid> identifies finance_line_items.uuid within the same transaction; other kinds have no line-item target",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Semantic association encoded in kind; legacy transaction photos are never assigned to product rows."
+    },
+    {
+      "source": "alert_rules",
+      "columns": [
+        "entity_id"
+      ],
+      "discriminator_columns": [
+        "domain",
+        "target_kind"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Destinazione definita dal dominio e dal tipo di trigger."
+    },
+    {
+      "source": "audit_events",
+      "columns": [
+        "entity_id"
+      ],
+      "discriminator_columns": [
+        "entity_type"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Entita' Timer associata all'evento storico."
+    },
+    {
+      "source": "history_actions",
+      "columns": [
+        "entity_id"
+      ],
+      "discriminator_columns": [
+        "action_type"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Record associato all'azione; il tipo dell'azione da solo non garantisce un target univoco."
+    },
+    {
+      "source": "history_audit_log",
+      "columns": [
+        "entity_id"
+      ],
+      "discriminator_columns": [
+        "entity_type"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Entita' oggetto di audit, potenzialmente storica o eliminata."
+    },
+    {
+      "source": "hub_activity_log",
+      "columns": [
+        "entity_id"
+      ],
+      "discriminator_columns": [
+        "module_id",
+        "entity_kind"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Entita' canonica o legacy dell'evento, dipendente dal modulo."
+    },
+    {
+      "source": "hub_activity_log",
+      "columns": [
+        "source_row_key"
+      ],
+      "discriminator_columns": [
+        "source_table"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Record origine tramite tabella+chiave, non FK statica."
+    },
+    {
+      "source": "hub_entities",
+      "columns": [
+        "local_key"
+      ],
+      "discriminator_columns": [
+        "owning_module",
+        "local_table"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Registro canonico: chiave locale della tabella dichiarata dalla riga."
+    },
+    {
+      "source": "hub_sync_known",
+      "columns": [
+        "row_key"
+      ],
+      "discriminator_columns": [
+        "table_name"
+      ],
+      "target_contract": "Runtime table_name+row_key; primary key encoding of table varies",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Row-based sync journal keyed by source table and row key; not an FK to one fixed table."
+    },
+    {
+      "source": "hub_sync_pending",
+      "columns": [
+        "row_key"
+      ],
+      "discriminator_columns": [
+        "table_name"
+      ],
+      "target_contract": "Runtime table_name+row_key; primary key encoding of table varies",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Row-based sync journal keyed by source table and row key; not an FK to one fixed table."
+    },
+    {
+      "source": "notification_state",
+      "columns": [
+        "entity_id"
+      ],
+      "discriminator_columns": [
+        "kind"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Destinazione dipendente dal tipo di notifica."
+    },
+    {
+      "source": "place_links",
+      "columns": [
+        "owner_id"
+      ],
+      "discriminator_columns": [
+        "owner_app",
+        "owner_type"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Proprietario specifico del modulo, non identificabile con una sola tabella SQL. Per Google Timeline, più place ID possono puntare allo stesso places.uuid; la fusione rialloca i link senza cambiare owner_id."
+    },
+    {
+      "source": "since_when_counters",
+      "columns": [
+        "legacy_source_entity_id"
+      ],
+      "discriminator_columns": [
+        "source_entity_type"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Identificatore locale storico per migrazione, non sempre risolvibile."
+    },
+    {
+      "source": "since_when_counters",
+      "columns": [
+        "source_entity_id"
+      ],
+      "discriminator_columns": [
+        "source_entity_type"
+      ],
+      "target_contract": "source-dependent; consult module registry and lifecycle",
+      "navigation": "dispatch_and_reverse_filter",
+      "description": "Sorgente del contatore: tipo+ID, inclusi tombstone."
+    }
+  ],
+  "embedded_references": [
+    {
+      "source": "quick_event_entry_tags",
+      "columns": [
+        "tag_id"
+      ],
+      "container": "snapshot.json",
+      "json_path": "tags[].id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "I tag Timer sono dentro snapshot.tags, non nelle tabelle hub_tags o place_tags."
+    },
+    {
+      "source": "quick_event_macro_tags",
+      "columns": [
+        "tag_id"
+      ],
+      "container": "snapshot.json",
+      "json_path": "tags[].id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "I tag della macro seguono il namespace Timer, non un FK verso hub_tags."
+    },
+    {
+      "source": "quick_event_template_tags",
+      "columns": [
+        "tag_id"
+      ],
+      "container": "snapshot.json",
+      "json_path": "tags[].id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "I tag del template seguono il namespace Timer."
+    },
+    {
+      "source": "session_tags",
+      "columns": [
+        "tag_id"
+      ],
+      "container": "snapshot.json",
+      "json_path": "tags[].id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Il tag della sessione e' nel grafo Timer snapshot.tags."
+    },
+    {
+      "source": "since_when_counters",
+      "columns": [
+        "legacy_tag_ids_json"
+      ],
+      "container": "snapshot.json",
+      "json_path": "tags[].id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Elenco JSON di ID tag Timer legacy; non colonna FK."
+    },
+    {
+      "source": "snapshot",
+      "columns": [
+        "json"
+      ],
+      "container": "snapshot.json",
+      "json_path": "tasks[],tags[],closedSessions[],tagSessions[],timeFenceRules[],chains[]",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Il documento Timer contiene relazioni interne e entita' virtuali, dipendenti da schema JSON/versione."
+    },
+    {
+      "source": "snapshot_history",
+      "columns": [
+        "json"
+      ],
+      "container": "snapshot_history.json",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Snapshot storico completo o delta, non un insieme statico di FK."
+    },
+    {
+      "source": "snapshot_history",
+      "columns": [
+        "delta_json"
+      ],
+      "container": "snapshot_history.delta_json",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Patch JSON storica, riferimenti potenzialmente non correnti."
+    },
+    {
+      "source": "hub_activity_log",
+      "columns": [
+        "before_payload",
+        "after_payload"
+      ],
+      "container": "hub_activity_log.payload",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Snapshot di modifica, riferimenti storici non necessariamente correnti."
+    },
+    {
+      "source": "history_actions",
+      "columns": [
+        "before_json",
+        "after_json"
+      ],
+      "container": "history_actions.payload",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Snapshot azione/stato storico."
+    },
+    {
+      "source": "history_audit_log",
+      "columns": [
+        "before_json",
+        "after_json"
+      ],
+      "container": "history_audit_log.payload",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Snapshot audit, senza garanzia di esistenza del record originale."
+    },
+    {
+      "source": "mutation_events",
+      "columns": [
+        "before_json",
+        "after_json",
+        "context_json"
+      ],
+      "container": "mutation_events.payload",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Gli eventi runtime possono contenere ID nei payload. Per timer.alert.trash_purged, context_json.field_epoch e field_revision devono corrispondere alla revisione corrente di timeFenceRules in hub_snapshot_field_revisions per provare che il cestino è stato svuotato. Per timer.expiry.pending, context_json lega profilo, scadenza e revisione locale alla sessione prima del tentativo di notifica."
+    },
+    {
+      "source": "hub_saved_tag_filters",
+      "columns": [
+        "query_json"
+      ],
+      "container": "hub_saved_tag_filters.query_json",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Filtri serializzati e riferimenti a tag."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='soldi.banking.v1'].json.reconciliation",
+      "json_path": "account_links.{bank_account_id}",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "L'ID del conto bancario esterno (chiave) punta a finance_accounts.id (valore). Conti locali mancanti sono ricreati prima di ripristinare il collegamento; non e' una FK SQLite."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace LIKE 'soldi.banking.raw.v1.%'].json",
+      "json_path": "transaction_ids[]",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "ID opaco del movimento bancario, allineato alla riga in payload_json.transactions[] o al dettaglio originale. La coppia account_id e ID identifica il movimento nella cache; accepted_suggestions e matched_transactions nel documento soldi.banking.v1.json.reconciliation risolvono finance_transactions.uuid. Le carte osservate sono raggruppate per banca e suffisso disponibile. Nessuna FK SQL."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='places.automatic-tags.v1'].json",
+      "json_path": "$.* (keys)",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Per ciascun places.uuid la lista delle proposte già considerate evita di riapplicare un tag rimosso o rinominato. Le assegnazioni effettive sono nei tag condivisi."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='places.automatic-radius.v1'].json",
+      "json_path": "$.* (keys)",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Per ciascun places.uuid il valore positivo indica l’ultimo raggio automatico in metri. Zero preserva la scelta manuale."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='places.geofence.learning.v1'].json",
+      "json_path": "zones[].placeId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento a places.uuid per la zona di correzione locale; un luogo eliminato o fuso rende la regola orfana e non applicabile."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='places.geofence.learning.v1'].json",
+      "json_path": "exitHold.placeId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento a places.uuid del check-out annullato."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='places.geofence.learning.v1'].json",
+      "json_path": "exitHold.sessionUuid",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Identita' di gruppo place_events.session_uuid, non sessioni Timer; valida soltanto per la visita riaperta con Undo."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "shipments[].orderId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento facoltativo a orders[].id nello stesso profilo e documento."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "shipments[].placeId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento facoltativo a places.uuid. Può essere orfano dopo cancellazione o ripristino."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "orders[].payments[]",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento a finance_transactions.uuid. I collegamenti non mutano il libro mastro."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "orders[].products[]",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento a finance_line_items.uuid. Il movimento padre si risolve via finance_line_items.transactionId."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "shipments[].statusEventId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Punta a events[].id nella stessa spedizione. Evento che ha fissato lo stato corrente e da cui decorre il promemoria di disponibilità."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "shipments[].etaEventId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Punta a events[].id nella stessa spedizione. Evento Gmail che sostiene la data di consegna stimata corrente."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "shipments[].deadlineEventId",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Punta a events[].id nella stessa spedizione. Evento Gmail che sostiene la scadenza di ritiro corrente."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "notified[]",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Conferma registrata. La chiave spedizione/tipo/versione identifica shipments[].id nel profilo. Per pickup la versione è events[].id della spedizione, per eta, 48h e 24h è una data."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='shipments.v1'].json",
+      "json_path": "attemptedReminders[]",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Tentativo registrato prima della richiesta ad Android, senza conferma. La chiave spedizione/tipo/versione identifica shipments[].id nel profilo. Per pickup la versione è events[].id della spedizione, per eta, 48h e 24h è una data."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='sesso.draft.v1'].json",
+      "json_path": "encounter",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "UUID del record sex_encounters.id in modifica (facoltativo)."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='sesso.draft.v1'].json",
+      "json_path": "form.values.partner_id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento al contatto contacts.public_id."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='sesso.draft.v1'].json",
+      "json_path": "form.values.luogo_id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento al luogo places.uuid."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='sesso.draft.v1'].json",
+      "json_path": "form.values.timer_session_id",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Riferimento logico a sessions.canonical_id."
+    }
+  ],
+  "reviewed_columns": {
+    "backup_metadata.app_id": {
+      "kind": "namespace",
+      "explanation": "Android application package identifier."
+    },
+    "contacts.public_id": {
+      "kind": "identity",
+      "explanation": "Stable public contact identity."
+    },
+    "finance_chains.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "finance_line_items.uuid": {
+      "kind": "identity",
+      "explanation": "Stable ID of this purchased line, not a reference."
+    },
+    "finance_photo_index.modelId": {
+      "kind": "namespace",
+      "explanation": "Visual model identifier, not a domain row."
+    },
+    "finance_photo_index.sourceRef": {
+      "kind": "provider",
+      "explanation": "Photo source reference/provenance, not a PH table foreign key."
+    },
+    "finance_products.uuid": {
+      "kind": "identity",
+      "explanation": "Stable ID of this product, not a reference."
+    },
+    "finance_tags.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "finance_titles.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "finance_transactions.occurrenceKey": {
+      "kind": "correlation",
+      "explanation": "Recurrence occurrence discriminator, not a table key by itself."
+    },
+    "finance_transactions.uuid": {
+      "kind": "identity",
+      "explanation": "Stable transaction ID."
+    },
+    "history_actions.action_uuid": {
+      "kind": "identity",
+      "explanation": "Stable action identifier, targeted by audit records."
+    },
+    "history_actions.session_uuid": {
+      "kind": "correlation",
+      "explanation": "Logical grouping of place events/actions."
+    },
+    "history_audit_log.audit_uuid": {
+      "kind": "identity",
+      "explanation": "Stable audit record identifier."
+    },
+    "history_audit_log.session_uuid": {
+      "kind": "correlation",
+      "explanation": "Place check-in action grouping, not a Timer session FK."
+    },
+    "hub_activity_log.detail_key": {
+      "kind": "scalar",
+      "explanation": "Name of a changed attribute."
+    },
+    "hub_activity_log.group_id": {
+      "kind": "correlation",
+      "explanation": "Groups recorded user actions."
+    },
+    "hub_activity_log.module_id": {
+      "kind": "namespace",
+      "explanation": "Module code, not a row in a modules table."
+    },
+    "hub_context_type_fields.accepted_module_id": {
+      "kind": "namespace",
+      "explanation": "Allowed module namespace, not a table FK."
+    },
+    "hub_context_type_fields.field_id": {
+      "kind": "identity",
+      "explanation": "Identifier of this context-type field within its context; not a foreign key."
+    },
+    "hub_entity_bindings.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "hub_entity_bindings.module_id": {
+      "kind": "namespace",
+      "explanation": "Module code used as part of a typed binding."
+    },
+    "hub_external_identities.external_id": {
+      "kind": "provider",
+      "explanation": "External provider ID paired with system and scope."
+    },
+    "hub_external_identities.external_id_normalized": {
+      "kind": "provider",
+      "explanation": "Normalized external ID paired with system and scope."
+    },
+    "intake_events.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "intake_events.tap_group_id": {
+      "kind": "correlation",
+      "explanation": "Groups taps recorded during the same action."
+    },
+    "interaction_rules.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "macros.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "people_photos.reference": {
+      "kind": "provider",
+      "explanation": "Original photo reference, not a domain-record FK."
+    },
+    "place_events.event_uuid": {
+      "kind": "identity",
+      "explanation": "Stable identity of the place event."
+    },
+    "place_events.session_uuid": {
+      "kind": "correlation",
+      "explanation": "Groups place ENTER/EXIT events, not a foreign key to Timer sessions."
+    },
+    "prescriptions.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "quick_event_entries.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "quick_event_macros.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "quick_event_templates.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "saved_searches.public_id": {
+      "kind": "identity",
+      "explanation": "Stable saved search identity."
+    },
+    "sessions.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "settings.key": {
+      "kind": "scalar",
+      "explanation": "Application preference name, not a row reference."
+    },
+    "since_when_counters.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "since_when_migration_state.key": {
+      "kind": "scalar",
+      "explanation": "Migration state variable name, not a row reference."
+    },
+    "substances.canonical_id": {
+      "kind": "identity",
+      "explanation": "Canonical identity of this record. It can be resolved through hub_entities when registered; not an enforced FK."
+    },
+    "sync_meta.key": {
+      "kind": "scalar",
+      "explanation": "Timer synchronization metadata key."
+    },
+    "sync_queue.sync_id": {
+      "kind": "correlation",
+      "explanation": "Timer synchronization operation ID; not a domain-row key."
+    },
+    "sync_shadow.sync_id": {
+      "kind": "correlation",
+      "explanation": "Timer synchronization shadow key, paired by sync_id rather than a formal FK."
+    },
+    "sex_encounters.sesh_id": {
+      "kind": "legacy",
+      "explanation": "Riferimento del CSV storico; destinazione non confermata e non associata automaticamente a una tabella PH."
+    },
+    "sex_encounters.orgia_id": {
+      "kind": "legacy",
+      "explanation": "Riferimento del CSV storico; destinazione non confermata e non associata automaticamente a una tabella PH."
+    },
+    "sex_encounters.cruising_id": {
+      "kind": "legacy",
+      "explanation": "Riferimento del CSV storico; destinazione non confermata e non associata automaticamente a una tabella PH."
+    }
+  },
+  "runtime_tables": {
+    "hub_activity_undo_context": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/HubActivityCapture.kt",
+      "description": "Undo context original_activity_id can resolve hub_activity_log.id while in transaction.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_git_applied_patches": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/gitdata/GitDataTracking.kt",
+      "description": "Receipts for applied Git patches; not a PH FK.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_git_edit_context": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/HubActivityCapture.kt",
+      "description": "Transaction scoped edit context, not navigable domain data.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_git_events": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/gitdata/GitDataTracking.kt",
+      "description": "Legacy raw edits; table_name+row_key is a dynamic row address.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_git_history_field_stats": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/gitdata/GitHistoryStore.kt",
+      "description": "Derived per-row field statistics; table_name+row_key+column_name are not static FKs.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_git_history_index": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/gitdata/GitHistoryStore.kt",
+      "description": "Derived history index; table_name+row_key refer to a historical source row.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_git_pending": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/gitdata/GitDataTracking.kt",
+      "description": "Legacy Git/export coalescing bookkeeping, table_name not a domain FK.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_history_archived_events": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/history/ArchivedHistoryStore.kt",
+      "description": "Archive of historical event payloads as blobs; no stable row FK from payload.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_history_archived_objects": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/history/ArchivedHistoryStore.kt",
+      "description": "Content-addressed historical payload blobs.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_local_changes": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/history/LocalHistoryStore.kt",
+      "description": "Local mutations with table_name and before_key/after_key dynamic references.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "hub_snapshot_field_revisions": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/history/SnapshotFieldRevisions.kt",
+      "description": "Snapshot JSON field revision tracking.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "notification_history": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/notificationhistory/NotificationHistoryStore.kt",
+      "description": "PH-owned notification operational events; emission_id correlates an attempt, its result and observed Android events. entity_kind/entity_id are optional domain-provided typed historical references, not foreign keys.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "mutation_events": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/mutationevents/MutationEventStore.kt",
+      "description": "Semantic mutation journal; entity_type/entity_id and entity_kind/canonical_id identify typed targets. For timer.expiry.* from timer_expiry_runtime, entity_id records the local sessions.id in that profile. Use transaction_id to correlate the pending event with its outcome. The session may have changed or disappeared.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "personalhub_backup_finance_chunks": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/FinanceAttachmentBackup.kt",
+      "description": "Optional backup chunks; id references personalhub_backup_finance_files.id by SQL FK.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "personalhub_backup_finance_files": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/FinanceAttachmentBackup.kt",
+      "description": "Optional backup table; id references finance_attachments.id by SQL FK.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "place_check_in_counts": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/PlaceCheckInCounts.kt",
+      "description": "Derived per-place totals of CHECK_IN rows, maintained in the same transaction as place_events. Zero for unvisited places.",
+      "scope": "optional_runtime_in_personalhub_db"
+    },
+    "personalhub_backup_profile": {
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/DatabaseVault.kt",
+      "description": "Backup profile metadata, optional in exported snapshots.",
+      "scope": "optional_runtime_in_personalhub_db"
+    }
+  },
+  "runtime_sql_foreign_keys": [
+    {
+      "source": "place_check_in_counts",
+      "columns": [
+        "place_id"
+      ],
+      "target": "places",
+      "target_columns": [
+        "uuid"
+      ],
+      "optional": true
+    },
+    {
+      "source": "personalhub_backup_finance_files",
+      "columns": [
+        "id"
+      ],
+      "target": "finance_attachments",
+      "target_columns": [
+        "id"
+      ],
+      "optional": true
+    },
+    {
+      "source": "personalhub_backup_finance_chunks",
+      "columns": [
+        "id"
+      ],
+      "target": "personalhub_backup_finance_files",
+      "target_columns": [
+        "id"
+      ],
+      "optional": true
+    }
+  ],
+  "generated_table_families": [
+    {
+      "pattern": "hub_history_fts_*",
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/capsules/history/HistorySearchIndex.kt",
+      "role": "FTS4 indexes and shadow tables, not domain entities"
+    },
+    {
+      "pattern": "room_master_table",
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/PersonalHubDatabase.kt",
+      "role": "Room internal schema metadata"
+    },
+    {
+      "pattern": "android_metadata",
+      "source_file": "core/database/src/main/java/com/gernalix/personalhub/core/database/PersonalHubDatabase.kt",
+      "role": "Android/SQLite locale metadata"
+    }
+  ],
+  "auxiliary_databases": [
+    {
+      "filename": "notifications.sqlite",
+      "relationship": "Separate optional archive. Only explicit profile-scoped identity and conversation mappings reference PH contacts. Recurring text uses the local search index and creates no cross-file relationship.",
+      "source_file": "feature/notifications/src/main/java/com/gernalix/personalhub/notifications/capsules/archive/NormalizedArchive.kt"
+    }
+  ],
+  "sample_observation": {
+    "file": "personalhub-2026-11-18-1619.db",
+    "room_version": 28,
+    "table_count": 178,
+    "non_room_table_count": 76,
+    "non_fts_nonroom_tables": [
+      "android_metadata",
+      "hub_activity_undo_context",
+      "hub_git_applied_patches",
+      "hub_git_edit_context",
+      "hub_git_events",
+      "hub_git_history_field_stats",
+      "hub_git_history_index",
+      "hub_git_pending",
+      "mutation_events",
+      "personalhub_backup_profile",
+      "room_master_table"
+    ],
+    "fts_tables_count": 65,
+    "views": [
+      {
+        "name": "export_audit_events_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_integrity_stats_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_quick_event_entries_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_quick_event_macros_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_quick_event_template_fields_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_quick_event_templates_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_sessions_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_snapshot_history_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_snapshot_payloads_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_snapshot_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "export_ui_prefs_mirror_utc_z",
+        "status_in_sample": "queryable"
+      },
+      {
+        "name": "v_health_ai_evidence",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_journal",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_measurement_turnaround",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_measurements",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_sample_measurements",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_sample_turnaround",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_samples",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_timeline",
+        "status_in_sample": "invalid_missing_historical_source"
+      },
+      {
+        "name": "v_health_turnaround_stats",
+        "status_in_sample": "invalid_missing_historical_source"
+      }
+    ]
+  },
+  "interpretation_limits": [
+    "Logical references are descriptive and cannot be declared as SQLite FOREIGN KEY safely without checking historical values, deletion semantics, and Android migration.",
+    "Typed references require resolving type/kind plus ID; SQLite FK declarations alone cannot model them.",
+    "Snapshot JSON and archived event blobs may contain versioned references requiring specialized parsing.",
+    "This catalog makes no claim that Datasette automatically recognizes logical/JSON relations: those require custom rendering/plugin metadata.",
+    "All live rows may be deleted, tombstoned or stale, so a link is conditional on current target existence.",
+    "snapshot_json_links were identified from the structure of one schema-28 exported snapshot; optional arrays and historical variants must be handled conditionally."
+  ],
+  "snapshot_json_links": [
+    {
+      "source": "snapshot.json.tasks[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.lifePeriods[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.timeFenceRules[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.tagSessions[].tagId",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.tagParents[].childId",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.tagParents[].parentId",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.chronologySessions[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.runningSessions[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventTemplates[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventEntries[].tagIds",
+      "target": "snapshot.json.tags[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventEntries[].templateId",
+      "target": "snapshot.json.quickEventTemplates[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventEntries[].macroId",
+      "target": "snapshot.json.quickEventMacros[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventFieldDefinitions[].templateId",
+      "target": "snapshot.json.quickEventTemplates[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventFieldValues[].entryId",
+      "target": "snapshot.json.quickEventEntries[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.quickEventFieldValues[].fieldId",
+      "target": "snapshot.json.quickEventFieldDefinitions[].id",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    },
+    {
+      "source": "snapshot.json.tags[].restoreSessionIds",
+      "target": "snapshot.json.closedSessions[].sessionId",
+      "evidence": "schema-28 sample JSON shape",
+      "navigation": "requires_JSON_extraction_and_ID_matching"
+    }
+  ]
+}

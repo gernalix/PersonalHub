@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/atlas/atlas.css">{% endblock %}
+{% block content %}
+<section class="at-view"><header class="at-head"><div><h1>Spazio SQLite</h1><p>Dimensione fisica dello snapshot · {{ size(db_size) }}</p></div><a href="{{ ctx.url('gallery') }}">Contabilità immagini →</a></header>
+{% if error %}<p role="status">{{ error }}</p>{% endif %}
+<div class="at-controls"><label>Misura <select id="at-measure"><option value="physical">Pagine fisiche SQLite</option><option value="logical">BLOB logici nelle tabelle dati</option></select></label>
+<label>Gruppo <select id="at-group"><option value="">Tutti</option></select></label></div>
+<div id="at-tree" aria-label="Treemap dell’occupazione"></div>
+<p id="at-selection" aria-live="polite">Seleziona un rettangolo per il dettaglio.</p>
+<p>Le pagine fisiche includono tabelle, indici, overflow e spazio inutilizzato. La vista BLOB misura la lunghezza logica dei valori nelle tabelle dati. Le due viste condividono byte e hanno totali separati.</p>
+{% for items,title in [(physical,'Pagine fisiche'),(logical,'BLOB logici')] %}
+<details><summary>{{ title }} · {{ size(items|sum(attribute='size')) }}</summary><table><thead><tr><th>Struttura</th><th>Gruppo</th><th>Dimensione</th><th>Spazio inutilizzato nelle pagine</th></tr></thead><tbody>
+{% for x in items %}<tr><td>{% if x.name in ctx.schema %}<a href="{{ ctx.url('table',table=x.name) }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}</td><td>{{ x.group }}</td><td>{{ size(x.size) }}</td><td>{{ size(x.unused) if x.unused is defined else '—' }}</td></tr>{% endfor %}</tbody></table></details>{% endfor %}
+<script id="at-space-data" type="application/json">{{ dict(physical=physical,logical=logical)|tojson }}</script>
+</section>{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/atlas/d3-hierarchy/d3-hierarchy.min.js" defer></script><script src="/static/atlas/space.js" defer></script>{% endblock %}

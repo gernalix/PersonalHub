@@ -1,0 +1,94 @@
+name: Android instrumentation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'tools/run_ci_instrumentation.sh'
+      - 'tools/android_connected_test_gate.py'
+      - 'tools/configure_ci_emulator.py'
+      - '.github/workflows/android-instrumentation-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'tools/run_ci_instrumentation.sh'
+      - 'tools/android_connected_test_gate.py'
+      - 'tools/configure_ci_emulator.py'
+      - '.github/workflows/android-instrumentation-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-instrumentation-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instrumentation:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check instrumentation selectors and failure handling
+        run: PYTHONPATH=tools python3 -m unittest test_run_ci_instrumentation
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK
+        run: bash tools/ci_android_sdk.sh
+      - name: Prepare the isolated app and library test packages
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=2 \
+            :app:assembleQa :app:assembleQaAndroidTest \
+            :feature:luoghi:assembleDebugAndroidTest \
+            :feature:multitimetracker:assembleDebugAndroidTest \
+            :core:database:assembleDebugAndroidTest \
+            -Ppersonalhub.testBuildType=qa -Ppersonalhub.cloudQa=true -Ppersonalhub.cloudQaX86=true
+      - name: Enable hardware acceleration for this runner user
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+      - name: Run synthetic tests on Android 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
+          disable-animations: true
+          script: timeout --signal=TERM --kill-after=2m 65m bash tools/run_ci_instrumentation.sh

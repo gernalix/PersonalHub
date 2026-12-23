@@ -1,0 +1,15 @@
+Raccogli i tuoi dati personali in PersonalHub: timer e sessioni, persone, luoghi, promemoria, finanze e cronologia ricercabile.
+
+Avvia e rivedi attività cronometrate, registra luoghi, gestisci transazioni personali e trova dati collegati tra i moduli. Gli esercizi facoltativi di WordPulse offrono un contesto personale sulle prestazioni di digitazione. Il contesto sul sonno da Health Connect è facoltativo e richiede il tuo permesso: le stime non sono consigli medici né diagnosi.
+
+L’archivio notifiche facoltativo consente di cercare le notifiche osservate sul dispositivo e consultare conversazioni ricostruite. Decidi tu se attivare l’accesso alle notifiche nelle impostazioni Android. Android può nascondere o omettere contenuti: non è un backup completo dei messaggi.
+
+I dati principali sono conservati sul dispositivo. Controlli importazioni, esportazioni e le eventuali destinazioni configurate per backup automatici o Git Data. I file esportati possono contenere informazioni sensibili: proteggi le destinazioni che scegli.
+
+Posizione, accesso alle notifiche e accesso al sonno sono facoltativi e gestibili nelle impostazioni Android. Le funzioni online, come la ricerca di luoghi e percorsi, richiedono una connessione e inviano ai fornitori i parametri necessari alla richiesta. Le integrazioni facoltative per banche e abbonamenti richiedono configurazione o autorizzazione.
+
+La versione Google Play non richiede la posizione in background né l’accesso al registro chiamate. Alcune automazioni in background della versione privata non sono disponibili nella versione Play.
+
+Le funzioni locali principali non richiedono un account cloud PersonalHub. Non sono inclusi SDK pubblicitari.
+
+Puoi registrare assunzioni, scorte e promemoria in base alle regole che inserisci. PersonalHub non è un dispositivo medico e non serve a diagnosticare, trattare, curare o prevenire condizioni mediche. Per le decisioni sulla tua salute, rivolgiti a un professionista sanitario.

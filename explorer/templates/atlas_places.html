@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/atlas/leaflet/leaflet.css"><link rel="stylesheet" href="/static/atlas/atlas.css">{% endblock %}
+{% block content %}
+<section class="at-view"><header class="at-head"><div><h1>Mappa dei luoghi</h1><p>{{ markers|length }} luoghi con coordinate · Carta geografica locale Natural Earth</p></div></header>
+{% if not available_places %}<p>La tabella Places con coordinate è assente.</p>{% endif %}{% if not available %}<p>Il registro place_events è assente. Le frequenze disponibili possono essere incomplete.</p>{% endif %}
+<form class="at-controls" action="{{ ctx.url('places') }}"><label>Periodo dal<input type="date" name="from" value="{{ p.get('from','') }}"></label><label>al<input type="date" name="to" value="{{ p.get('to','') }}"></label>
+<label>Confronta dal<input type="date" name="bfrom" value="{{ p.get('bfrom','') }}"></label><label>al<input type="date" name="bto" value="{{ p.get('bto','') }}"></label>
+<button>Applica</button><a href="{{ ctx.url('places') }}">Ripristina</a></form>
+<div class="at-controls"><label>Centra un luogo<input type="search" id="at-find" list="at-names" placeholder="Nome o indirizzo"></label><datalist id="at-names">{% for m in markers %}<option value="{{ m.name }}"></option>{% endfor %}</datalist><button type="button" id="at-go">Centra</button>
+<label>Categoria<select id="at-category"><option value="">Tutte</option>{% for cat in categories %}<option>{{ cat }}</option>{% endfor %}</select></label>
+<label>Scala dei cerchi<input id="at-scale" type="range" min="0.6" max="2" value="1" step="0.1"></label>
+<label><input type="checkbox" id="at-cluster" checked> Raggruppa</label><label><input type="checkbox" id="at-heat"> Heatmap visite</label></div>
+<div id="at-map" role="region" aria-label="Carta interattiva dei luoghi"></div>
+<p id="at-map-status" aria-live="polite"></p>
+{% if route|length>1 %}<details id="at-sequence"><summary>Sequenza cronologica delle visite</summary><p>I segmenti uniscono i luoghi visitati in ordine di inizio. La geometria del tragitto reale è sconosciuta.</p><button id="at-play" type="button">Riproduci</button>
+<label>Visita <input type="range" id="at-step" min="0" max="{{ route|length-1 }}" value="0"></label><output id="at-time"></output></details>{% endif %}
+<p>L’area dei cerchi cresce con il numero di visite iniziate nel periodo UTC. I cerchi vuoti indicano zero visite nel periodo. Le categorie derivano dai tag Places. La carta locale indica coste e confini, senza dettaglio stradale.</p>
+<details open><summary>Luoghi più frequentati</summary><div class="at-scroll"><table><thead><tr><th>Luogo</th><th>Visite</th>{% if compare %}<th>Confronto</th><th>Variazione</th>{% endif %}<th>Ultima nel periodo (UTC)</th><th>Registro</th></tr></thead><tbody>
+{% for idx in ranked %}{% set m=markers[idx] %}<tr data-idx="{{ idx }}"><td><button class="at-link" type="button" data-center="{{ idx }}">{{ m.name }}</button></td><td><a href="{{ m.visits }}">{{ m.count }}</a></td>{% if compare %}<td>{{ m.previous }}</td><td>{{ '%+d'|format(m.count-m.previous) }}</td>{% endif %}<td>{{ m.last }}</td><td><a href="{{ m.url }}">{{ m.status }}</a>{% if m.incomplete %} · {{ m.incomplete }} anomalie{% endif %}</td></tr>{% endfor %}</tbody></table></div></details>
+{% if unmapped %}<details><summary>{{ unmapped|length }} luoghi privi di coordinate valide</summary><ul>{% for m in unmapped %}<li><a href="{{ m.url }}">{{ m.name }}</a></li>{% endfor %}</ul></details>{% endif %}
+<script id="at-map-data" type="application/json">{{ dict(markers=markers,route=route)|tojson }}</script>
+</section>{% endblock %}
+{% block scripts %}{{ super() }}{% for path in ['leaflet/leaflet.js','leaflet.markercluster/leaflet.markercluster.js','leaflet.heat/leaflet-heat.js','topojson-client/topojson-client.min.js','map.js'] %}<script src="/static/atlas/{{ path }}" defer></script>{% endfor %}{% endblock %}

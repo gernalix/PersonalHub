@@ -1,0 +1,19 @@
+{% extends "insight_base.html" %}
+{% block content %}
+<h1>Query visuale</h1>
+<form class="ix-form" action="{{ ctx.url('query') }}"><label>Tabella di partenza <select name="table">{% for t in tables %}<option {% if table==t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label><button>Apri tabella</button></form>
+{% if table %}
+{% if joins %}<form class="ix-form" action="{{ ctx.url('query') }}"><input type="hidden" name="table" value="{{ table }}">
+<label>Relazione verificata <select name="join"><option value="">Solo tabella di partenza</option>{% for i,label in joins %}<option value="{{ i }}" {% if p.get('join')==i %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button>Configura colonne</button></form>
+{% else %}<p>Il catalogo e lo schema non indicano JOIN dirette per questa tabella.</p>{% endif %}
+<form action="{{ ctx.url('query') }}"><input type="hidden" name="table" value="{{ table }}"><input type="hidden" name="join" value="{{ p.get('join','') }}">
+<div class="ix-form">{% for n in range(1,5) %}<label>Colonna {{ n }} <select name="field{{ n }}"><option value="">—</option>{% for f in candidates %}<option {% if n<=fields|length and f==fields[n-1] %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></label>{% endfor %}</div>
+<div class="ix-form"><label>Filtro <select name="filter"><option value="">Tutte le righe</option>{% for f in candidates %}<option {% if f==filter_field %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></label>
+<label>Condizione <select name="op">{% for k,label in operators.items() %}<option value="{{ k }}" {% if k==op %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Valore <input name="value" value="{{ p.get('value','') }}"></label><label>Ordina per <select name="sort">{% for f in candidates %}<option {% if f==sort %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></label><label>Ordine <select name="direction"><option value="ASC">Crescente</option><option value="DESC" {% if direction=='DESC' %}selected{% endif %}>Decrescente</option></select></label>
+<button>Esegui</button><a href="{{ ctx.url('query',table=table) }}">Ripristina</a></div></form>
+<details><summary>SQL generato e parametri</summary><pre>{{ sql }}</pre><p>{{ args|join(' · ') }}</p></details>
+<div class="ix-scroll"><table><thead><tr><th>Origine</th>{% for f in fields %}<th>{{ f }}</th>{% endfor %}</tr></thead><tbody>
+{% for r in records %}<tr><td>{% if r.url %}<a href="{{ r.url }}">Record</a>{% endif %} {% if r.joined %}<a href="{{ r.joined }}">Collegato</a>{% endif %}</td>{% for v in r['values'] %}<td>{{ v }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ fields|length+1 }}">Nessuna corrispondenza.</td></tr>{% endfor %}
+</tbody></table></div>{{ pager(links) }}{% endif %}
+{% endblock %}

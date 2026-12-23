@@ -1,0 +1,84 @@
+name: Unsigned Play checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'tools/*play*.py'
+      - 'tools/*signing*.py'
+      - 'fastlane/**'
+      - 'docs/PRIVACY_POLICY.md'
+      - '.github/workflows/play-store-preflight.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'tools/*play*.py'
+      - 'tools/*signing*.py'
+      - 'fastlane/**'
+      - 'docs/PRIVACY_POLICY.md'
+      - '.github/workflows/play-store-preflight.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-store-preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  play-preflight:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK
+        run: bash tools/ci_android_sdk.sh
+      - name: Test Play validation and listing assets
+        env:
+          PYTHONPATH: tools
+        run: |
+          python3 -m unittest test_check_play_listing test_check_play_manifest test_signing_credentials test_build_play_apks
+          python3 tools/check_play_listing.py
+      - name: Build an unsigned bundle and check Play lint
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --console=plain \
+            :app:processPlayMainManifest :app:lintPlay :app:bundlePlay \
+            -Ppersonalhub.allowUnsignedPlayBundle=true
+      - name: Check the merged Play manifest and native library alignment
+        run: |
+          python3 tools/check_play_manifest.py
+          python3 tools/check_play_bundle.py

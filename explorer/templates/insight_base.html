@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/insights.css">{% endblock %}
+{% macro pager(links, label='Pagine') %}
+{% if links and (links[0] or links[1]) %}<nav class="ix-nav" aria-label="{{ label }}">
+{% if links[0] %}<a href="{{ links[0] }}">← Precedenti</a>{% endif %}
+{% if links[1] %}<a href="{{ links[1] }}">Successive →</a>{% endif %}</nav>{% endif %}
+{% endmacro %}
+{% macro change_table(diff) %}
+<div class="ix-scroll"><table><thead><tr><th>Campo</th><th>Prima</th><th>Dopo</th></tr></thead><tbody>
+{% for c,a,b in diff %}<tr><th>{{ c }}</th><td>{{ a }}</td><td>{{ b }}</td></tr>{% endfor %}</tbody></table></div>
+{% endmacro %}

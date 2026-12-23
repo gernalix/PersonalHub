@@ -1,0 +1,12 @@
+{% extends "insight_base.html" %}
+{% block content %}
+<h1>Calendario annuale</h1>
+<form class="ix-form" action="{{ ctx.url('heatmap') }}"><label>Anno <input type="number" min="2" max="9998" name="year" value="{{ year }}"></label>
+<label>Metrica <select name="metric">{% for k,v in metrics.items() %}<option value="{{ k }}" {% if k==metric %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+{% if currencies %}<label>Valuta per le uscite <select name="currency">{% for c in currencies %}<option {% if c==currency %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>{% endif %}
+<button>Mostra</button><a href="{{ ctx.url('heatmap') }}">Ripristina</a></form>
+<p>{{ metrics[metric] }} · {{ year }} · Totale {{ '%.2f'|format(total) if metric in ['hours','spend'] else total }} {{ currency if metric=='spend' and currency else '' }} · Massimo giornaliero {{ '%.2f'|format(peak) if metric in ['hours','spend'] else peak }}. Seleziona un giorno per aprire la timeline.</p>
+{% if note %}<p>{{ note }}</p>{% endif %}
+<div class="ix-year">{% for name,cells in months %}<section><h2>{{ name }}</h2><div class="ix-month">{% for weekday in ['L','M','M','G','V','S','D'] %}<span aria-hidden="true">{{ weekday }}</span>{% endfor %}
+{% for cell in cells %}{% if cell %}<a class="ix-i{{ cell[2] }}" aria-label="{{ cell[0] }} · {{ metrics[metric] }} {{ cell[3] }}" title="{{ cell[0] }} · {{ cell[3] }}" href="{{ ctx.url('day',date=cell[0]) }}">{{ cell[1] }}</a>{% else %}<span></span>{% endif %}{% endfor %}</div></section>{% endfor %}</div>
+{% endblock %}

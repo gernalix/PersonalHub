@@ -1,0 +1,3 @@
+{% extends "semantic_base.html" %}
+{% block content %}<h1>Collegamento persistente</h1><h2>{{result.state}}</h2><p>{{kind}}</p><ol>{% for cid in result.chain %}<li><code>{{cid}}</code></li>{% endfor %}</ol>
+{% if result.url %}<p><a href="{{result.url}}">Apri il record risolto →</a></p>{% endif %}{% if result.row %}<a href="{{ctx.row_url('hub_entities',[result.row['canonical_id']])}}">Apri la voce del registro</a>{% endif %}{% endblock %}

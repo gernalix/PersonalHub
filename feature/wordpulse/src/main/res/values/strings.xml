@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="word_save_failed">Could not save “%1$s”.</string>
+    <string name="word_save_pending_others">Other unsaved words (%1$d)</string>
+    <string name="word_save_retry">Retry</string>
+    <string name="word_save_discard">Discard</string>
+    <string name="word_edit_deferred">Word to edit “%1$s”</string>
+    <string name="word_edit_wait_for_empty">Save or clear the current text to resume editing.</string>
+    <string name="word_edit_resume">Resume editing</string>
+    <string name="app_name">WordPulse</string>
+    <string name="capture_hint">only lowercase letters a-z</string>
+    <string name="dismiss_alert">Dismiss alert</string>
+    <string name="edit_last_submission">Edit</string>
+    <string name="pvt_saving">Saving vigilance test…</string>
+    <string name="pvt_save_failed">Could not save this test. The result is available to retry.</string>
+    <string name="pvt_retry_save">Retry save</string>
+    <string name="pvt_discard">Discard result</string>
+</resources>

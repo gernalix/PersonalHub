@@ -1,0 +1,71 @@
+name: Architecture and data model
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'docs/DATABASE_RELATIONS.*'
+      - 'docs/CAPSULE_BOUNDARIES.md'
+      - 'tools/check_*.py'
+      - 'tools/test_database_relations.py'
+      - '.github/workflows/architecture-boundaries.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'benchmark/**'
+      - 'contracts/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'gradle/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'lint.xml'
+      - 'NV.txt'
+      - 'tools/ci_android_sdk.sh'
+      - 'docs/DATABASE_RELATIONS.*'
+      - 'docs/CAPSULE_BOUNDARIES.md'
+      - 'tools/check_*.py'
+      - 'tools/test_database_relations.py'
+      - '.github/workflows/architecture-boundaries.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-boundaries-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  architecture:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify module boundaries
+        run: python3 tools/check_architecture_boundaries.py
+      - name: Verify database relationships
+        run: python3 tools/check_database_relations.py
+      - name: Test the schema checks
+        env:
+          PYTHONPATH: tools
+        run: python3 -m unittest test_database_relations

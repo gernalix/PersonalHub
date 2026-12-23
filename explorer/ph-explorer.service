@@ -1,0 +1,14 @@
+[Unit]
+Description=PH Explorer · archivio SQLite locale
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/PersonalHub
+ExecStart=/usr/bin/python3 -B -m explorer.app serve
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

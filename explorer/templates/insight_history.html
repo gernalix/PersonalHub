@@ -1,0 +1,13 @@
+{% extends "insight_base.html" %}
+{% block content %}<h1>Cronologia del record</h1>
+{% if not valid %}<p>Apri la cronologia dalla scheda di un record.</p>{% else %}
+<p><a href="{{ record }}">Scheda {{ table }}</a> {% if identity %}· {{ identity|join(' / ') }}{% endif %}</p>
+<h2>Modifiche registrate da PH</h2><p>La provenienza distingue le registrazioni dello stesso intervento in archivi diversi. I valori disponibili dipendono dal formato del registro. Il collegamento apre la voce originale.</p>
+{% for e in events %}<details><summary>{{ e.time or 'Data sconosciuta' }} · {{ e.op }} · {{ e.journal }}</summary>
+<p><a href="{{ e.url }}">Voce originale</a> · {{ e.source }}</p><dl><dt>Prima</dt><dd><pre>{{ e.before }}</pre></dd><dt>Dopo</dt><dd><pre>{{ e.after }}</pre></dd></dl></details>
+{% else %}<p>Nessuna modifica collegata nei registri supportati di questo snapshot.</p>{% endfor %}{{ pager(links) }}
+<h2>Osservazioni nelle esportazioni</h2><p>Le differenze tra due esportazioni indicano l’intervallo in cui è cambiato il valore. L’ora della modifica richiede un evento registrato da PH.</p>
+{% for o in observations %}<details><summary>{{ o.when or 'Data di esportazione sconosciuta' }} · {{ o.sha[:12] }} · {{ 'presente' if o.row is not none else ('assente tra le identità verificabili' if o.known else 'copertura sconosciuta') }}</summary>
+{% if o.url %}<p><a href="{{ o.url }}">Scheda in questa esportazione</a></p>{% endif %}{% if o.diff %}{{ change_table(o.diff) }}{% endif %}</details>
+{% else %}<p>Il registro PH non attesta un’identità canonica per il confronto fra esportazioni.</p>{% endfor %}
+{% endif %}{% endblock %}

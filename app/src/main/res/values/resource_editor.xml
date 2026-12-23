@@ -1,0 +1,17 @@
+<resources>
+    <string name="resource_editor_title">Resource</string>
+    <string name="resource_editor_note">Notes</string>
+    <string name="resource_editor_edit">Edit resource</string>
+    <string name="resource_editor_local_title">Title in PersonalHub</string>
+    <string name="resource_editor_text">Note text</string>
+    <string name="resource_editor_address">Address</string>
+    <string name="resource_editor_document_fixed">This editor changes the document title. The file stays the same.</string>
+    <string name="resource_editor_link_fixed">The managed link stays unchanged. Replace it through its dedicated integration.</string>
+    <string name="resource_editor_missing">Resource no longer available.</string>
+    <string name="resource_editor_changed">Resource changed. Close and reopen the editor.</string>
+    <string name="resource_editor_invalid">Enter nonempty note text or a valid address.</string>
+    <string name="resource_editor_failed">Could not open or save the resource.</string>
+    <string name="resource_editor_save">Save</string>
+    <string name="resource_editor_cancel">Cancel</string>
+    <string name="resource_editor_back">Back</string>
+</resources>

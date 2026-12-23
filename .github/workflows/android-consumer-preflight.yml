@@ -1,0 +1,56 @@
+name: Android tooling and migrations
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - 'tests/**'
+      - 'project-capsule.yaml'
+      - 'core/database/**'
+      - '.github/workflows/android-instrumentation-ci.yml'
+      - '.github/workflows/android-consumer-preflight.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - 'tests/**'
+      - 'project-capsule.yaml'
+      - 'core/database/**'
+      - '.github/workflows/android-instrumentation-ci.yml'
+      - '.github/workflows/android-consumer-preflight.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-consumer-preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run Android tool tests with simulated transports
+        env:
+          PYTHONPATH: tools
+        run: |
+          python3 -m unittest \
+            test_android_consumer_preflight test_android_pixel_apk \
+            test_android_connected_test_gate test_android_ui_summary \
+            test_android_paired_cutover_v24 test_android_emulator_stack \
+            test_android_test_history test_android_emulator_control \
+            test_run_ci_instrumentation test_android_shortcut_alias_smoke \
+            test_android_target_preflight test_android_target_preflight_regressions \
+            test_android_journeys test_auto_export_benchmark test_ph_data_bridge \
+            test_deliver_personalhub_apk test_verify_apk_version test_smoke_large_apk_delivery
+      - name: Check every external migration against synthetic databases
+        run: python3 -m unittest discover -s tools -p 'test_migrate_personalhub_v*.py'

@@ -1,0 +1,4 @@
+{% extends "semantic_base.html" %}
+{% block content %}<h1>Analisi delle anomalie</h1><p>Controlla i riferimenti in uscita, gli identificatori di dominio e gli istanti Unix esplicitamente espressi in millisecondi in una tabella.</p>
+<form class="sm-form" action="{{ctx.url('anomalies')}}"><label>Tabella {{table_choice(tables,table)}}</label><button>Analizza</button></form>
+{% if reports is not none %}<h2>{{table}}</h2><ul class="sm-list">{% for r in reports %}<li><strong>{{r.count}}</strong> · {{r.title}} <small>{{r.detail}}</small>{% for u in r.examples %}<a href="{{u}}">Riga {{loop.index}}</a> {% endfor %}</li>{% else %}<li>Il catalogo non prevede controlli applicabili a questa tabella.</li>{% endfor %}</ul>{% endif %}{% endblock %}

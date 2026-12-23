@@ -1,0 +1,14 @@
+<resources>
+    <string name="intake_edit_time">Date and time</string>
+    <string name="intake_custom">Custom dose</string>
+    <string name="intake_record">Record intake</string>
+    <string name="intake_custom_for">Record a different dose of %1$s</string>
+    <string name="intake_invalid_dose">Enter a dose greater than zero.</string>
+    <string name="intake_invalid_unit">The unit has changed. Check the substance and try again.</string>
+    <string name="intake_save_failed">Could not record the intake. Try again.</string>
+    <string name="intake_edit_missing">This intake no longer exists.</string>
+    <string name="intake_edit_units">The intake and stock units differ. This intake cannot be adjusted safely.</string>
+    <string name="intake_edit_invalid">Enter a valid date and a positive dose.</string>
+    <string name="intake_edit_save_failed">Could not save the intake. Your changes are still here. Try again.</string>
+    <string name="intake_edit_changed">This intake changed while you were editing it. Reopen it to see the latest values.</string>
+</resources>

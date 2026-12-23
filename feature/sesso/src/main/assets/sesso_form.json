@@ -1,0 +1,345 @@
+{
+  "id": "ph-sesso-v1",
+  "title": "Encounter",
+  "lang": "en",
+  "submit": {
+    "label": "Save encounter"
+  },
+  "steps": [
+    {
+      "id": "context",
+      "title": "When and where",
+      "fields": [
+        {
+          "key": "inizio",
+          "label": "Start",
+          "type": "datetime",
+          "validation": {
+            "required": true
+          }
+        },
+        {
+          "key": "fine",
+          "label": "End",
+          "type": "datetime"
+        },
+        {
+          "key": "partner_id",
+          "label": "Partner (People)",
+          "type": "select",
+          "options": [],
+          "placeholder": "No link"
+        },
+        {
+          "key": "luogo_id",
+          "label": "Place",
+          "type": "select",
+          "options": [],
+          "placeholder": "No link"
+        },
+        {
+          "key": "timer_session_id",
+          "label": "Linked Timer session",
+          "type": "select",
+          "options": [],
+          "placeholder": "No link"
+        }
+      ]
+    },
+    {
+      "id": "acts",
+      "title": "What happened",
+      "fields": [
+        {
+          "key": "anale",
+          "label": "Anal sex",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "orale",
+          "label": "Oral sex",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "masturbazione",
+          "label": "Masturbation",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "gruppo",
+          "label": "Group encounter",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "cruising",
+          "label": "Cruising",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "sostanze",
+          "label": "Substance context",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "eiaculazione",
+          "label": "Partner ejaculation",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "record",
+          "label": "Record (legacy field)",
+          "type": "checkbox",
+          "defaultValue": false
+        }
+      ]
+    },
+    {
+      "id": "anal",
+      "title": "Anal sex details",
+      "fields": [
+        {
+          "key": "io_scopo",
+          "label": "I topped",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "lui_scopa",
+          "label": "Partner topped",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "bb",
+          "label": "Without a condom",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "lube",
+          "label": "Lubricant",
+          "type": "checkbox",
+          "defaultValue": false
+        }
+      ],
+      "show": [
+        {
+          "field": "anale",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "oral",
+      "title": "Oral sex details",
+      "fields": [
+        {
+          "key": "io_succhio",
+          "label": "I gave oral sex",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "lui_succhia",
+          "label": "Partner gave oral sex",
+          "type": "checkbox",
+          "defaultValue": false
+        }
+      ],
+      "show": [
+        {
+          "field": "orale",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "manual",
+      "title": "Masturbation",
+      "fields": [
+        {
+          "key": "viene_sega",
+          "label": "Ejaculated during manual stimulation (legacy field)",
+          "type": "checkbox",
+          "defaultValue": false
+        }
+      ],
+      "show": [
+        {
+          "field": "masturbazione",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "group",
+      "title": "Group encounter",
+      "fields": [
+        {
+          "key": "orgia_id",
+          "label": "Group encounter reference (legacy field)",
+          "type": "text"
+        }
+      ],
+      "show": [
+        {
+          "field": "gruppo",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "cruise",
+      "title": "Cruising",
+      "fields": [
+        {
+          "key": "cruising_id",
+          "label": "Cruising reference (legacy field)",
+          "type": "text"
+        }
+      ],
+      "show": [
+        {
+          "field": "cruising",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "substances",
+      "title": "Substance context",
+      "fields": [
+        {
+          "key": "sesh_id",
+          "label": "Session reference (legacy field)",
+          "type": "text"
+        },
+        {
+          "key": "droghe_offerte",
+          "label": "Substances offered",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "overdose",
+          "label": "Overdose",
+          "type": "checkbox",
+          "defaultValue": false
+        }
+      ],
+      "show": [
+        {
+          "field": "sostanze",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "outcome",
+      "title": "Ejaculation",
+      "fields": [
+        {
+          "key": "dove_sborra",
+          "label": "Where (legacy field)",
+          "type": "text"
+        }
+      ],
+      "show": [
+        {
+          "field": "eiaculazione",
+          "eq": true
+        }
+      ]
+    },
+    {
+      "id": "evaluation",
+      "title": "Rating",
+      "fields": [
+        {
+          "key": "dolore",
+          "label": "Pain",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "mia_iniz",
+          "label": "I initiated",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "gli_piacque",
+          "label": "Partner enjoyment",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "libido",
+          "label": "Libido",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "dom",
+          "label": "Dominant role (legacy field)",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "chiacchiere",
+          "label": "Conversation",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "kink",
+          "label": "Kink",
+          "type": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "voto",
+          "label": "Rating from 1 to 10",
+          "type": "number",
+          "validation": {
+            "min": 1,
+            "max": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "title": "Links and notes",
+      "fields": [
+        {
+          "key": "video",
+          "label": "Video link",
+          "type": "text"
+        },
+        {
+          "key": "audio",
+          "label": "Audio link",
+          "type": "text"
+        },
+        {
+          "key": "workflowy",
+          "label": "Workflowy link",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "label": "Notes",
+          "type": "textarea"
+        }
+      ]
+    }
+  ]
+}

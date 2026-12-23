@@ -1,0 +1,9 @@
+{% extends "semantic_base.html" %}
+{% block content %}<h1>Atlante dello schema</h1><p>{{tables|length}} tabelle disponibili · {{rels|length}} relazioni dirette verificate nello schema o nel catalogo.</p>
+<form class="sm-form" action="{{ctx.url('schema')}}"><label>Tabella {{table_choice(tables,name)}}</label><button>Esamina</button></form>
+{% if data %}<h2>{{name}}</h2><p>{{data.meta.module}} · {{data.meta.classification}} {{data.meta.entity_kind or ''}} {{data.runtime.description}}</p>
+<nav class="sm-actions"><a href="{{ctx.url('table',table=name)}}">Apri le righe</a><a href="{{ctx.url('anomalies',table=name)}}">Controlla anomalie</a></nav>
+<table><thead><tr><th>Colonna</th><th>Tipo</th><th>Vincoli</th><th>Descrizione</th></tr></thead><tbody>{% for c in data.cols %}<tr><td>{{c.name}}</td><td>{{c.type}}</td><td>{% if c.pk %}PK {{c.pk}} {% endif %}{% if c.required %}NOT NULL{% endif %}</td><td>{{c.note}}</td></tr>{% endfor %}</tbody></table>
+{% for title,group in [('Relazioni in uscita',data.out),('Riferimenti in entrata',data.inc)] %}<h3>{{title}}</h3><ul>{% for r in group %}<li><span class="sm-type">{{r.kind}}</span> <a href="{{ctx.url('schema',table=r.source)}}">{{r.source}}.{{r.columns|join(', ')}}</a> → <a href="{{ctx.url('schema',table=r.target)}}">{{r.target}}.{{r.target_columns|join(', ')}}</a> <small>{{r.description}}</small></li>{% else %}<li>Nessuna relazione diretta.</li>{% endfor %}</ul>{% endfor %}
+{% if data.contracts %}<h3>Contratti tipizzati e JSON</h3><ul>{% for r in data.contracts %}<li><code>{{r.columns|join(', ')}}</code> · {{r.description}} {% if r.json_path %}<code>{{r.json_path}}</code>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% else %}<ul class="sm-schema">{% for t in tables %}<li><a href="{{ctx.url('schema',table=t)}}">{{t}}</a>{% if t in room %}<small>{{room[t].module}}</small>{% endif %}</li>{% endfor %}</ul>{% endif %}{% endblock %}

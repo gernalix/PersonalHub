@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <provider
+            android:name=".SoldiAttachmentProvider"
+            android:authorities="${applicationId}.soldi.attachments"
+            android:exported="false" />
+
+        <activity
+            android:name=".SoldiActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity-alias
+            android:name="com.gernalix.personalhub.shortcut.SoldiShortcutActivity"
+            android:exported="true"
+            android:targetActivity=".SoldiActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:host="module" android:path="/soldi" android:scheme="personalhub" />
+            </intent-filter>
+        </activity-alias>
+
+        <receiver
+            android:name=".FinanceReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,8 @@
+{% extends "semantic_base.html" %}
+{% block content %}<h1>Grafo dei record</h1><p><a href="{{graph.nodes[0].url}}">{{title}}</a> · {{table}}</p>
+<div id="sm-graph" data-graph="{{graph|tojson|forceescape}}">
+ <div class="sm-actions"><button type="button" data-action="in" aria-label="Ingrandisci grafo">＋</button><button type="button" data-action="out" aria-label="Riduci grafo">−</button><button type="button" data-action="fit">Inquadra tutto</button><button type="button" data-action="expand">Espandi nodo selezionato</button><a id="sm-open" href="{{graph.nodes[0].url}}">Apri scheda</a></div>
+ <p class="sm-graph-info" aria-live="polite"></p><svg id="sm-scene" viewBox="0 0 960 540" aria-label="Grafo navigabile dei riferimenti"></svg>
+</div><h2>Riferimenti del nodo iniziale</h2><ul class="sm-list">{% for inc,e in subset %}<li>{{'←' if inc else '→'}} <a href="{{e.url}}">{{e.label}}</a><small>{{e.evidence}} · {{e.kind}}</small></li>{% else %}<li>Nessun riferimento verificato.</li>{% endfor %}</ul>
+{% if graph.more %}<a href="{{graph.more}}">Altri riferimenti del nodo →</a>{% endif %}{% endblock %}
+{% block scripts %}<script defer src="/static/semantic.js"></script>{% endblock %}

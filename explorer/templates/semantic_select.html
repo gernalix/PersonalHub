@@ -1,0 +1,4 @@
+{% extends "semantic_base.html" %}
+{% block content %}<h1>{{'Grafo dei record' if selection_page=='graph' else 'Apri una scheda'}}</h1><p>Seleziona un record dalla <a href="{{ctx.url('search')}}">ricerca</a> o da una <a href="{{ctx.url('table')}}">tabella</a>. Ogni scheda permette di aprire il grafo dei suoi collegamenti.</p>
+<form class="sm-form" action="{{ctx.url(selection_page)}}"><label>Tabella {{table_choice(tables,p.get('table'))}}</label><label>Chiave primaria in formato JSON <input name="key" value="{{p.get('key','')}}" placeholder='[1]' required></label><button>Apri</button></form>
+{% if p.get('key') %}<p>La chiave indicata non identifica una riga disponibile.</p>{% endif %}{% endblock %}

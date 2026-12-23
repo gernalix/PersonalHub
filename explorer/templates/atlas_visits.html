@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}<h1>Visite · {{ place.nickname or place.address or 'Luogo senza nome' }}</h1>
+<p>{{ count }} sessioni · Orari UTC · <a href="{{ ctx.row_url('places',[place.uuid]) }}">Scheda del luogo</a> · <a href="{{ ctx.url('places') }}">Mappa dei luoghi</a></p>
+<table><thead><tr><th>Inizio</th><th>Fine</th><th>Provenienza</th><th>Record originali</th></tr></thead><tbody>{% for v in visits %}<tr><td>{{ iso(v.at) }}</td><td>{{ iso(v.end) }}</td><td>{{ v.source }}{% if v.issue %} · dati incompleti o incoerenti{% endif %}</td>
+<td>{% for t,k in v.records %}<a href="{{ ctx.row_url(t,k) }}">{{ t }} {{ k[0] }}</a> {% endfor %}</td></tr>{% endfor %}</tbody></table>
+<p>{% if offset %}<a href="{{ page_url(offset=[0,offset-60]|max) }}">← Precedenti</a>{% endif %} {% if offset+60<count %}<a href="{{ page_url(offset=offset+60) }}">Successive →</a>{% endif %}</p>{% endblock %}

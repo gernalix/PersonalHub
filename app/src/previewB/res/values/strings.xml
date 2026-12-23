@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">PersonalHub B</string>
+    <string name="review_loading">Preparing the sample records…</string>
+    <string name="review_unavailable">The sample records could not be prepared. Your personal app is unaffected.</string>
+</resources>

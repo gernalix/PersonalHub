@@ -1,0 +1,14 @@
+<resources>
+    <string name="tag_editor_title">Edit tag</string>
+    <string name="tag_editor_name">Name</string>
+    <string name="tag_editor_description">Description</string>
+    <string name="tag_editor_icon">Icon / emoji</string>
+    <string name="tag_editor_color">Color</string>
+    <string name="tag_editor_missing">Tag no longer available.</string>
+    <string name="tag_editor_changed">Tag changed. Close and reopen the editor.</string>
+    <string name="tag_editor_duplicate">A tag with this name already exists in this group.</string>
+    <string name="tag_editor_invalid">Enter a valid tag name.</string>
+    <string name="tag_editor_failed">Could not save the tag.</string>
+    <string name="tag_editor_save">Save</string>
+    <string name="tag_editor_cancel">Cancel</string>
+</resources>

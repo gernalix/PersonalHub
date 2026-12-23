@@ -1,0 +1,82 @@
+{
+  "packages": {
+    "leaflet": {
+      "version": "1.9.4",
+      "repository": "https://github.com/Leaflet/Leaflet",
+      "license": "BSD-2-Clause",
+      "integrity": "sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA==",
+      "source": "https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz",
+      "files": [
+        "leaflet/LICENSE",
+        "leaflet/images/layers-2x.png",
+        "leaflet/images/layers.png",
+        "leaflet/images/marker-icon-2x.png",
+        "leaflet/images/marker-icon.png",
+        "leaflet/images/marker-shadow.png",
+        "leaflet/leaflet.css",
+        "leaflet/leaflet.js"
+      ],
+      "normalization": "LICENSE and leaflet.css use LF line endings and trimmed trailing whitespace in Git. Integrity identifies the original npm tarball."
+    },
+    "leaflet.markercluster": {
+      "version": "2.0.0",
+      "repository": "https://github.com/Leaflet/Leaflet.markercluster",
+      "license": "MIT",
+      "integrity": "sha512-wHc5qUVEkJI0LcR8PnVBYJDkgu2LZgV/+7eaNgU4KNvfXastsVQigz2eSAfoLJAQ6fJt3rrMb5nwQfimHfJ/zg==",
+      "source": "https://registry.npmjs.org/leaflet.markercluster/-/leaflet.markercluster-2.0.0.tgz",
+      "files": [
+        "leaflet.markercluster/MIT-LICENCE.txt",
+        "leaflet.markercluster/leaflet.markercluster.js"
+      ],
+      "git_commit": "eaa9e790d5dc007ee04d85a75940101f0dc13cfb",
+      "license_source": "https://raw.githubusercontent.com/Leaflet/Leaflet.markercluster/eaa9e790d5dc007ee04d85a75940101f0dc13cfb/MIT-LICENCE.txt",
+      "normalization": "Use the browser global build and omit the source map reference."
+    },
+    "leaflet.heat": {
+      "version": "1.0.1",
+      "repository": "https://github.com/Leaflet/Leaflet.heat",
+      "license": "BSD-2-Clause",
+      "integrity": "sha512-F2o1QQbhEvsQJt7EooHPsydxSc746t79yQcDI8gB/K7wPirMowHpirSai6k9EDNZzUH7eKxucFDizoRSbV2Lzw==",
+      "source": "https://registry.npmjs.org/leaflet.heat/-/leaflet.heat-1.0.1.tgz",
+      "files": [
+        "leaflet.heat/LICENSE",
+        "leaflet.heat/leaflet-heat.js"
+      ],
+      "normalization": "LICENSE whitespace normalized; JS uses upstream browser-global bundle, source map reference removed."
+    },
+    "world-atlas": {
+      "version": "2.0.2",
+      "repository": "https://github.com/topojson/world-atlas",
+      "license": "ISC; Natural Earth public domain",
+      "integrity": "sha512-IXfV0qwlKXpckz1FhwXVwKRjiIhOnWttOskm5CtxMsjgE/MXAYRHWJqgXOpM8IkcPBoXnyTU5lFHcYa5ChG0LQ==",
+      "source": "https://registry.npmjs.org/world-atlas/-/world-atlas-2.0.2.tgz",
+      "files": [
+        "world-atlas/LICENSE",
+        "world-atlas/countries-50m.json"
+      ]
+    },
+    "topojson-client": {
+      "version": "3.1.0",
+      "repository": "https://github.com/topojson/topojson-client",
+      "license": "ISC",
+      "integrity": "sha512-605uxS6bcYxGXw9qi62XyrV6Q3xwbndjachmNxu8HWTtVPxZfEJN9fd/SZS1Q54Sn2y0TMyMxFj/cJINqGHrKw==",
+      "source": "https://registry.npmjs.org/topojson-client/-/topojson-client-3.1.0.tgz",
+      "files": [
+        "topojson-client/LICENSE",
+        "topojson-client/topojson-client.min.js"
+      ]
+    },
+    "d3-hierarchy": {
+      "version": "3.1.3",
+      "repository": "https://github.com/d3/d3-hierarchy",
+      "license": "ISC",
+      "integrity": "sha512-GRajN5ZcnEwYFWqqdzhG1qJ3+fDg6WWzk47TJg7ePY7yvYAgRfD2r1mUx+wviBOWuCwamCUzjwMSdato43jbGA==",
+      "source": "https://registry.npmjs.org/d3-hierarchy/-/d3-hierarchy-3.1.3.tgz",
+      "files": [
+        "d3-hierarchy/LICENSE",
+        "d3-hierarchy/d3-hierarchy.min.js"
+      ],
+      "normalization": "LICENSE whitespace normalized; JS uses upstream browser-global bundle, source map reference removed."
+    }
+  }
+}

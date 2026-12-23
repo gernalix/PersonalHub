@@ -1,0 +1,27 @@
+<resources>
+    <string name="shipment_status_unknown">Status unconfirmed</string>
+    <string name="shipment_past">Status history</string>
+    <string name="shipment_origin">Update from</string>
+    <string name="shipment_from">Order email</string>
+    <string name="shipment_eta">Estimated delivery</string>
+    <string name="shipment_deadline">Pick up by</string>
+    <string name="shipment_tracking_domain">Tracking site</string>
+    <string name="shipment_notifications">Reminders</string>
+    <string name="shipment_enabled">On</string>
+    <string name="shipment_disabled">Off</string>
+    <string name="shipment_manual">Manual</string>
+    <string name="shipment_edit">Edit shipment</string>
+    <string name="shipment_pickup">Pickup point</string>
+    <string name="shipment_carrier">Carrier</string>
+    <string name="shipment_order">Order</string>
+    <string name="shipment_status">Status</string>
+    <string name="shipment_track">Open tracking</string>
+    <string name="shipment_point">Open place</string>
+    <string name="shipment_open_order">Open order</string>
+    <string name="shipment_code">Pickup code</string>
+    <string name="shipment_tracking">Tracking codes</string>
+    <string name="shipment_history">History</string>
+    <string name="shipment_new_event">Add event</string>
+    <string name="shipment_payments">Transactions (%1$d)</string>
+    <string name="shipment_items">Products (%1$d)</string>
+</resources>

@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/semantic.css">{% endblock %}
+{% macro pages(section) %}{% if section.prev or section.next %}<nav class="sm-pages" aria-label="Paginazione">{% if section.prev %}<a href="{{ section.prev }}">← Precedenti</a>{% endif %}{% if section.next %}<a href="{{ section.next }}">Successivi →</a>{% endif %}</nav>{% endif %}{% endmacro %}
+{% macro edge_list(section) %}<ul class="sm-list">{% for e in section.data %}<li><span class="sm-type">{{e.kind}}</span> <a href="{{e.url}}">{{e.label}}</a><small>{{e.evidence}}</small></li>{% else %}<li>Nessun riferimento verificato in questa pagina.</li>{% endfor %}</ul>{{pages(section)}}{% endmacro %}
+{% macro table_choice(tables, selected, field='table') %}<select name="{{field}}">{% for t in tables %}<option value="{{t}}" {% if t==selected %}selected{% endif %}>{{t}}</option>{% endfor %}</select>{% endmacro %}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="data_bridge_title">Data Bridge</string>
+    <string name="data_bridge_scope">ADB access to profile %1$s.</string>
+    <string name="data_bridge_disabled">Disabled. On Fedora, run ph-data-bridge pair and compare the fingerprint. You can also paste the public key manually.</string>
+    <string name="data_bridge_public_key">Fedora public key</string>
+    <string name="data_bridge_fingerprint">Key fingerprint %1$s</string>
+    <string name="data_bridge_allow_write">Allow changes as well</string>
+    <string name="data_bridge_authorize">Authorize ongoing access</string>
+    <string name="data_bridge_enabled">This client has read access.</string>
+    <string name="data_bridge_other_profile">The key is associated with another profile. Access to this profile is disabled.</string>
+    <string name="data_bridge_revoke">Revoke access</string>
+    <string name="data_bridge_settings_error">Could not update access permissions.</string>
+</resources>

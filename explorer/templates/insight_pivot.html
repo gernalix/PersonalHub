@@ -1,0 +1,15 @@
+{% extends "insight_base.html" %}
+{% block content %}
+<h1>Grafici e tabelle pivot</h1>
+<form class="ix-form" action="{{ ctx.url('pivot') }}"><label>Tabella <select name="table">{% for t in tables %}<option {% if t==table %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label><button>Apri tabella</button></form>
+{% if cols %}<form class="ix-form" action="{{ ctx.url('pivot') }}"><input type="hidden" name="table" value="{{ table }}">
+<label>Raggruppa le righe per <select name="row">{% for c in cols %}<option {% if c==field %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label>Suddividi le colonne per <select name="col"><option value="">Nessuna suddivisione</option>{% for c in cols %}<option {% if c==col %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label>Aggregazione <select name="agg">{% for k,v in aggregates.items() %}<option value="{{ k }}" {% if k==op %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>Valore numerico <select name="value_col">{% for c in cols %}<option {% if c==measure %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label><button>Calcola</button><a href="{{ ctx.url('pivot',table=table) }}">Ripristina</a></form>
+<p>{{ aggregates[op] }}{% if op!='count' %} di {{ measure }} · Sono inclusi i valori numerici finiti{% endif %}. Il segno — indica una combinazione assente o priva di valori numerici.</p>
+<div class="ix-scroll"><table><thead><tr><th>{{ field }}</th>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for name,vals in rows %}<tr><th>{{ name }}</th>{% for value in vals %}<td>{{ value }}</td>{% endfor %}</tr>{% else %}<tr><td>Nessuna riga.</td></tr>{% endfor %}</tbody></table></div>
+{% if links[0] or links[1] %}<p>Pagine delle righe</p>{{ pager(links,'Righe') }}{% endif %}{% if col_links[0] or col_links[1] %}<p>Pagine delle colonne</p>{{ pager(col_links,'Colonne') }}{% endif %}
+{% if bars %}<h2>Grafico della pagina</h2><div class="ix-chart">{% for name,n,x,width in bars %}<div><span>{{ name }}</span><svg viewBox="0 0 200 10" preserveAspectRatio="none" role="img" aria-label="{{ name }}: {{ n }}"><path d="M100 0v10" stroke="currentColor"/><rect x="{{ x }}" y="1" width="{{ width }}" height="8" rx="1"/></svg><b>{{ n }}</b></div>{% endfor %}</div>{% endif %}
+{% else %}<p>Nessuna colonna disponibile per i raggruppamenti.</p>{% endif %}
+{% endblock %}
