@@ -2,6 +2,9 @@ package com.gernalix.personalhub.workflowysync
 
 import com.gernalix.personalhub.core.hubcontext.WorkflowyProjectionNode
 import com.gernalix.personalhub.workflowysync.WorkflowySyncIndex.Record
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal interface ProjectionTree {
     val journal: WorkflowyJournal
@@ -22,6 +25,19 @@ internal const val REMOVED = "Removed from PH"
 // The editor localises the text of native dates when opening them. The date attributes are authoritative.
 private val dateText = Regex("""(<time [^>]+>)[^<]*(</time>)""")
 internal fun titleHash(title: String) = syncHash(dateText.replace(title) { it.groupValues[1] + it.groupValues[2] })
+
+// V2 included the English display label in its digest. Rebuild that exact spelling
+// without relaxing the check on any date attribute, title text or note content.
+private val legacyTime = Regex(
+    """(<time startYear="(\d{4})" startMonth="(\d{1,2})" startDay="(\d{1,2})" startHour="(\d{1,2})" startMinute="(\d{1,2})">)[^<]*</time>"""
+)
+private val legacyLabel = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy 'at' HH:mm", Locale.ENGLISH)
+private fun v2Text(text: String): String = legacyTime.replace(text) { match ->
+    val parts = match.groupValues
+    val time = runCatching { LocalDateTime.of(parts[2].toInt(), parts[3].toInt(), parts[4].toInt(),
+        parts[5].toInt(), parts[6].toInt()) }.getOrNull()
+    if (time == null) match.value else parts[1] + legacyLabel.format(time) + "</time>"
+}
 
 /** One reconciliation, one parent listing per visited location. Never traverse a mirror's children. */
 internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope: String, val inspect: Boolean) {
@@ -221,10 +237,13 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
         if (record.state == "R" && node.name.startsWith(REMOVED)) return node.note
         // V2 hashed the title, generated note and the local start day. Test only line boundaries.
         val days = record.days.ifEmpty { setOf("") }
+        val legacyTitle = v2Text(node.name)
         var end = node.note.length
         while (end >= 0) {
             val original = node.note.substring(0, end)
-            if (days.any { syncHash(node.name + "\u0000" + original + "\u0000" + it) == record.digest }) {
+            fun matches(name: String, note: String) =
+                days.any { syncHash(name + "\u0000" + note + "\u0000" + it) == record.digest }
+            if (matches(node.name, original) || matches(legacyTitle, v2Text(original))) {
                 return node.note.substring(end).trimStart('\r', '\n')
             }
             end = node.note.lastIndexOf('\n', end - 1)

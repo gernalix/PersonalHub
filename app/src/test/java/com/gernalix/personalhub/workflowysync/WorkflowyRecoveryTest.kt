@@ -43,7 +43,7 @@ class WorkflowyRecoveryTest {
 
     /** Original V2 wire format, with one generated note, one manual suffix, an
      * unrelated sibling and a multi-page manifest. There is no new remote metadata. */
-    private fun seedV2(tree: FakeTree): Map<String, String> {
+    private fun seedV2(tree: FakeTree, prefixTime: String = ""): Map<String, String> {
         val prefix = "PH_SYNC_INDEX_V2|${syncHash("profile")}|"
         val anchor = tree.create("None", WorkflowySyncIndex.NAME, "")
         val records = mutableListOf<String>()
@@ -58,7 +58,7 @@ class WorkflowyRecoveryTest {
         val root = original("None", "root", "PersonalHub #ph")
         val section = original(root, "module/finance", "Finance")
         val group = original(section, "group/finance/transaction", "Transactions")
-        val old = original(group, event.key, "<b>Previous entry</b> #ph #finance", date, "Generated part")
+        val old = original(group, event.key, prefixTime + "<b>Previous entry</b> #ph #finance", date, "Generated part")
         val calendar = original(date, "calendar/$date", "PersonalHub #ph")
         val nested = original(calendar, "calendar/$date/finance", "Finance")
         ids["location"] = tree.mirror(old, nested)
@@ -70,6 +70,28 @@ class WorkflowyRecoveryTest {
         tree.update(anchor.id, anchor.name, prefix + "index|$root|${pages.joinToString(",")}")
         ids["anchor"] = anchor.id
         return ids
+    }
+
+    @Test fun v2NativeTimeLocalisationIsSafeButEditedAttributesAreProtected() {
+        val label = "Wed, Dec 23, 2026 at 09:05"
+        val tag = """<time startYear="2026" startMonth="12" startDay="23" startHour="9" startMinute="5">$label</time> """
+        for (edited in listOf(false, true)) {
+            val tree = FakeTree()
+            val id = seedV2(tree, tag).getValue(event.key)
+            val original = tree.nodes.getValue(id)
+            val localised = original.name.replace(label, "23 Dec 09:05")
+            val changed = if (edited) localised.replace("startDay=\"23\"", "startDay=\"24\"") else localised
+            tree.update(id, changed, original.note)
+            if (edited) {
+                assertEquals(MANUAL_CHANGE, runCatching { tree.sync(event) }.exceptionOrNull()?.message)
+                assertEquals(changed, tree.nodes.getValue(id).name)
+                assertEquals(original.note, tree.nodes.getValue(id).note)
+            } else {
+                assertEquals(id, tree.sync(event)[event.key])
+                assertEquals("Personal text", tree.nodes.getValue(id).note)
+                tree.noChanges(event)
+            }
+        }
     }
 
     @Test fun v2BootstrapOnlyReadsOldIndexAndStripsTheVerifiedNotePrefix() {
