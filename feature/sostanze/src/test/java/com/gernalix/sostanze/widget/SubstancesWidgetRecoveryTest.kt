@@ -49,6 +49,19 @@ class SubstancesWidgetRecoveryTest {
         assertEquals(42L, prefs.getLong("substance_701", -1))
     }
 
+    @Test fun deletingOneOverlappingIdPreservesTheOtherProfilesOriginalSubstance() {
+        val legacy = context.getSharedPreferences("substances_widget_prefs", 0)
+        legacy.edit().putLong("substance_1", 11L).putString("profile_1", "personal")
+            .putLong("substance_2", 22L).putString("profile_2", "work").commit()
+        SubstancesWidgetPrefs.restore(context, intArrayOf(1, 2), intArrayOf(2, 3))
+        SubstancesWidgetPrefs.delete(context, intArrayOf(2))
+        assertFalse(legacy.contains("substance_1"))
+        assertNull(SubstancesWidgetPrefs.read(context, 2))
+        setProfile("work")
+        assertEquals(22L, SubstancesWidgetPrefs.read(context, 3))
+        assertNull(SubstancesWidgetPrefs.read(context, 2))
+    }
+
     @Test fun restoredOverlappingIdsKeepBothTargetsAndTheirOriginalProfiles() {
         SubstancesWidgetPrefs.save(context, 1, 11L)
         setProfile("work")

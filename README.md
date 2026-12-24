@@ -54,8 +54,12 @@ the old app's configuration screens, blanks the cached views, then
 [installs the candidate in place](tools/run_ci_instrumentation.sh) on the same emulator.
 Before opening a screen on the new version, it checks the original bindings, labels, click listeners and
 absence of unintended writes. It taps the restored widgets and checks Android's toast against the saved data,
-first with a refused insert and then with a successful one. It reads the saved results again after a process
-restart. Adding a provider requires a new fixture. The job summary identifies both source commits.
+first with a refused insert and then with a successful one. After a process restart it reads the saved results
+again and checks that foreground recovery repairs blank widgets without repeating their actions.
+Adding a provider requires a new fixture. The job summary identifies both source commits.
+
+The [unit workflow](.github/workflows/android-unit-ci.yml) also requires passing reports for the widget
+regressions covering feedback, rollback and profile ownership. A skipped or missing case blocks integration.
 
 ## Source history
 

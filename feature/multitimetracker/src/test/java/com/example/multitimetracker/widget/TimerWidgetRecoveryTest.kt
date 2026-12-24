@@ -63,6 +63,20 @@ class TimerWidgetRecoveryTest {
         assertEquals(QuickEventTarget.Template(42), QuickEventWidgetPrefs.read(context, 32))
     }
 
+    @Test fun deletingARestoredWidgetKeepsAnUnopenedProfilesLegacyMacro() {
+        val legacy = context.getSharedPreferences("quick_event_widget_prefs", 0)
+        legacy.edit().putString("profile_31", "personal").putString("target_31", "template:1")
+            .putString("profile_32", "work").putString("target_32", "macro:2").commit()
+        val provider = QuickEventWidgetProvider()
+        provider.onRestored(context, old, new)
+        repeat(2) { provider.onDeleted(context, intArrayOf(32)) }
+        assertNull(QuickEventWidgetPrefs.read(context, 32))
+        assertFalse(legacy.contains("target_31"))
+        profile("work")
+        assertEquals(QuickEventTarget.Macro(2), QuickEventWidgetPrefs.read(context, 33))
+        assertNull(QuickEventWidgetPrefs.read(context, 32))
+    }
+
     @Test fun sessionOwnerSurvivesUpdateDuplicateRestoreAndDelayedProfileMigration() {
         context.getSharedPreferences("quick_task_widget_prefs", 0).edit()
             .putString("profile_31", "work").putString("profile_32", "personal").commit()

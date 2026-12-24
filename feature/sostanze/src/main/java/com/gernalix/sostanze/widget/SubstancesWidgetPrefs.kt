@@ -40,10 +40,8 @@ object SubstancesWidgetPrefs {
         bindings(context).read(appWidgetId)?.toLongOrNull()
 
     fun delete(context: Context, appWidgetIds: IntArray) {
-        bindings(context).delete(appWidgetIds)
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        appWidgetIds.forEach { editor.remove("substance_$it").remove("profile_$it") }
-        check(editor.commit())
+        val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        bindings(context).deleteWithLegacyTargets(appWidgetIds, legacy, "substance_")
     }
 
     fun restore(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) =

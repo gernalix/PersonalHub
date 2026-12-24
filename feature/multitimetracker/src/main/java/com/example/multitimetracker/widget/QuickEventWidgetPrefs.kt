@@ -51,9 +51,7 @@ object QuickEventWidgetPrefs {
         bindings(context).remap(oldIds, newIds)
 
     fun delete(context: Context, appWidgetIds: IntArray) {
-        bindings(context).delete(appWidgetIds)
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        appWidgetIds.forEach { editor.remove("target_$it").remove("profile_$it") }
-        check(editor.commit())
+        val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        bindings(context).deleteWithLegacyTargets(appWidgetIds, legacy, "target_")
     }
 }

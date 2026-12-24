@@ -173,7 +173,7 @@ run_widget_upgrade() {
   adb -s "$serial" shell am force-stop "$package"
   run_app_test 'WidgetUpgradeDeviceTest#actionsSurviveProcessRestart'
   assert_clean_boot
-  echo '- Read the committed results again after a process restart on Android 15.' >> "$GITHUB_STEP_SUMMARY"
+  echo '- Restarted the Android 15 process and verified the data. Opening the app restored blank widgets without repeating actions.' >> "$GITHUB_STEP_SUMMARY"
 }
 
 if [[ "${1:-}" == widget-upgrade ]]; then

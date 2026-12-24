@@ -141,9 +141,14 @@ class WidgetUpgradeDeviceTest {
         device.wakeUp()
         for (widget in listOf(template, macro, first, second)) configure(device, widget)
         val views = boundViews()
+        awaitConfigured(views)
         assertNoActions()
         // Invalidate cached views (including click targets). Merely retaining the old APK's
         // rendering cannot pass the post-replacement check.
+        invalidateViews(views)
+    }
+
+    private fun invalidateViews(views: Map<Widget, AppWidgetHostView>) {
         for ((widget, view) in views) {
             manager.updateAppWidget(widget.id, RemoteViews(context.packageName, widget.layout).apply {
                 setTextViewText(widget.label, "")
@@ -161,6 +166,7 @@ class WidgetUpgradeDeviceTest {
         // Inspect Android's stored views before foreground lifecycle callbacks can repair them.
         // No provider calls, new bindings or configuration writes on this side of install -r.
         val views = boundViews()
+        awaitConfigured(views)
         assertEquals(QuickEventTarget.Template(template.target), QuickEventWidgetPrefs.read(context, template.id))
         assertEquals(QuickEventTarget.Macro(macro.target), QuickEventWidgetPrefs.read(context, macro.id))
         for (widget in listOf(first, second)) assertEquals(widget.target, SubstancesWidgetPrefs.read(context, widget.id))
@@ -168,8 +174,7 @@ class WidgetUpgradeDeviceTest {
         host.stopListening()
         val device = UiDevice.getInstance(instrumentation)
         device.wakeUp()
-        ActivityScenario.launch<ComponentActivity>(Intent().setClassName(
-            context, "com.gernalix.personalhub.WidgetHostQaActivity")).use { scenario ->
+        launchHost().use { scenario ->
             scenario.onActivity { activity ->
                 val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
                 views.values.forEach { root.addView(it, LinearLayout.LayoutParams(-1, 200)) }
@@ -219,6 +224,19 @@ class WidgetUpgradeDeviceTest {
     }
 
     @Test fun actionsSurviveProcessRestart() = runBlocking {
+        assertSavedActions()
+        // Simulate a launcher losing RemoteViews without sending a provider update.
+        // Opening the app must repair all five and must not replay any action.
+        val views = boundViews()
+        invalidateViews(views)
+        launchHost().use { awaitConfigured(views) }
+        assertSavedActions()
+    }
+
+    private fun launchHost() = ActivityScenario.launch<ComponentActivity>(Intent().setClassName(
+        context, "com.gernalix.personalhub.WidgetHostQaActivity"))
+
+    private suspend fun assertSavedActions() {
         val direct = requireNotNull(events.readEntryById(fixture.getLong("direct", -1L)))
         assertEquals("t", direct.title)
         assertEquals(template.target, direct.templateId)
@@ -282,11 +300,16 @@ class WidgetUpgradeDeviceTest {
             assertEquals(ComponentName(context, widget.provider), info.provider)
             lateinit var view: AppWidgetHostView
             instrumentation.runOnMainSync { view = host.createView(context, widget.id, info) }
+            view
+        }
+    }
+
+    private fun awaitConfigured(views: Map<Widget, AppWidgetHostView>) {
+        for ((widget, view) in views) {
             awaitView("label and click for ${widget.key}") {
                 view.findViewById<TextView>(widget.label)?.text?.toString() == widget.title &&
                     view.findViewById<View>(widget.root)?.hasOnClickListeners() == true
             }
-            view
         }
     }
 
