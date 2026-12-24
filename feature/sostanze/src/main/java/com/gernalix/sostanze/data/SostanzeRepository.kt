@@ -113,7 +113,7 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
                 WHERE i.id = ? AND i.substance_id = ? AND i.tap_group_id = ? AND i.canonical_id <> ''
                     AND m.module = 'substances' AND m.event_type = 'substances.intake.created'
                 LIMIT 2""",
-            arrayOf(id, substanceId, tapId),
+            arrayOf<Any>(id, substanceId, tapId),
         ).use { cursor ->
             if (cursor.count == 1 && cursor.moveToFirst()) cursor.getString(0) else null
         }
