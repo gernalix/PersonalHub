@@ -80,17 +80,12 @@ jobs:
 
   widget-upgrade:
     if: github.event.repository.visibility == 'public'
-    name: ${{ matrix.route }}
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [widget-upgrade, widget-retained]
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      WIDGET_ROUTE: ${{ matrix.route }}
-    steps:
+      WIDGET_ROUTE: widget-upgrade
+    steps: &widget-steps
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
@@ -120,3 +115,12 @@ jobs:
           pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
           disable-animations: true
           script: timeout --signal=TERM --kill-after=1m 15m bash tools/run_ci_instrumentation.sh widget-upgrade
+
+  widget-retained:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WIDGET_ROUTE: widget-retained
+    steps: *widget-steps
