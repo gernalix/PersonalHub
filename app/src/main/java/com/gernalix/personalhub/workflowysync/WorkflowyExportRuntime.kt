@@ -33,20 +33,26 @@ internal object WorkflowyExportRuntime {
     private val pending = AtomicBoolean(false)
     private val version = AtomicLong(0)
     private val configurationEpoch = AtomicLong(0)
+    private val statusLock = Any()
     private val installed = AtomicBoolean(false)
+    @Volatile private var running: Pair<String, Long>? = null
     @Volatile private var enabled = false
     @Volatile private var app: Context? = null
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private fun prefs(context: Context) = DatabasePreferences(context,NAMESPACE)
-    private fun localStatus(context: Context) = context.getSharedPreferences("workflowy_export_status",Context.MODE_PRIVATE)
+    private fun statusStore(context: Context) = WorkflowyExportStatusStore(context.getSharedPreferences("workflowy_export_status",Context.MODE_PRIVATE))
     private fun profile(context: Context) = DatabaseProfiles.activeProfileId(context)
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean("enabled",false)
     fun startDate(context: Context): String = prefs(context).getString("since",null) ?: LocalDate.now().minusDays(1).toString()
-    fun status(context: Context): String = localStatus(context).getString(profile(context),"Not synced yet").orEmpty()
-    private fun setStatus(context: Context, profileId: String, value: String) = localStatus(context).edit().putString(profileId,value).apply()
+    fun status(context: Context): WorkflowyExportStatus {
+        val profileId = profile(context)
+        return statusStore(context).read(profileId).copy(
+            syncing = enabled && running == (profileId to configurationEpoch.get()),
+        )
+    }
     fun configure(context: Context, since: LocalDate, active: Boolean) {
         require(!since.isAfter(LocalDate.now())) { "Start date cannot be in the future" }
-        configurationEpoch.incrementAndGet()
+        synchronized(statusLock) { configurationEpoch.incrementAndGet() }
         val preferences=prefs(context)
         // The cutoff and timezone stay fixed across app restarts, travel and midnight.
         val zone=preferences.getString("zone",null) ?: ZoneId.systemDefault().id
@@ -56,8 +62,12 @@ internal object WorkflowyExportRuntime {
         start(context)
     }
     /** A replaced/removed API key may point at a different Workflowy account. */
-    fun credentialChanged(context: Context) {
-        configurationEpoch.incrementAndGet()
+    fun credentialChanged(context: Context, resetStatus: Boolean) {
+        val profileId = profile(context)
+        synchronized(statusLock) {
+            configurationEpoch.incrementAndGet()
+            if (resetStatus) statusStore(context).clear(profileId)
+        }
         prefs(context).edit().remove("fingerprint").apply()
         start(context)
     }
@@ -82,8 +92,10 @@ internal object WorkflowyExportRuntime {
         request()
     }
     fun retire(context: Context) {
-        configurationEpoch.incrementAndGet()
-        enabled=false
+        synchronized(statusLock) {
+            configurationEpoch.incrementAndGet()
+            enabled=false
+        }
         cancel(context)
     }
     private fun cancel(context: Context) {
@@ -121,14 +133,23 @@ internal object WorkflowyExportRuntime {
         val configuration=WorkflowyIntegrationSettings.configuration(context)
         if (!configuration.enabled || !configuration.hasApiKey || !isEnabled(context)) { pending.set(false); return true }
         fun current() = !stopped() && epoch==configurationEpoch.get() && profile(context)==profileId && isEnabled(context) && WorkflowyIntegrationSettings.isEnabled(context)
+        fun failed(safeMessage: String): Boolean {
+            // No database or profile lock acquisition while holding the status lock.
+            if (!stopped() && profile(context)==profileId) synchronized(statusLock) {
+                if (enabled && epoch==configurationEpoch.get() && !stopped()) {
+                    statusStore(context).failure(profileId,System.currentTimeMillis(),safeMessage)
+                }
+            }
+            return false
+        }
         try {
             val since=LocalDate.parse(startDate(context))
             val zone=ZoneId.of(prefs(context).getString("zone",null) ?: ZoneId.systemDefault().id)
-            val entries=WorkflowyProjection.snapshot(context,since,zone) ?: return false
+            val entries=WorkflowyProjection.snapshot(context,since,zone) ?: return failed("Local database unavailable; will retry")
             if (!current()) return false
             val fingerprint=projectionFingerprint(entries,since,zone)
             if (prefs(context).getString("fingerprint",null)==fingerprint) return true
-            setStatus(context,profileId,"Syncing")
+            running = profileId to epoch
             val api=WorkflowyProjectionTransport(context)
             val guarded=object : ProjectionTree {
                 private fun <T> active(block: () -> T): T { check(current()) { "Profile changed or sync stopped" }; return block() }
@@ -145,11 +166,25 @@ internal object WorkflowyExportRuntime {
                 indexed.singleOrNull()?.nodeId ?: day
             }.reconcile(entries)
             if (!current()) return false
-            DatabaseGate.accessIfOpen {
-                if (current()) prefs(context).edit().putString("fingerprint",fingerprint).apply()
-            } ?: return false
-            setStatus(context,profileId,"Synced ${entries.size} entries · ${java.time.Instant.now().atZone(zone).toLocalDateTime().withNano(0)}")
-            return true
+            val completed = DatabaseGate.accessIfOpen {
+                if (!current()) false
+                else {
+                    val recorded = synchronized(statusLock) {
+                        if (!enabled || epoch!=configurationEpoch.get() || stopped()) false
+                        else {
+                            // Do not suppress a retry until completion itself is durable.
+                            check(statusStore(context).success(profileId,System.currentTimeMillis(),entries.size))
+                            true
+                        }
+                    }
+                    if (!recorded || !current()) false
+                    else {
+                        prefs(context).edit().putString("fingerprint",fingerprint).apply()
+                        true
+                    }
+                }
+            } ?: return failed("Local database unavailable; will retry")
+            return completed
         } catch (error: Exception) {
             // Only fixed, allowlisted diagnostics; never surface API response bodies or record data.
             val safe = when (error.message) {
@@ -158,9 +193,9 @@ internal object WorkflowyExportRuntime {
                 "Duplicate calendar mirrors; manual reconciliation required" -> "Duplicate calendar mirrors; resolve before retry"
                 else -> error.message?.takeIf { Regex("Workflowy API returned HTTP [0-9]{3}").matches(it) } ?: "Sync pending; will retry"
             }
-            setStatus(context,profileId,safe)
-            return false
+            return failed(safe)
         } finally {
+            running = null
             pending.set(false)
             if (enabled && version.get()!=startedAt) request()
         }
