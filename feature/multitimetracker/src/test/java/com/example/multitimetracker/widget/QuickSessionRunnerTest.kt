@@ -67,6 +67,7 @@ class QuickSessionRunnerTest {
     @Test
     fun positiveIdWithoutASessionDoesNotEmitSuccessFeedback() {
         var feedback = 0
+        val snapshotBefore = SnapshotSqlite.readSnapshot(context)
         val result = QuickSessionRunner.run(context, widgetId,
             sessionStarter = { _, _, _ -> 999L },
             auditInsert = { _, _, _ -> feedback++ },
@@ -74,6 +75,7 @@ class QuickSessionRunnerTest {
         )
         assertTrue(result is QuickSessionRunner.Result.Failure)
         assertTrue(repository.readRunningSessions().isEmpty())
+        assertEquals(snapshotBefore, SnapshotSqlite.readSnapshot(context))
         assertEquals(0, feedback)
     }
 

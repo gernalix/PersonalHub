@@ -1,5 +1,6 @@
 package com.gernalix.personalhub
 
+import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
@@ -10,6 +11,8 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RemoteViews
 import android.widget.TextView
@@ -27,6 +30,7 @@ import com.example.multitimetracker.R as TimerR
 import com.example.multitimetracker.core.quickevent.DefaultQuickEventCore
 import com.example.multitimetracker.core.quickevent.QuickEventTarget
 import com.example.multitimetracker.core.session.DefaultSessionCore
+import com.example.multitimetracker.hub.TimerQuickEventEntryHubAdapter
 import com.example.multitimetracker.model.QuickEventMacroAction
 import com.example.multitimetracker.widget.QuickEventWidgetClickActivity
 import com.example.multitimetracker.widget.QuickEventWidgetPrefs
@@ -133,13 +137,9 @@ class WidgetUpgradeDeviceTest {
             instrumentation.uiAutomation.executeShellCommand("cmd activity wait-for-broadcast-idle")
         ).use { it.bufferedReader().readText() }
         assertTrue("Widget binding did not finish", idle.contains("All broadcast queues are idle!"))
-        QuickEventWidgetPrefs.save(context, template.id, QuickEventTarget.Template(template.target))
-        QuickEventWidgetPrefs.save(context, macro.id, QuickEventTarget.Macro(macro.target))
-        for (widget in listOf(template, macro)) QuickEventWidgetProvider.updateOne(context, widget.id)
-        for (widget in listOf(first, second)) {
-            SubstancesWidgetPrefs.save(context, widget.id, widget.target)
-            SubstancesWidgetProvider.updateOne(context, widget.id)
-        }
+        val device = UiDevice.getInstance(instrumentation)
+        device.wakeUp()
+        for (widget in listOf(template, macro, first, second)) configure(device, widget)
         val views = boundViews()
         assertNoActions()
         // Invalidate cached views (including click targets). Merely retaining the old APK's
@@ -179,22 +179,25 @@ class WidgetUpgradeDeviceTest {
                 requireNotNull(device.findObject(By.res("android", "button1"))).click()
             }
             // Exercise a silent SQLite refusal on the old binding. The next, separate
-            // tap must create exactly one row. Robolectric also asserts the toast text.
+            // tap must create exactly one row. Inspect the actual Android toast for both.
             val sql = db.openHelper.writableDatabase
             sql.execSQL("CREATE TEMP TRIGGER ignore_t BEFORE INSERT ON quick_event_entries " +
                 "WHEN NEW.title = 't' BEGIN SELECT RAISE(IGNORE); END")
             try {
-                tap(template, views.getValue(template))
+                tapTemplate(views.getValue(template), "Could not confirm the event. Check Events before trying again.")
                 assertNoActions()
             } finally {
                 sql.execSQL("DROP TRIGGER ignore_t")
             }
-            tap(template, views.getValue(template))
+            tapTemplate(views.getValue(template), "t added")
             val direct = events.readSnapshot().entries.single()
             assertEquals("t", direct.title)
             assertEquals(template.target, direct.templateId)
             assertNull(direct.macroId)
-            check(fixture.edit().putLong("direct", direct.id).commit())
+            assertEquals(direct, events.readScreenSnapshot(50).entries.single())
+            val found = TimerQuickEventEntryHubAdapter(context).search("t", 10).single()
+            assertEquals("t", found.label)
+            check(fixture.edit().putLong("direct", direct.id).putString("search", found.ref.canonicalId).commit())
             tap(macro, views.getValue(macro))
             val entries = events.readSnapshot().entries
             assertEquals(3, entries.size)
@@ -220,6 +223,10 @@ class WidgetUpgradeDeviceTest {
         assertEquals("t", direct.title)
         assertEquals(template.target, direct.templateId)
         assertNull(direct.macroId)
+        val searchId = requireNotNull(fixture.getString("search", null))
+        assertTrue(TimerQuickEventEntryHubAdapter(context).search("t", 10).any {
+            it.ref.canonicalId == searchId && it.label == "t"
+        })
         assertEquals(3, events.readSnapshot().entries.size)
         assertEquals(2, events.readSnapshot().entries.count { it.macroId == macro.target })
         assertEquals(1, sessions.readRunningSessions().size)
@@ -229,8 +236,37 @@ class WidgetUpgradeDeviceTest {
         }
     }
 
+    /** Follow the same configure intent and result contract as a launcher on the old APK. */
+    private fun configure(device: UiDevice, widget: Widget) {
+        val configure = requireNotNull(manager.getAppWidgetInfo(widget.id)?.configure)
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .setComponent(configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget.id)
+        ActivityScenario.launchActivityForResult<ComponentActivity>(intent).use { scenario ->
+            requireNotNull(device.wait(Until.findObject(By.text(widget.title)), 15_000)) {
+                "Missing choice for ${widget.key}"
+            }.click()
+            requireNotNull(device.wait(Until.findObject(By.clazz(Button::class.java).enabled(true)), 10_000)) {
+                "Cannot save ${widget.key}"
+            }.click()
+            val result = scenario.result
+            assertEquals(Activity.RESULT_OK, result.resultCode)
+            assertEquals(widget.id, requireNotNull(result.resultData).getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+        }
+    }
+
+    private fun tapTemplate(view: AppWidgetHostView, expected: String) {
+        val toast = instrumentation.uiAutomation.executeAndWaitForEvent(
+            { tap(template, view) },
+            { it.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
+                it.className?.toString() == android.widget.Toast::class.java.name },
+            10_000,
+        )
+        assertTrue("Unexpected toast ${toast.text}", toast.text.any { it.toString() == expected })
+    }
+
     private suspend fun assertNoActions() {
         assertTrue(events.readSnapshot().entries.isEmpty())
+        assertTrue(TimerQuickEventEntryHubAdapter(context).search("t", 10).isEmpty())
         assertTrue(sessions.readAllSessions().isEmpty())
         for (widget in listOf(first, second)) {
             assertTrue(db.dao().intakePage(widget.target, 1, 0).isEmpty())

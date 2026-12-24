@@ -29,6 +29,14 @@ object DatabaseStartupGate {
 
     fun requiresDatabaseRecovery(): Boolean = applicationStartup?.getNow(null)?.ready == false
 
+    /** Reuse the validated application startup on every resume. Never reopen a frozen profile. */
+    internal fun readyForWidgetUpdate(context: Context): Boolean {
+        if (applicationStartup == null) return status(context).ready
+        // accessIfOpen waits for startup before taking the database lock. Release that
+        // lock before a provider needs to dispatch a Room query to another thread.
+        return DatabaseGate.accessIfOpen { preparedInProcess } == true
+    }
+
     /** Opportunistic operational logging must never bootstrap a database ahead of its owner. */
     internal fun readyForOperationalHistory(): Boolean {
         val startup = applicationStartup

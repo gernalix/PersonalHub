@@ -38,6 +38,11 @@ internal object QuickSessionRunner {
             val db = PersonalHubDatabase.get(context).openHelper.writableDatabase
             check(!db.inTransaction()) { "The widget must own the session commit" }
             val title = context.getString(R.string.quick_session_title_prefix, randomTitleSuffix()).trim()
+            val repository = SessionRepository(context)
+            fun confirmSession(id: Long, tagId: Long) {
+                val saved = checkNotNull(repository.readSessionById(id))
+                check(saved.title == title && saved.startMs == nowMs && saved.endMs == null && tagId in saved.tagIds)
+            }
             val tagId: Long
             val sessionId: Long
             db.beginTransaction()
@@ -45,14 +50,15 @@ internal object QuickSessionRunner {
                 tagId = SnapshotStore.ensureQuickSessionTag(db, nowMs)
                 sessionId = sessionStarter(title, nowMs, setOf(tagId))
                 check(sessionId > 0) { "Widget session was not inserted" }
+                // Roll back the temporary tag too if a write silently failed.
+                confirmSession(sessionId, tagId)
                 SnapshotFieldRevisions.advanceGraphRevision(db)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
             }
 
-            val saved = checkNotNull(SessionRepository(context).readSessionById(sessionId))
-            check(saved.title == title && saved.startMs == nowMs && saved.endMs == null && tagId in saved.tagIds)
+            confirmSession(sessionId, tagId)
             // A reminder or feedback failure cannot undo a committed session.
             afterCommit("alarm reconciliation") { DefaultSessionCore(context).syncTimedSessionAlarm(sessionId) }
             afterCommit("audit feedback") { auditInsert(title, tagId, nowMs) }

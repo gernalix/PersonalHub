@@ -48,12 +48,14 @@ It selects the previous release from the first-parent changes to `NV.txt` and ch
 It fails if the previous source is missing or the numbers are not consecutive. The two earliest public releases
 receive only the test source in their instrumentation APK. Their app code stays unchanged.
 
-[The device test](app/src/androidTest/java/com/gernalix/personalhub/WidgetUpgradeDeviceTest.kt) adds a Timer event,
-a macro, two Substances actions and a Quick session to an Android widget host in the older version. It blanks
-the cached views, then [installs the candidate in place](tools/run_ci_instrumentation.sh) on the same emulator.
-Before opening any screen it checks the original bindings, labels, click listeners and absence of unintended
-writes. It exercises the restored clicks, including a refused event insert, and reads the saved results again
-after a process restart. Adding a provider requires a new fixture. The job summary identifies both source commits.
+[The device test](app/src/androidTest/java/com/gernalix/personalhub/WidgetUpgradeDeviceTest.kt) adds a Timer
+event named `t`, a macro, two Substances actions and a Quick session to an Android widget host. It uses
+the old app's configuration screens, blanks the cached views, then
+[installs the candidate in place](tools/run_ci_instrumentation.sh) on the same emulator.
+Before opening a screen on the new version, it checks the original bindings, labels, click listeners and
+absence of unintended writes. It taps the restored widgets and checks Android's toast against the saved data,
+first with a refused insert and then with a successful one. It reads the saved results again after a process
+restart. Adding a provider requires a new fixture. The job summary identifies both source commits.
 
 ## Source history
 

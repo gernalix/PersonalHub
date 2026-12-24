@@ -158,6 +158,7 @@ run_widget_upgrade() {
   prepare_qa_compilation
   assert_clean_boot
   run_app_test 'WidgetUpgradeDeviceTest#bindOnPreviousVersion'
+  echo '- Bound five widgets on the previous APK and invalidated cached views.' >> "$GITHUB_STEP_SUMMARY"
 
   # Do not stop or clear the package before replacement. The production receivers
   # must rebuild the host views without the aid of a foreground launch.
@@ -168,10 +169,11 @@ run_widget_upgrade() {
   prepare_qa_compilation
   assert_clean_boot
   run_app_test 'WidgetUpgradeDeviceTest#existingWidgetsWorkAfterUpgrade'
+  echo '- Preserved the original IDs after replacement. Verified the refused and successful `t` toasts, macro, two intakes, stock and session.' >> "$GITHUB_STEP_SUMMARY"
   adb -s "$serial" shell am force-stop "$package"
   run_app_test 'WidgetUpgradeDeviceTest#actionsSurviveProcessRestart'
   assert_clean_boot
-  echo 'Passed widget upgrade, host clicks and cold readback on Android 15.' >> "$GITHUB_STEP_SUMMARY"
+  echo '- Read the committed results again after a process restart on Android 15.' >> "$GITHUB_STEP_SUMMARY"
 }
 
 if [[ "${1:-}" == widget-upgrade ]]; then

@@ -26,7 +26,7 @@ abstract class ProfileWidgetProvider : AppWidgetProvider() {
             try {
                 if (refresh) {
                     refreshBoundWidgets(app)
-                } else if (DatabaseStartupGate.status(app).ready) {
+                } else if (DatabaseStartupGate.readyForWidgetUpdate(app)) {
                     super.onReceive(app, intent)
                 }
             } catch (failure: Exception) {
@@ -40,10 +40,15 @@ abstract class ProfileWidgetProvider : AppWidgetProvider() {
     /** Also used by foreground recovery when Android missed or deferred a broadcast. */
     fun refreshBoundWidgets(context: Context) {
         val app = context.applicationContext
-        val manager = AppWidgetManager.getInstance(app)
-        val ids = manager.getAppWidgetIds(ComponentName(app, javaClass))
-        if (ids.isNotEmpty() && DatabaseStartupGate.status(app).ready) {
-            onUpdate(app, manager, ids)
+        try {
+            val manager = AppWidgetManager.getInstance(app)
+            val ids = manager.getAppWidgetIds(ComponentName(app, javaClass))
+            if (ids.isNotEmpty() && DatabaseStartupGate.readyForWidgetUpdate(app)) {
+                onUpdate(app, manager, ids)
+            }
+        } catch (failure: Exception) {
+            // A launcher failure for this provider must not skip the remaining providers.
+            Log.w(javaClass.simpleName, "Widget refresh deferred: ${failure.javaClass.simpleName}")
         }
     }
 
