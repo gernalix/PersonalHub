@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -48,6 +49,7 @@ import com.gernalix.personalhub.core.hubcontext.HubContextRuntime
 import com.gernalix.personalhub.core.ui.HubTimeFormat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -96,6 +98,7 @@ class LuoghiLinkNavigationTest {
         val view = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
             .setData(Uri.parse("personalhub://module/places?placeId=${place.uuid}"))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        lateinit var viewModelJob: Job
         ActivityScenario.launch<MainActivity>(view).use { activity ->
             val detail = "hub-detail-places/place/${place.uuid}"
             compose.waitUntil(5_000) {
@@ -104,7 +107,10 @@ class LuoghiLinkNavigationTest {
             compose.onNodeWithTag("place-editor").assertDoesNotExist()
 
             val edit = Intent(view).putExtra(HubDeepLinkContract.EXTRA_ACTION, HubDeepLinkContract.ACTION_EDIT)
-            activity.onActivity { instrumentation.callActivityOnNewIntent(it, edit) }
+            activity.onActivity {
+                viewModelJob = ViewModelProvider(it)[LuoghiHomeViewModel::class.java].viewModelScope.coroutineContext.job
+                instrumentation.callActivityOnNewIntent(it, edit)
+            }
             compose.waitUntil(5_000) {
                 compose.onAllNodes(hasTestTag("place-editor")).fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodes(hasSetTextAction() and hasText(place.nickname)).fetchSemanticsNodes().isNotEmpty()
@@ -115,6 +121,11 @@ class LuoghiLinkNavigationTest {
                 compose.onAllNodes(hasContentDescription(detail)).fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodes(hasTestTag("place-editor")).fetchSemanticsNodes().isEmpty()
             }
+        }
+        // Activity destruction cancels the Room collectors. Let their work finish before @After closes SQLite.
+        compose.waitUntil(5_000) {
+            if (!viewModelJob.isCompleted) shadowOf(Looper.getMainLooper()).idle()
+            viewModelJob.isCompleted
         }
     }
 
