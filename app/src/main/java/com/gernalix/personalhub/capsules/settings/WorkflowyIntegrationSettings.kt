@@ -88,7 +88,7 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
                     if (!failed) {
                         apiKey = ""
                         configuration = WorkflowyIntegrationSettings.configuration(context)
-                        WorkflowyExportRuntime.start(context)
+                        WorkflowyExportRuntime.credentialChanged(context)
                         target = configuration.target
                         saved = true
                         onBack()
@@ -99,7 +99,7 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             if (configuration.hasApiKey) {
                 OutlinedButton(onClick = {
                     WorkflowyIntegrationSettings.clearApiKey(context)
-                    WorkflowyExportRuntime.start(context)
+                    WorkflowyExportRuntime.credentialChanged(context)
                     configuration = WorkflowyIntegrationSettings.configuration(context)
                     apiKey = ""
                     saved = false

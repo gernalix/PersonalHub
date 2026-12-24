@@ -32,6 +32,7 @@ internal object WorkflowyExportRuntime {
     private const val RECOVERY = "personalhub-workflowy-export-recovery"
     private val pending = AtomicBoolean(false)
     private val version = AtomicLong(0)
+    private val configurationEpoch = AtomicLong(0)
     private val installed = AtomicBoolean(false)
     @Volatile private var enabled = false
     @Volatile private var app: Context? = null
@@ -45,10 +46,19 @@ internal object WorkflowyExportRuntime {
     private fun setStatus(context: Context, profileId: String, value: String) = localStatus(context).edit().putString(profileId,value).apply()
     fun configure(context: Context, since: LocalDate, active: Boolean) {
         require(!since.isAfter(LocalDate.now())) { "Start date cannot be in the future" }
+        configurationEpoch.incrementAndGet()
         val preferences=prefs(context)
         // The cutoff and timezone stay fixed across app restarts, travel and midnight.
         val zone=preferences.getString("zone",null) ?: ZoneId.systemDefault().id
-        preferences.edit().putString("since",since.toString()).putString("zone",zone).putBoolean("enabled",active).apply()
+        val edit=preferences.edit().putString("since",since.toString()).putString("zone",zone).putBoolean("enabled",active)
+        if (active) edit.remove("fingerprint") // Explicit restart reconciles remote state even when PH is unchanged.
+        edit.apply()
+        start(context)
+    }
+    /** A replaced/removed API key may point at a different Workflowy account. */
+    fun credentialChanged(context: Context) {
+        configurationEpoch.incrementAndGet()
+        prefs(context).edit().remove("fingerprint").apply()
         start(context)
     }
     fun start(context: Context) {
@@ -72,6 +82,7 @@ internal object WorkflowyExportRuntime {
         request()
     }
     fun retire(context: Context) {
+        configurationEpoch.incrementAndGet()
         enabled=false
         cancel(context)
     }
@@ -105,16 +116,17 @@ internal object WorkflowyExportRuntime {
     }
     fun run(context: Context, stopped: () -> Boolean): Boolean {
         val startedAt=version.get()
+        val epoch=configurationEpoch.get()
         val profileId=profile(context)
         val configuration=WorkflowyIntegrationSettings.configuration(context)
         if (!configuration.enabled || !configuration.hasApiKey || !isEnabled(context)) { pending.set(false); return true }
-        fun current() = !stopped() && profile(context)==profileId && isEnabled(context) && WorkflowyIntegrationSettings.isEnabled(context)
+        fun current() = !stopped() && epoch==configurationEpoch.get() && profile(context)==profileId && isEnabled(context) && WorkflowyIntegrationSettings.isEnabled(context)
         try {
             val since=LocalDate.parse(startDate(context))
             val zone=ZoneId.of(prefs(context).getString("zone",null) ?: ZoneId.systemDefault().id)
             val entries=WorkflowyProjection.snapshot(context,since,zone) ?: return false
             if (!current()) return false
-            val fingerprint=syncHash(since.toString()+"|"+zone.id+"|"+entries.toString())
+            val fingerprint=projectionFingerprint(entries,since,zone)
             if (prefs(context).getString("fingerprint",null)==fingerprint) return true
             setStatus(context,profileId,"Syncing")
             val api=WorkflowyProjectionTransport(context)

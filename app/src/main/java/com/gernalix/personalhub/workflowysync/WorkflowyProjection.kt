@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.json.JSONObject
+import org.json.JSONArray
 import com.gernalix.personalhub.core.hubcontext.WorkflowyLinkPolicy
 
 internal enum class SyncModule(val label: String, val tag: String) {
@@ -37,6 +38,15 @@ internal fun syncHash(value: String): String = MessageDigest.getInstance("SHA-25
     .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 /** Read-only projection of explicitly allowed PH data. No credentials, attachments, card numbers or raw DB exports. */
+/** Explicit framing avoids collisions between, for example, one comma-containing field and two fields. */
+internal fun projectionFingerprint(entries: List<SyncEntry>, since: LocalDate, zone: ZoneId): String {
+    val records=JSONArray()
+    for (entry in entries) records.put(JSONArray()
+        .put(entry.key).put(entry.title).put(entry.timestamp ?: JSONObject.NULL)
+        .put(JSONArray(entry.details)).put(JSONArray(entry.tags)).put(JSONArray(entry.related)))
+    return syncHash(JSONArray().put(since.toString()).put(zone.id).put(records).toString())
+}
+
 private typealias Row = Map<String, String?>
 
 internal object WorkflowyProjection {

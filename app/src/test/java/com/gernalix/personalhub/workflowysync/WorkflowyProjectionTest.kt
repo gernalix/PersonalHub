@@ -16,6 +16,12 @@ import java.time.ZoneId
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class WorkflowyProjectionTest {
+    @Test fun fingerprintDistinguishesFieldBoundaries() {
+        val zone=ZoneId.of("Europe/Copenhagen")
+        val date=LocalDate.parse("2026-12-23")
+        val entry=SyncEntry(SyncModule.PEOPLE,"person","p","Person",details=listOf("a, b"))
+        assertNotEquals(projectionFingerprint(listOf(entry),date,zone),projectionFingerprint(listOf(entry.copy(details=listOf("a","b"))),date,zone))
+    }
     @Test fun directoriesUnboundedButEventsHaveFixedLocalCutoff() {
         val context=ApplicationProvider.getApplicationContext<Context>()
         val helper=FrameworkSQLiteOpenHelperFactory().create(SupportSQLiteOpenHelper.Configuration.builder(context)
