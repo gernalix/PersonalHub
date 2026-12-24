@@ -214,6 +214,7 @@ run_import_cycles() {
 }
 
 app_tests=(
+  'WorkflowyNavigationEmulatorTest#projectionReadsRoomAndExportedLinkChecksTheMountedProfile'
   'HubSearchFieldDeviceTest#delayedFilterAcknowledgementsPreserveMiddleEditsAndCursor'
   'HubSearchFieldDeviceTest#restorationRetainsTheMiddleCursorAndReplaysTheFilterDraft'
   'HubSearchFieldDeviceTest#clearButtonEmptiesSearchAndReturnsFocusToField'

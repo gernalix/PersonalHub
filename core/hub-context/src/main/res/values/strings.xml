@@ -76,4 +76,5 @@
     <string name="hub_workflowy_note_save_open">Save &amp; open</string>
     <string name="hub_workflowy_note_requires_key">Configure the Workflowy API key in Settings to create notes directly.</string>
     <string name="hub_workflowy_note_failed">Could not create the Workflowy note.</string>
+    <string name="hub_workflowy_synced_entry">Open synced entry</string>
 </resources>

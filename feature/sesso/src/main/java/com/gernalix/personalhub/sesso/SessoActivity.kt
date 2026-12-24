@@ -216,6 +216,7 @@ private fun SessoScreen(request: Intent, finish: () -> Unit) {
                                     val main = features.filter { (it.key as? HubValueKey.Field)?.value != "false" }.take(3)
                                     if (main.isNotEmpty()) HubValueLine(main)
                                     HubValueDetails(features - main.toSet())
+                                    WorkflowyEntryButton(encounterRef(item.id))
                                     if (item.video != null || item.audio != null || item.workflowy != null) Row {
                                         listOf("Video" to item.video, "Audio" to item.audio, "Workflowy" to item.workflowy).forEach { (label, link) ->
                                             if (link != null && SessoForm.safeLink(link)) TextButton(onClick = {

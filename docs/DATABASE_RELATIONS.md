@@ -16,7 +16,7 @@ Il file SQLite esportato deve potersi esplorare senza installare PH o leggerne i
 | Foreign key SQLite native (navigabili automaticamente dai client che le supportano) | 70 |
 | Collegamenti diretti fra chiavi univoche **senza** FK SQL | 38 |
 | Riferimenti dipendenti da tipo/namespace/tabella | 15 |
-| Contenitori o colonne con riferimenti JSON / payload | 33 |
+| Contenitori o colonne con riferimenti JSON / payload | 35 |
 | Percorsi di riferimento identificati *dentro* `snapshot.json` | 16 |
 | Tabelle runtime opzionali catalogate | 17 |
 | FK aggiuntive delle tabelle runtime opzionali (allegati e conteggi dei check-in) | 3 |
@@ -24,6 +24,8 @@ Il file SQLite esportato deve potersi esplorare senza installare PH o leggerne i
 Le **70 + 39 = 109** relazioni dirette costituiscono un sottoinsieme misurabile: **70/109 = 64,22%** sono rappresentate da vere FK SQL. **Non** è la percentuale di *tutte* le relazioni possibili di PH: JSON, cronologia storica, riferimenti a entità cancellate o esterne e archivi ausiliari non hanno un denominatore numerico comparabile.
 
 ### Strati del manifesto
+
+Per Workflowy il profilo conserva il registro in `hub_preferences` nei namespace `workflowy.index.v3.*`. La cache `workflowy_export_links` permette di aprire gli originali da PH. Entrambi seguono il backup del profilo. Gli identificativi remoti non sono chiavi di record PH. I collegamenti richiedono la verifica del profilo attivo e della generazione della credenziale locale. La chiave API resta fuori dal database.
 
 | Proprietà JSON | Funzione | Navigazione |
 |---|---|---|

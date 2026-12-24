@@ -51,6 +51,7 @@ import com.gernalix.personalhub.core.hubcontext.HubContextView
 import com.gernalix.personalhub.core.ui.HubLoadingPane
 import com.gernalix.personalhub.core.ui.HubMessagePane
 import com.gernalix.personalhub.ui.theme.PersonalHubTheme
+import com.gernalix.personalhub.workflowysync.WorkflowyEntryRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,7 +86,11 @@ class HubDeepLinkActivity : ComponentActivity() {
 private fun HubDeepLinkEntry(uri: Uri?, onBack: () -> Unit) {
     val parsed = remember(uri) { HubDeepLinkContract.parse(uri) }
     when (val target = parsed.target) {
-        is HubDeepLinkContract.EntityTarget -> EntityDeepLink(target, onBack)
+        is HubDeepLinkContract.EntityTarget -> {
+            if (uri != null && uri.getQueryParameters("profile").isNotEmpty()) {
+                WorkflowyEntryRoute(uri, target, onBack)
+            } else EntityDeepLink(target, onBack)
+        }
         is HubDeepLinkContract.SinceWhenCreateTarget -> SinceWhenCreateScreen(
             target.source, onBack, startEnabled = target.startEnabled, autoCreate = false,
         )

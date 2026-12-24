@@ -18,6 +18,7 @@ import com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings
 import com.gernalix.personalhub.workflowysync.WorkflowyExportRuntime
 import com.gernalix.personalhub.workflowysync.WorkflowySyncOutcome
 import com.gernalix.personalhub.workflowysync.formatWorkflowySyncTime
+import com.gernalix.personalhub.workflowysync.openSyncedEntries
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import com.gernalix.personalhub.core.ui.HubOutlinedTextField as OutlinedTextField
@@ -33,6 +34,7 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
     var exportEnabled by remember { mutableStateOf(WorkflowyExportRuntime.isEnabled(context)) }
     var exportSince by remember { mutableStateOf(WorkflowyExportRuntime.startDate(context)) }
     var exportStatus by remember { mutableStateOf(WorkflowyExportRuntime.status(context)) }
+    val zone = remember(context, exportEnabled) { WorkflowyExportRuntime.zone(context) }
     BackHandler(onBack = onBack)
     LaunchedEffect(exportEnabled) {
         while (exportEnabled) {
@@ -123,7 +125,8 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             singleLine = true,
             enabled = !exportEnabled,
         )
-        val validDate = runCatching { LocalDate.parse(exportSince) }.getOrNull()?.takeUnless { it.isAfter(LocalDate.now()) }
+        val validDate = runCatching { LocalDate.parse(exportSince) }.getOrNull()
+            ?.takeUnless { !exportEnabled && it.isAfter(LocalDate.now(zone)) }
         Button(
             enabled = validDate != null && (exportEnabled || configuration.hasApiKey),
             onClick = {
@@ -133,7 +136,19 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             },
         ) { Text(stringResource(if (exportEnabled) R.string.workflowy_export_stop else R.string.workflowy_export_start)) }
         if (exportStatus.syncing) {
-            Text(stringResource(R.string.workflowy_export_syncing), style = MaterialTheme.typography.bodySmall)
+            val total = exportStatus.totalEntries
+            val done = exportStatus.completedEntries
+            Text(if (total > 0) stringResource(R.string.workflowy_export_progress, done, total)
+                else stringResource(R.string.workflowy_export_syncing), style = MaterialTheme.typography.bodySmall)
+            if (total > 0) LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+        }
+        if (exportEnabled && configuration.hasApiKey) {
+            OutlinedButton(onClick = { openSyncedEntries(context) }) { Text(stringResource(R.string.workflowy_browse)) }
+            if (!exportStatus.syncing && validDate != null) {
+                TextButton(onClick = { WorkflowyExportRuntime.configure(context, validDate, true) }) {
+                    Text(stringResource(R.string.workflowy_verify_export))
+                }
+            }
         }
         val successAt = exportStatus.lastSuccessAt
         val errorAt = exportStatus.lastErrorAt
@@ -141,23 +156,27 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
         val count = exportStatus.lastSuccessEntries
         when (exportStatus.latestOutcome) {
             WorkflowySyncOutcome.SUCCESS -> if (attemptAt != null && count != null) {
-                Text(stringResource(R.string.workflowy_export_last_success, formatWorkflowySyncTime(attemptAt), count))
+                Text(stringResource(R.string.workflowy_export_last_success, formatWorkflowySyncTime(attemptAt, zone), count))
                 if (errorAt != null) {
-                    Text(stringResource(R.string.workflowy_export_previous_error, formatWorkflowySyncTime(errorAt)),
+                    Text(stringResource(R.string.workflowy_export_previous_error, formatWorkflowySyncTime(errorAt, zone)),
                         style = MaterialTheme.typography.bodySmall)
+                    exportStatus.lastErrorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
             WorkflowySyncOutcome.ERROR -> if (attemptAt != null) {
-                Text(stringResource(R.string.workflowy_export_last_error, formatWorkflowySyncTime(attemptAt)),
+                Text(stringResource(R.string.workflowy_export_last_error, formatWorkflowySyncTime(attemptAt, zone)),
                     color = MaterialTheme.colorScheme.error)
                 exportStatus.lastErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (successAt != null && count != null) {
-                    Text(stringResource(R.string.workflowy_export_previous_success, formatWorkflowySyncTime(successAt), count))
+                    Text(stringResource(R.string.workflowy_export_previous_success, formatWorkflowySyncTime(successAt, zone), count))
                 } else {
                     Text(stringResource(R.string.workflowy_export_never_successful), style = MaterialTheme.typography.bodySmall)
                 }
             }
             null -> Text(stringResource(R.string.workflowy_export_no_attempt), style = MaterialTheme.typography.bodySmall)
+        }
+        exportStatus.retryAt?.takeIf { it > System.currentTimeMillis() }?.let {
+            Text(stringResource(R.string.workflowy_resume, formatWorkflowySyncTime(it, zone)), style = MaterialTheme.typography.bodySmall)
         }
         if (!configuration.hasApiKey) {
             Text(
