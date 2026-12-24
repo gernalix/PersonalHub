@@ -15,6 +15,7 @@ object ProfileRuntimeCoordinator {
     private val profileSwitch = Mutex()
 
     suspend fun retireActiveProfile(context: Context) {
+        com.gernalix.personalhub.workflowysync.WorkflowyExportRuntime.retire(context)
         AlertRuntime.retire(context)
         PlacesProfileRuntime.retireActiveProfile(context)
     }
@@ -26,6 +27,7 @@ object ProfileRuntimeCoordinator {
         com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings.refreshEnabled(context)
         WorkflowyShareActivity.syncEnabled(context)
         com.gernalix.personalhub.workflowydays.WorkflowyDaysSync.ensureScheduled(context)
+        com.gernalix.personalhub.workflowysync.WorkflowyExportRuntime.start(context)
         check(alertsRestored) { "Some reminders could not be restored" }
     }
 

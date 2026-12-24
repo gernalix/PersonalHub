@@ -15,6 +15,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.gernalix.personalhub.R
 import com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings
+import com.gernalix.personalhub.workflowysync.WorkflowyExportRuntime
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 import com.gernalix.personalhub.core.ui.HubOutlinedTextField as OutlinedTextField
 
 @Composable
@@ -25,7 +28,16 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
     var target by remember(configuration.target) { mutableStateOf(configuration.target) }
     var saved by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var exportEnabled by remember { mutableStateOf(WorkflowyExportRuntime.isEnabled(context)) }
+    var exportSince by remember { mutableStateOf(WorkflowyExportRuntime.startDate(context)) }
+    var exportStatus by remember { mutableStateOf(WorkflowyExportRuntime.status(context)) }
     BackHandler(onBack = onBack)
+    LaunchedEffect(exportEnabled) {
+        while (exportEnabled) {
+            exportStatus = WorkflowyExportRuntime.status(context)
+            delay(1000)
+        }
+    }
 
     Column(
         Modifier
@@ -76,6 +88,7 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
                     if (!failed) {
                         apiKey = ""
                         configuration = WorkflowyIntegrationSettings.configuration(context)
+                        WorkflowyExportRuntime.start(context)
                         target = configuration.target
                         saved = true
                         onBack()
@@ -86,6 +99,7 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             if (configuration.hasApiKey) {
                 OutlinedButton(onClick = {
                     WorkflowyIntegrationSettings.clearApiKey(context)
+                    WorkflowyExportRuntime.start(context)
                     configuration = WorkflowyIntegrationSettings.configuration(context)
                     apiKey = ""
                     saved = false
@@ -94,6 +108,27 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             }
         }
 
+        HorizontalDivider()
+        Text(stringResource(R.string.workflowy_export_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.workflowy_export_description))
+        OutlinedTextField(
+            value = exportSince,
+            onValueChange = { exportSince = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.workflowy_export_since)) },
+            singleLine = true,
+            enabled = !exportEnabled,
+        )
+        val validDate = runCatching { LocalDate.parse(exportSince) }.getOrNull()?.takeUnless { it.isAfter(LocalDate.now()) }
+        Button(
+            enabled = validDate != null && (exportEnabled || configuration.hasApiKey),
+            onClick = {
+                validDate?.let { WorkflowyExportRuntime.configure(context, it, !exportEnabled) }
+                exportEnabled = WorkflowyExportRuntime.isEnabled(context)
+                exportStatus = WorkflowyExportRuntime.status(context)
+            },
+        ) { Text(stringResource(if (exportEnabled) R.string.workflowy_export_stop else R.string.workflowy_export_start)) }
+        Text(exportStatus, style = MaterialTheme.typography.bodySmall)
         if (!configuration.hasApiKey) {
             Text(
                 stringResource(R.string.workflowy_api_key_missing),

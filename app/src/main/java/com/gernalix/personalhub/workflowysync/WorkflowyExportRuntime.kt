@@ -1,0 +1,152 @@
+package com.gernalix.personalhub.workflowysync
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.gernalix.personalhub.core.database.DatabaseGate
+import com.gernalix.personalhub.core.database.DatabasePreferences
+import com.gernalix.personalhub.core.database.DatabaseProfiles
+import com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings
+import com.gernalix.personalhub.core.hubcontext.WorkflowyProjectionTransport
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/** Profile-scoped, explicit opt-in. WorkManager retries when offline or interrupted. */
+internal object WorkflowyExportRuntime {
+    private const val NAMESPACE = "workflowy_export"
+    private const val WORK = "personalhub-workflowy-export"
+    private const val RECOVERY = "personalhub-workflowy-export-recovery"
+    private val pending = AtomicBoolean(false)
+    private val version = AtomicLong(0)
+    private val installed = AtomicBoolean(false)
+    @Volatile private var enabled = false
+    @Volatile private var app: Context? = null
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private fun prefs(context: Context) = DatabasePreferences(context,NAMESPACE)
+    private fun localStatus(context: Context) = context.getSharedPreferences("workflowy_export_status",Context.MODE_PRIVATE)
+    private fun profile(context: Context) = DatabaseProfiles.activeProfileId(context)
+    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean("enabled",false)
+    fun startDate(context: Context): String = prefs(context).getString("since",null) ?: LocalDate.now().minusDays(1).toString()
+    fun status(context: Context): String = localStatus(context).getString(profile(context),"Not synced yet").orEmpty()
+    private fun setStatus(context: Context, profileId: String, value: String) = localStatus(context).edit().putString(profileId,value).apply()
+    fun configure(context: Context, since: LocalDate, active: Boolean) {
+        require(!since.isAfter(LocalDate.now())) { "Start date cannot be in the future" }
+        val preferences=prefs(context)
+        // The cutoff and timezone stay fixed across app restarts, travel and midnight.
+        val zone=preferences.getString("zone",null) ?: ZoneId.systemDefault().id
+        preferences.edit().putString("since",since.toString()).putString("zone",zone).putBoolean("enabled",active).apply()
+        start(context)
+    }
+    fun start(context: Context) {
+        app=context.applicationContext
+        if (installed.compareAndSet(false,true)) {
+            DatabaseGate.addMutationObserver { request() }
+            WorkflowyIntegrationSettings.observeEnabled(context) { refresh(context.applicationContext) }
+        }
+        refresh(context.applicationContext)
+    }
+    private fun refresh(context: Context) {
+        val config=WorkflowyIntegrationSettings.configuration(context)
+        enabled=isEnabled(context) && config.enabled && config.hasApiKey
+        if (!enabled) {
+            cancel(context)
+            return
+        }
+        val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(RECOVERY,ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<WorkflowyExportRecoveryWorker>(15, TimeUnit.MINUTES).setConstraints(constraints).build())
+        request()
+    }
+    fun retire(context: Context) {
+        enabled=false
+        cancel(context)
+    }
+    private fun cancel(context: Context) {
+        val wm=WorkManager.getInstance(context)
+        wm.cancelUniqueWork(WORK)
+        wm.cancelUniqueWork(RECOVERY)
+        pending.set(false)
+    }
+    /** Called after committed DB mutations; no query/network on the writer's thread. */
+    fun request() {
+        if (!enabled) return
+        version.incrementAndGet()
+        if (!pending.compareAndSet(false,true)) return
+        handler.postDelayed({
+            val context=app
+            if (context == null || !enabled) { pending.set(false); return@postDelayed }
+            enqueue(context)
+        }, 500L)
+    }
+    private fun enqueue(context: Context) {
+        val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val request=OneTimeWorkRequestBuilder<WorkflowyExportWorker>()
+            .setConstraints(constraints).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
+        // Each successor is appended rather than cancelling an in-flight HTTP write.
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK,ExistingWorkPolicy.APPEND_OR_REPLACE,request)
+    }
+    fun recovery(context: Context) {
+        // On cold Worker startup the in-memory observer may not yet be installed.
+        start(context)
+    }
+    fun run(context: Context, stopped: () -> Boolean): Boolean {
+        val startedAt=version.get()
+        val profileId=profile(context)
+        val configuration=WorkflowyIntegrationSettings.configuration(context)
+        if (!configuration.enabled || !configuration.hasApiKey || !isEnabled(context)) { pending.set(false); return true }
+        fun current() = !stopped() && profile(context)==profileId && isEnabled(context) && WorkflowyIntegrationSettings.isEnabled(context)
+        try {
+            val since=LocalDate.parse(startDate(context))
+            val zone=ZoneId.of(prefs(context).getString("zone",null) ?: ZoneId.systemDefault().id)
+            val entries=WorkflowyProjection.snapshot(context,since,zone) ?: return false
+            if (!current()) return false
+            val fingerprint=syncHash(since.toString()+"|"+zone.id+"|"+entries.toString())
+            if (prefs(context).getString("fingerprint",null)==fingerprint) return true
+            setStatus(context,profileId,"Syncing")
+            val api=WorkflowyProjectionTransport(context)
+            val guarded=object : ProjectionTree {
+                private fun <T> active(block: () -> T): T { check(current()) { "Profile changed or sync stopped" }; return block() }
+                override fun children(parent: String)=active { api.children(parent) }
+                override fun create(parent: String,name: String,note: String)=active { api.create(parent,name,note) }
+                override fun update(id: String,name: String,note: String)=active { api.update(id,name,note) }
+                override fun mirror(origin: String,parent: String)=active { api.mirror(origin,parent); Unit }
+                override fun removeMirror(id: String)=active { api.removeMirror(id) }
+            }
+            WorkflowyTreeSync(guarded,profileId,zone).reconcile(entries)
+            if (!current()) return false
+            DatabaseGate.accessIfOpen {
+                if (current()) prefs(context).edit().putString("fingerprint",fingerprint).apply()
+            } ?: return false
+            setStatus(context,profileId,"Synced ${entries.size} entries · ${java.time.Instant.now().atZone(zone).toLocalDateTime().withNano(0)}")
+            return true
+        } catch (_: Exception) {
+            // Deliberately do not log payloads, API responses, person names or credentials.
+            setStatus(context,profileId,"Sync pending; will retry")
+            return false
+        } finally {
+            pending.set(false)
+            if (enabled && version.get()!=startedAt) request()
+        }
+    }
+}
+
+class WorkflowyExportWorker(context: Context, parameters: WorkerParameters) : Worker(context,parameters) {
+    override fun doWork(): Result = if (WorkflowyExportRuntime.run(applicationContext) { isStopped }) Result.success() else Result.retry()
+}
+
+class WorkflowyExportRecoveryWorker(context: Context, parameters: WorkerParameters) : Worker(context,parameters) {
+    override fun doWork(): Result { WorkflowyExportRuntime.recovery(applicationContext); return Result.success() }
+}

@@ -244,12 +244,12 @@ object WorkflowyApiClient {
         request(context, "DELETE", id)
     }
 
-    private fun request(context: Context, method: String, id: String? = null, body: String? = null): String {
+    internal fun request(context: Context, method: String, id: String? = null, body: String? = null, suffix: String = "", query: String = ""): String {
         val config = WorkflowyIntegrationSettings.configuration(context)
         require(config.enabled) { "Workflowy integration is disabled" }
         require(config.hasApiKey) { "Workflowy API key is not configured" }
         val token = WorkflowyIntegrationSettings.apiKey(context)
-        val endpoint = "https://workflowy.com/api/v1/nodes" + (id?.let { "/$it" } ?: "")
+        val endpoint = "https://workflowy.com/api/v1/nodes" + (id?.let { "/$it" } ?: "") + suffix + query
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
@@ -263,7 +263,7 @@ object WorkflowyApiClient {
                 connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
             }
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("Workflowy API returned HTTP " + code)
+            if (code !in 200..299) throw WorkflowyHttpError(code)
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
