@@ -37,18 +37,35 @@ internal class WorkflowySyncIndex(
     private val byId = mutableMapOf<String,String>()
     private val root: WorkflowyProjectionNode
     private var registeredPages = emptySet<String>()
+    private var registeredRoot: String? = null
 
     init {
         val anchors=rootNodes.filter { it.mirrorOrigin==null && (it.note==prefix+"index" || it.note.startsWith(prefix+"index|")) }
         check(anchors.size<=1) { INVALID }
+        // The root ID in each anchor is a small discovery record. Distinguish
+        // another profile's fully migrated tree from a genuinely missing index,
+        // without reading any other profile's content or its index pages.
+        val claimedByOtherProfiles=rootNodes.mapNotNull { node ->
+            if (node.mirrorOrigin!=null || node.note.startsWith(prefix)) null
+            else Regex("^PH_SYNC_INDEX_V2\\|[0-9a-f]{64}\\|index\\|([^|]+)\\|")
+                .find(node.note)?.groupValues?.get(1)?.takeIf(UUID::matches)
+        }.toSet()
+        fun unknownCleanRoot() = rootNodes.any { it.mirrorOrigin==null && it.name=="PersonalHub #ph" &&
+            !it.note.startsWith("PH_SYNC_V1|") && it.id !in claimedByOtherProfiles }
         // Never start a second managed tree when this scope's index is missing.
-        // A visible V1 root proves that the existing origins can instead be adopted.
-        if (anchors.isEmpty() && rootNodes.none { it.mirrorOrigin==null && it.note.contains(legacyRootMarker) }) {
-            check(rootNodes.none { it.mirrorOrigin==null && it.name=="PersonalHub #ph" && !it.note.startsWith("PH_SYNC_V1|") }) { INVALID }
+        // A visible V1 root proves that its origins can instead be adopted.
+        if (anchors.isEmpty() && rootNodes.none { it.mirrorOrigin==null && it.note.startsWith(legacyRootMarker) }) {
+            check(!unknownCleanRoot()) { INVALID }
         }
         root=anchors.singleOrNull() ?: tree.create("None",NAME,prefix+"index")
-        registeredPages=root.note.removePrefix(prefix+"index").removePrefix("|").split(",").filter { it.isNotEmpty() }.toSet()
-        check(registeredPages.all(UUID::matches)) { INVALID }
+        val manifest=root.note.removePrefix(prefix+"index").removePrefix("|")
+        if (manifest.isNotEmpty()) {
+            val fields=manifest.split("|",limit=2)
+            check(fields.size==2) { INVALID }
+            registeredRoot=fields[0].takeIf { it.isNotEmpty() }
+            registeredPages=fields[1].split(",").filter { it.isNotEmpty() }.toSet()
+        }
+        check((registeredRoot==null || UUID.matches(registeredRoot.orEmpty())) && registeredPages.all(UUID::matches)) { INVALID }
         for (node in tree.children(root.id)) {
             if (node.mirrorOrigin!=null) continue
             if (!node.note.startsWith(prefix+"page|")) {
@@ -76,8 +93,10 @@ internal class WorkflowySyncIndex(
         }
         val actual=pages.mapNotNull { it.id }.toSet()
         check(actual.containsAll(registeredPages)) { INVALID }
-        if (syncHash("root") !in byKey && rootNodes.none { it.mirrorOrigin==null && it.note.contains(legacyRootMarker) }) {
-            check(rootNodes.none { it.mirrorOrigin==null && it.name=="PersonalHub #ph" && !it.note.startsWith("PH_SYNC_V1|") }) { INVALID }
+        val mappedRoot=get(syncHash("root"))
+        check(registeredRoot==null || (mappedRoot!=null && mappedRoot.id==registeredRoot && mappedRoot.state=="C" && mappedRoot.parent=="None")) { INVALID }
+        if (mappedRoot==null && rootNodes.none { it.mirrorOrigin==null && it.note.startsWith(legacyRootMarker) }) {
+            check(!unknownCleanRoot()) { INVALID }
         }
         // A crash after creating a page but before registering its ID is safe:
         // the transient legacy markers have not been removed yet.
@@ -125,16 +144,18 @@ internal class WorkflowySyncIndex(
         val id=page.id
         if (id==null) {
             page.id=tree.create(root.id,name,note).id
-            registerPages()
         } else tree.update(id,name,note)
+        registerPages()
         page.dirty=false
     }
 
     private fun registerPages() {
         val ids=pages.mapNotNull { it.id }.toSet()
-        if (ids==registeredPages) return
-        tree.update(root.id,NAME,prefix+"index|"+ids.sorted().joinToString(","))
+        val claimedRoot=get(syncHash("root"))?.id
+        if (ids==registeredPages && claimedRoot==registeredRoot) return
+        tree.update(root.id,NAME,prefix+"index|"+claimedRoot.orEmpty()+"|"+ids.sorted().joinToString(","))
         registeredPages=ids
+        registeredRoot=claimedRoot
     }
 
     fun flush() = pages.forEach(::persist)

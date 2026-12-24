@@ -120,6 +120,20 @@ class WorkflowyTreeSyncTest {
         assertEquals(writes,tree.writes)
     }
 
+    @Test fun separateProfilesRetainSeparateRootsAfterV2Migration() {
+        val tree=FakeTree()
+        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
+        val first=tree.children("None").single { it.name=="PersonalHub #ph" }.id
+        WorkflowyTreeSync(tree,"second",zone).reconcile(listOf(person.copy(title="Second synthetic person")))
+        val roots=tree.children("None").filter { it.name=="PersonalHub #ph" }
+        assertEquals(2,roots.size)
+        assertTrue(roots.any { it.id==first })
+        val writes=tree.writes
+        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
+        WorkflowyTreeSync(tree,"second",zone).reconcile(listOf(person.copy(title="Second synthetic person")))
+        assertEquals(writes,tree.writes)
+    }
+
     @Test fun lostIndexCreateResponseRecoversWithoutDuplicateOrigin() {
         val tree=FakeTree().apply { failAfterIndexCreate=true }
         assertTrue(runCatching { WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event)) }.isFailure)
