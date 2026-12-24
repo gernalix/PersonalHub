@@ -15,6 +15,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.gernalix.personalhub.R
 import com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings
+import com.gernalix.personalhub.workflowysync.WorkflowyExportRuntime
+import com.gernalix.personalhub.workflowysync.WorkflowySyncOutcome
+import com.gernalix.personalhub.workflowysync.formatWorkflowySyncTime
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 import com.gernalix.personalhub.core.ui.HubOutlinedTextField as OutlinedTextField
 
 @Composable
@@ -25,7 +30,16 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
     var target by remember(configuration.target) { mutableStateOf(configuration.target) }
     var saved by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var exportEnabled by remember { mutableStateOf(WorkflowyExportRuntime.isEnabled(context)) }
+    var exportSince by remember { mutableStateOf(WorkflowyExportRuntime.startDate(context)) }
+    var exportStatus by remember { mutableStateOf(WorkflowyExportRuntime.status(context)) }
     BackHandler(onBack = onBack)
+    LaunchedEffect(exportEnabled) {
+        while (exportEnabled) {
+            exportStatus = WorkflowyExportRuntime.status(context)
+            delay(1000)
+        }
+    }
 
     Column(
         Modifier
@@ -74,8 +88,10 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
                         WorkflowyIntegrationSettings.save(context, apiKey, target)
                     }.isFailure
                     if (!failed) {
+                        val replacedCredential = apiKey.isNotBlank()
                         apiKey = ""
                         configuration = WorkflowyIntegrationSettings.configuration(context)
+                        WorkflowyExportRuntime.credentialChanged(context, resetStatus = replacedCredential)
                         target = configuration.target
                         saved = true
                         onBack()
@@ -86,6 +102,8 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             if (configuration.hasApiKey) {
                 OutlinedButton(onClick = {
                     WorkflowyIntegrationSettings.clearApiKey(context)
+                    WorkflowyExportRuntime.credentialChanged(context, resetStatus = true)
+                    exportStatus = WorkflowyExportRuntime.status(context)
                     configuration = WorkflowyIntegrationSettings.configuration(context)
                     apiKey = ""
                     saved = false
@@ -94,6 +112,53 @@ internal fun WorkflowyIntegrationSettingsScreen(onBack: () -> Unit) {
             }
         }
 
+        HorizontalDivider()
+        Text(stringResource(R.string.workflowy_export_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.workflowy_export_description))
+        OutlinedTextField(
+            value = exportSince,
+            onValueChange = { exportSince = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.workflowy_export_since)) },
+            singleLine = true,
+            enabled = !exportEnabled,
+        )
+        val validDate = runCatching { LocalDate.parse(exportSince) }.getOrNull()?.takeUnless { it.isAfter(LocalDate.now()) }
+        Button(
+            enabled = validDate != null && (exportEnabled || configuration.hasApiKey),
+            onClick = {
+                validDate?.let { WorkflowyExportRuntime.configure(context, it, !exportEnabled) }
+                exportEnabled = WorkflowyExportRuntime.isEnabled(context)
+                exportStatus = WorkflowyExportRuntime.status(context)
+            },
+        ) { Text(stringResource(if (exportEnabled) R.string.workflowy_export_stop else R.string.workflowy_export_start)) }
+        if (exportStatus.syncing) {
+            Text(stringResource(R.string.workflowy_export_syncing), style = MaterialTheme.typography.bodySmall)
+        }
+        val successAt = exportStatus.lastSuccessAt
+        val errorAt = exportStatus.lastErrorAt
+        val attemptAt = exportStatus.lastAttemptAt
+        val count = exportStatus.lastSuccessEntries
+        when (exportStatus.latestOutcome) {
+            WorkflowySyncOutcome.SUCCESS -> if (attemptAt != null && count != null) {
+                Text(stringResource(R.string.workflowy_export_last_success, formatWorkflowySyncTime(attemptAt), count))
+                if (errorAt != null) {
+                    Text(stringResource(R.string.workflowy_export_previous_error, formatWorkflowySyncTime(errorAt)),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            WorkflowySyncOutcome.ERROR -> if (attemptAt != null) {
+                Text(stringResource(R.string.workflowy_export_last_error, formatWorkflowySyncTime(attemptAt)),
+                    color = MaterialTheme.colorScheme.error)
+                exportStatus.lastErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                if (successAt != null && count != null) {
+                    Text(stringResource(R.string.workflowy_export_previous_success, formatWorkflowySyncTime(successAt), count))
+                } else {
+                    Text(stringResource(R.string.workflowy_export_never_successful), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            null -> Text(stringResource(R.string.workflowy_export_no_attempt), style = MaterialTheme.typography.bodySmall)
+        }
         if (!configuration.hasApiKey) {
             Text(
                 stringResource(R.string.workflowy_api_key_missing),

@@ -16,4 +16,16 @@
     <string name="workflowy_share_title">Link Workflowy node</string>
     <string name="workflowy_share_invalid">No valid Workflowy node link was shared.</string>
     <string name="workflowy_share_disabled">Enable “Integra Workflowy” in PersonalHub settings first.</string>
+    <string name="workflowy_export_title">Automatic PersonalHub export</string>
+    <string name="workflowy_export_description">One-way sync to your private Workflowy account: all People and saved Places, and dated People, Timer, Places, Finance and Sex entries from the selected day. Includes sensitive contact, financial and sexual information. Calendar mirrors show the same entries without duplicating them.</string>
+    <string name="workflowy_export_since">First event date (YYYY-MM-DD)</string>
+    <string name="workflowy_export_start">Start automatic export</string>
+    <string name="workflowy_export_stop">Stop automatic export</string>
+    <string name="workflowy_export_syncing">Sync in progress…</string>
+    <string name="workflowy_export_last_success">Last sync: Success · %1$s · %2$d entries</string>
+    <string name="workflowy_export_last_error">Last sync: Error · %1$s</string>
+    <string name="workflowy_export_previous_success">Last successful sync: %1$s · %2$d entries</string>
+    <string name="workflowy_export_previous_error">Previous failed sync: %1$s</string>
+    <string name="workflowy_export_never_successful">No successful sync yet.</string>
+    <string name="workflowy_export_no_attempt">No sync completed yet.</string>
 </resources>
