@@ -22,6 +22,7 @@ internal data class SyncEntry(
     val module: SyncModule, val kind: String, val id: String, val title: String,
     val timestamp: Long? = null, val details: List<String> = emptyList(),
     val tags: List<String> = emptyList(), val related: List<String> = emptyList(),
+    val endTimestamp: Long? = null,
 ) {
     val key: String get() = "${module.tag}/$kind/$id"
     fun day(zone: ZoneId): String? = timestamp?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() }
@@ -43,8 +44,10 @@ internal fun projectionFingerprint(entries: List<SyncEntry>, since: LocalDate, z
     val records=JSONArray()
     for (entry in entries) records.put(JSONArray()
         .put(entry.key).put(entry.title).put(entry.timestamp ?: JSONObject.NULL)
+        .put(entry.endTimestamp ?: JSONObject.NULL)
         .put(JSONArray(entry.details)).put(JSONArray(entry.tags)).put(JSONArray(entry.related)))
-    return syncHash(JSONArray().put(since.toString()).put(zone.id).put(records).toString())
+    // Rendering format is part of the fingerprint so upgrades reconcile unchanged V1 origins.
+    return syncHash(JSONArray().put("workflowy-index-v2").put(since.toString()).put(zone.id).put(records).toString())
 }
 
 private typealias Row = Map<String, String?>
@@ -97,7 +100,7 @@ internal object WorkflowyProjection {
             for (r in db.rows("SELECT id,canonical_id,title,start_ms,end_ms,expected_end_ms FROM sessions WHERE deleted_at_ms IS NULL AND start_ms>=?",cutoff)) {
                 val tags=sessionTags[r.text("id")].orEmpty().mapNotNull { timerTagNames[it.text("tag_id")] }
                 val title=r.text("title").ifBlank { tags.joinToString(", ").ifBlank { "Session" } }
-                add(SyncEntry(SyncModule.TIMER,"session",r.text("canonical_id"),title,r.time("start_ms"),listOfNotNull(fmt(r.time("end_ms"))?.let { "End: $it" },fmt(r.time("expected_end_ms"))?.let { "Expected end: $it" }),tags))
+                add(SyncEntry(SyncModule.TIMER,"session",r.text("canonical_id"),title,r.time("start_ms"),listOfNotNull(fmt(r.time("expected_end_ms"))?.let { "Expected end: $it" }),tags,endTimestamp=r.time("end_ms")))
             }
             val quickFields=db.rows("SELECT f.entry_id,f.label,f.value FROM quick_event_entry_field_values f JOIN quick_event_entries e ON e.id=f.entry_id WHERE e.timestamp_ms>=? AND e.deleted_at_ms IS NULL ORDER BY f.display_order,f.id",cutoff).groupBy { it.text("entry_id") }
             for (r in db.rows("SELECT id,canonical_id,title,timestamp_ms FROM quick_event_entries WHERE deleted_at_ms IS NULL AND timestamp_ms>=?",cutoff)) {
@@ -118,7 +121,7 @@ internal object WorkflowyProjection {
             }
             for (r in db.rows("SELECT * FROM sex_encounters WHERE inizio>=?",cutoff)) {
                 val ignored=setOf("id","inizio","fine","partner_id","luogo_id","timer_session_id","sesh_id","orgia_id","cruising_id","video","audio","created_at","updated_at","workflowy")
-                add(SyncEntry(SyncModule.SEX,"encounter",r.text("id"),"Encounter · ${names[r.text("partner_id")] ?: "Partner"}",r.time("inizio"),listOfNotNull(fmt(r.time("fine"))?.let { "End: $it" },placeNames[r.text("luogo_id")]?.let { "Place: $it" },WorkflowyLinkPolicy.normalize(r.text("workflowy"))?.let { "Existing Workflowy link: $it" }) + r.keys.filterNot(ignored::contains).sorted().mapNotNull { r.field(it) },related=listOfNotNull(ref(SyncModule.PEOPLE,"person",r["partner_id"]),ref(SyncModule.PLACES,"place",r["luogo_id"]))))
+                add(SyncEntry(SyncModule.SEX,"encounter",r.text("id"),"Encounter · ${names[r.text("partner_id")] ?: "Partner"}",r.time("inizio"),listOfNotNull(placeNames[r.text("luogo_id")]?.let { "Place: $it" },WorkflowyLinkPolicy.normalize(r.text("workflowy"))?.let { "Existing Workflowy link: $it" }) + r.keys.filterNot(ignored::contains).sorted().mapNotNull { r.field(it) },related=listOfNotNull(ref(SyncModule.PEOPLE,"person",r["partner_id"]),ref(SyncModule.PLACES,"place",r["luogo_id"])),endTimestamp=r.time("fine")))
             }
         }
         return result.filter { it.id.isNotBlank() }.map { it.copy(tags=(it.tags + sharedTags[it.key].orEmpty()).distinct().sorted()) }

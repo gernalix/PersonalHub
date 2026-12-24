@@ -191,6 +191,7 @@ internal object WorkflowyExportRuntime {
                 "Ambiguous Workflowy calendar day" -> "Ambiguous calendar day; resolve duplicate dates"
                 "Duplicate managed Workflowy nodes; manual reconciliation required" -> "Duplicate managed nodes; resolve before retry"
                 "Duplicate calendar mirrors; manual reconciliation required" -> "Duplicate calendar mirrors; resolve before retry"
+                "Invalid Workflowy sync metadata; manual reconciliation required" -> "Sync index needs manual reconciliation"
                 else -> error.message?.takeIf { Regex("Workflowy API returned HTTP [0-9]{3}").matches(it) } ?: "Sync pending; will retry"
             }
             return failed(safe)
