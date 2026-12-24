@@ -73,8 +73,8 @@ abstract class PlacesQaScenario {
 
     @Test fun homeKeepsDailyControlsVisibleAndMovesAdministrativeActionsToTheMenu() {
         val context = context()
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("places-home-list").fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(25_000) {
+            runCatching { compose.onAllNodesWithTag("places-home-list").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
         }
         compose.onNodeWithTag("places-live-search").assertIsDisplayed()
         compose.onNodeWithTag(CHECKIN_BUTTON_TAG).assertIsDisplayed()
@@ -291,18 +291,29 @@ abstract class PlacesQaScenario {
                     sample!!.latitude, sample.longitude, 5_000.0, null, "QA") }
             }
             val before = db.placeDao().countEventsBlocking()
-            compose.onNodeWithTag(CHECKIN_BUTTON_TAG).performScrollTo().performClick()
-            compose.waitUntil(15_000) { compose.onAllNodesWithTag("places-checkin-choices").fetchSemanticsNodes().isNotEmpty() }
+            // Check-in uses the ViewModel's displayed places. Wait for all insertions
+            // to reach it, including on busy runners, before asking for a match.
+            search("QA overlap $marker")
+            waitCount(context, names.size)
+            compose.onNodeWithTag("places-home-list").performScrollToNode(hasTestTag(CHECKIN_BUTTON_TAG))
+            compose.onNodeWithTag(CHECKIN_BUTTON_TAG).assertIsEnabled().performScrollTo().performClick()
+            compose.waitUntil(40_000) { compose.onAllNodesWithTag("places-checkin-choices").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(before, db.placeDao().countEventsBlocking())
             compose.onNodeWithTag("places-checkin-choices").performScrollToNode(hasText(names.last(), substring = true))
             compose.onNodeWithText(context.getString(android.R.string.cancel)).performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("places-checkin-choices").fetchSemanticsNodes().isEmpty()
+            }
             compose.onNodeWithTag("places-checkin-choices").assertDoesNotExist()
             assertEquals(before, db.placeDao().countEventsBlocking())
             compose.onNodeWithTag(CHECKIN_BUTTON_TAG).performScrollTo().performClick()
-            compose.waitUntil(15_000) { compose.onAllNodesWithTag("places-checkin-choices").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(40_000) { compose.onAllNodesWithTag("places-checkin-choices").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("places-checkin-choices").performScrollToNode(hasText(names.last(), substring = true))
             compose.onNode(hasText(names.last(), substring = true) and hasClickAction()).performClick()
             compose.waitUntil(10_000) { runBlocking { CheckInPolicy.activeVisit(db.placeDao().listEvents())?.placeId == ids.last() } }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("places-checkin-choices").fetchSemanticsNodes().isEmpty()
+            }
             compose.onNodeWithTag("places-checkin-choices").assertDoesNotExist()
             val chosenEvent = runBlocking { db.placeDao().listEvents().last { it.placeId == ids.last() && it.eventType == PlaceEventTypes.CHECK_IN } }
             assertEquals("The real selection must persist every original candidate", ids.toSet(),

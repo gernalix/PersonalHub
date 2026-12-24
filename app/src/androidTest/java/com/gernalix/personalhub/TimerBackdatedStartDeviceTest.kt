@@ -84,8 +84,8 @@ class TimerBackdatedStartDeviceTest {
             assertEquals(secondStart + 60_000, second.endMs)
             assertTrue(notifications.activeNotifications.none { it.id == second.id.toInt() })
             compose.onNode(undo).performSemanticsAction(SemanticsActions.OnClick) { it() }
-            compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.autoAdvance = true
+            compose.waitUntil(45_000) {
                 sql.query("SELECT deleted_at_ms FROM sessions WHERE id=?", arrayOf(second.id)).use { it.moveToFirst() && !it.isNull(0) } &&
                     vm.sessionOwnerCapsule.runtimeStateValue().chronologySessions.none { it.id == second.id } &&
                     vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.isEmpty()

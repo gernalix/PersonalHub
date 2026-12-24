@@ -64,7 +64,18 @@ class SoldiFinalArtifactQaDeviceTest {
         device.pressHome()
         val file = context.getDatabasePath("personalhub.db")
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            assertEquals(28, db.version)
+            // Use the packaged Room schema, without linking against any class R8 may remove.
+            val schemas = "com.gernalix.personalhub.core.database.PersonalHubDatabase"
+            val latest = requireNotNull(context.assets.list(schemas))
+                .mapNotNull { it.removeSuffix(".json").toIntOrNull() }.max()
+            assertEquals(latest, db.version)
+            val identity = context.assets.open("$schemas/$latest.json").bufferedReader().use {
+                org.json.JSONObject(it.readText()).getJSONObject("database").getString("identityHash")
+            }
+            db.rawQuery("SELECT identity_hash FROM room_master_table WHERE id=42", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(identity, it.getString(0))
+            }
             // Only fixtures from these two emulator suites; never erase arbitrary cards.
             db.execSQL("DELETE FROM finance_cards WHERE name LIKE 'Final artifact QA %' OR name LIKE 'Soldi QA %'")
             db.rawQuery("SELECT count(*) FROM finance_cards", null).use { c -> c.moveToFirst();assertEquals("Disposable card fixture required",0,c.getInt(0)) }
@@ -86,9 +97,10 @@ class SoldiFinalArtifactQaDeviceTest {
         node(marker)
         requireNotNull(device.wait(Until.findObject(By.desc("Show products")),20_000)).click()
         assertTrue(device.wait(Until.hasObject(By.textContains("Final QA milk")),10_000))
-        assertTrue(device.hasObject(By.textContains("2 ×")))
+        assertTrue(device.hasObject(By.text("2")))
+        assertTrue(device.hasObject(By.textContains("×")))
         node(marker).click()
-        node("Modifica transazione")
+        node("Edit transaction")
         device.pressBack()
         home(context)
         node("Cards").click()

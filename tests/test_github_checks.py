@@ -103,6 +103,24 @@ class ActionsPolicyTests(unittest.TestCase):
             checks.verify(checks.JOBS)
         api.assert_not_called()
 
+    def test_single_optional_dispatch_cannot_replace_the_full_matrix(self):
+        self.name = "optional-tests"
+        full = dict(self.run, path=".github/workflows/optional-tests.yml",
+                    display_title="Optional tests (all)", head_commit={"message": "[ph-optional-all]"})
+        selected = dict(full, id=15, event="workflow_dispatch", display_title="Optional tests (finance)")
+        self.jobs = [dict(self.jobs[0], name=name) for name in checks.expected_jobs(self.name, full)]
+        self.assertIn("Optional finance", [job["name"] for job in self.jobs])
+        self.assertEqual(self.verify(full, selected), 0)
+        self.jobs.pop()
+        self.assertEqual(self.verify(full, selected), 1)
+        self.assertEqual(self.verify(selected), 1)
+        routine = dict(full, display_title="Optional tests (selectors)", head_commit={"message": "Regular push"})
+        self.jobs = [dict(self.jobs[0], name="Optional selectors")]
+        self.assertEqual(self.verify(routine), 0)
+        self.assertEqual(self.verify(full), 1)
+        with self.assertRaises(ValueError):
+            checks.expected_jobs(self.name, dict(full, display_title=routine["display_title"]))
+
     def test_all_workflows_run_on_hosted_runners_before_and_after_integration(self):
         import yaml
         paths = list((checks.ROOT / '.github/workflows').glob('*.yml'))

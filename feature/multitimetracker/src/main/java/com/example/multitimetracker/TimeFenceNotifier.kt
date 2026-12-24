@@ -180,6 +180,7 @@ object TimeFenceNotifier {
         profileId: String = DatabaseProfiles.activeProfileId(context),
         historyMetadata: com.gernalix.personalhub.core.alerts.NotificationHistoryMetadata =
             com.gernalix.personalhub.core.alerts.NotificationHistoryMetadata(module = "timer"),
+        question: RandomTimerQuestion? = null,
     ) {
         if (DatabaseProfiles.activeProfileId(context) != profileId) return
         ensureChannel(context)
@@ -188,7 +189,7 @@ object TimeFenceNotifier {
         val isAlarm = notificationType == TimedTagNotificationType.ALARM
         val key = profileId to occurrenceId
         // Resolving Workflowy links may read the database. Keep it outside the profile lock.
-        val directIntent = AlertNotificationDispatcher.resolveDirectContentIntent(context, message, linkedUrl)
+        val directIntent = if (question == null) AlertNotificationDispatcher.resolveDirectContentIntent(context, message, linkedUrl) else null
 
         DatabaseProfiles.runIfActiveProfile(context, profileId) {
             val nowElapsed = SystemClock.elapsedRealtime()
@@ -205,6 +206,10 @@ object TimeFenceNotifier {
             val tag = publicationTag(profileId, token)
             val fullIntent = Intent(context, TimeFenceFullScreenActivity::class.java).apply {
                 data = scope
+                if (question != null) {
+                    putExtra(TimeFenceTimerReceiver.EXTRA_SESSION_ID, question.sessionId)
+                    putExtra(TimeFenceFullScreenActivity.EXTRA_RANDOM_DEADLINE, question.deadlineMs)
+                }
                 putExtra(TimeFenceFullScreenActivity.EXTRA_TITLE, title)
                 putExtra(TimeFenceFullScreenActivity.EXTRA_MESSAGE, message)
                 putExtra(TimeFenceTimerReceiver.EXTRA_NOTIFICATION_ID, notificationId)
@@ -245,7 +250,10 @@ object TimeFenceNotifier {
                 }
                 // The activity validates the active publication before opening or dismissing it.
                 .setAutoCancel(false)
-                .addAction(0, context.getString(R.string.ok), acknowledgePi)
+                .apply {
+                    if (question == null) addAction(0, context.getString(R.string.ok), acknowledgePi)
+                    else addAction(0, context.getString(R.string.random_timer_answer), contentPi)
+                }
                 .build()
 
             if (HubNotificationPlatform.postTagged(context, tag, notificationId, notification, historyMetadata)) {

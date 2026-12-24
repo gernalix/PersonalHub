@@ -8,6 +8,8 @@ This guide describes user-facing behavior; it is not acceptance evidence for a n
 
 ## Context
 
+**Choose photo** is the file picker for every module. It checks that Android can read the selected image. Notes, web links, app links and Workflowy links remain available. A file address cannot be entered as an app link. Documents already linked to a record keep their original references and can still be opened where Android grants access. To attach a photo to another record, choose it with the photo picker.
+
 `Context` creates a saved relationship between entities that live in different modules: for example a Timer session, a person and a place. A context needs at least two members.
 
 The composer can also detect entities that overlap a selected time window and can preselect/suggest a nearby place when location data is available. Saving the composer persists the selected entity references as a Hub context.

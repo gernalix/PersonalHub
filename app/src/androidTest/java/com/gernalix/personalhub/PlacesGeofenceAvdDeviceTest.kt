@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -249,16 +250,94 @@ class PlacesGeofenceAvdDeviceTest {
             }
             Log.i(TAG, "Platform error 1000 persisted; one existing recovery work request enqueued")
             setLocationAccuracy(device, true)
-            // No app launch, retry button, manual reconcile or test-scheduler acceleration here.
-            // Only the already enqueued WorkManager request can restore coverage.
-            withTimeout(240_000) {
-                while (manager.getWorkInfoById(workId).get(5, TimeUnit.SECONDS)?.state != WorkInfo.State.SUCCEEDED) delay(2_000)
+            // Establish the outside fix before the queued recovery can install a
+            // fence. A provider created only after recovery has no outside history.
+            val priorMock = shell("cmd appops get com.android.shell android:mock_location")
+            check(priorMock.contains("No operations.") || priorMock.contains("MOCK_LOCATION: default"))
+            check(!shell("dumpsys location").contains("provider [mock]"))
+            val providers = mutableListOf<String>()
+            try {
+                shell("cmd appops set com.android.shell android:mock_location allow")
+                for (provider in listOf("gps", "network")) {
+                    shell("cmd location providers add-test-provider $provider")
+                    providers += provider
+                    shell("cmd location providers set-test-provider-enabled $provider true")
+                }
+                // Only the already enqueued WorkManager request can restore coverage.
+                withTimeout(240_000) {
+                    while (true) {
+                        mockLocation(providers, OUTSIDE)
+                        if (manager.getWorkInfoById(workId).get(5, TimeUnit.SECONDS)?.state == WorkInfo.State.SUCCEEDED) break
+                        delay(2_000)
+                    }
+                }
+                assertEquals("REGISTERED", health.getString("state", null))
+                assertEquals(1, health.getInt("monitored", -1))
+                assertEquals(1, health.getInt("eligible", -1))
+                assertTrue(!health.contains("error_code"))
+                // Some Play images redact the circle identifier. Require both the
+                // configured delay and real delivery for the exact new place.
+                // WorkManager can finish before Play services publishes the new
+                // circle in its dump. Keep sending outside fixes until it appears.
+                var observations = 0
+                await("the one-minute fence after retry", providers, OUTSIDE) {
+                    observations++
+                    val dump = geofencer()
+                    registered(dump, destination.uuid) || dump.lineSequence().any { "dwell=60000ms" in it }
+                }
+                instrumentation.sendStatus(2, android.os.Bundle().apply {
+                    putInt("qa_retry_fence_observations", observations)
+                })
+                repeat(4) { mockLocation(providers, OUTSIDE); delay(2_000) }
+                assertFalse(signalExists(dao, destination.uuid, "ENTER"))
+                assertFalse(signalExists(dao, destination.uuid, "DWELL"))
+                assertNull(question)
+                val wall = System.currentTimeMillis()
+                val start = android.os.SystemClock.elapsedRealtime()
+                await("retry destination ENTER", providers, 36.4) {
+                    signalExists(dao, destination.uuid, "ENTER")
+                }
+                await("retry destination DWELL", providers, 36.4) {
+                    signalExists(dao, destination.uuid, "DWELL") && title() == "Are you at Retry destination QA?"
+                }
+                val elapsed = android.os.SystemClock.elapsedRealtime() - start
+                val wallDuration = System.currentTimeMillis() - wall
+                val prompt = requireNotNull(dao.pendingGeofencePrompt())
+                assertEquals(destination.uuid, prompt.placeUuid)
+                // The diagnostic journal is written just after the notification.
+                suspend fun signals() = com.gernalix.luoghi.hub.GeofenceDiagnosticsAccess.read(
+                    context, DatabaseProfiles.activeProfileId(context), "transition",
+                    0L, Long.MAX_VALUE, destination.uuid, null, 50).getJSONArray("rows").let { rows ->
+                    (0 until rows.length()).map { rows.getJSONObject(it) }.filter {
+                        it.optString("place_uuid") == destination.uuid && it.optString("source") == "NATIVE"
+                    }
+                }
+                val native = withTimeout(10_000L) {
+                    var records = signals()
+                    while (records.none { it.optString("transition") == "DWELL" }) {
+                        delay(100L)
+                        records = signals()
+                    }
+                    records
+                }
+                fun sinceStart(kind: String, field: String) = native.filter { it.optString("transition") == kind }
+                    .minOf { it.getLong(field) - wall }
+                val entry = sinceStart("ENTER", "detected_at_ms")
+                val promptDelay = prompt.createdAt - wall - entry
+                val durations = listOf(elapsed, wallDuration, entry, sinceStart("ENTER", "received_at_ms"),
+                    sinceStart("DWELL", "detected_at_ms"), sinceStart("DWELL", "received_at_ms"), promptDelay)
+                instrumentation.sendStatus(2, android.os.Bundle().apply {
+                    putString("qa_retry_dwell_ms", durations.joinToString(","))
+                })
+                assertTrue("retry-dwell-early-ms=$promptDelay", promptDelay >= 60_000L)
+                assertTrue("retry-dwell-early-ms=$elapsed", elapsed >= 55_000L)
+            } finally {
+                try {
+                    for (provider in providers.asReversed()) shell("cmd location providers remove-test-provider $provider")
+                } finally {
+                    shell("cmd appops set com.android.shell android:mock_location default")
+                }
             }
-            assertEquals("REGISTERED", health.getString("state", null))
-            assertEquals(1, health.getInt("monitored", -1))
-            assertEquals(1, health.getInt("eligible", -1))
-            assertTrue(!health.contains("error_code"))
-            assertTrue(registered(geofencer(), destination.uuid))
             assertTrue(dao.listEvents().isEmpty())
             Log.i(TAG, "Existing WorkManager request recovered after Location Accuracy returned; 1/1 registered, error cleared")
         } finally {
@@ -267,13 +346,22 @@ class PlacesGeofenceAvdDeviceTest {
     }
 
     private fun setLocationAccuracy(device: UiDevice, enabled: Boolean): Boolean {
+        // The Google APIs image exposes no Play Store accuracy preferences.
+        // Leave the provider in its original state on this image. Every route
+        // still checks registration, transitions and notification readback.
+        if (InstrumentationRegistry.getArguments().getString("useImageLocationSettings") == "true") {
+            require(enabled && context.packageName in setOf(
+                "com.gernalix.personalhub.qa83", "com.gernalix.personalhub.qa10944"))
+            require(shell("cmd location is-location-enabled").trim() == "true")
+            return true
+        }
         shell("am start -a com.google.android.gms.location.settings.GOOGLE_LOCATION_SETTINGS")
         requireNotNull(device.wait(Until.findObject(By.text("Location services")), 15_000)).click()
-        requireNotNull(device.wait(Until.findObject(By.text("Location Accuracy")), 10_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)(Google )?Location Accuracy"))), 10_000)).click()
         val selector = By.res("android", "switch_widget")
         val original = requireNotNull(device.wait(Until.findObject(selector), 10_000)).isChecked
         if (original != enabled) {
-            requireNotNull(device.wait(Until.findObject(By.text("Improve Location Accuracy")), 10_000)).click()
+            requireNotNull(device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)Improve Location Accuracy"))), 10_000)).click()
             assertTrue(device.wait(Until.hasObject(By.res("android", "switch_widget").checked(enabled)), 10_000))
         }
         assertTrue(device.pressHome())
@@ -326,7 +414,11 @@ class PlacesGeofenceAvdDeviceTest {
             // normal registration, then remove only this isolated QA app's fences.
             hold(longitude, 30_000L) { geofencer().contains("id:${place.uuid} ") }
             WorkManager.getInstance(context).cancelUniqueWork("places-restore-geofences").result.get(10, TimeUnit.SECONDS)
-            PlaceGeofenceRegistrar(context, dao).removeGeofences()
+            // Simulate the platform losing this fence while PH still believes it
+            // registered. The owner's remove-all API also clears registration state,
+            // which would correctly cause an immediate re-registration on the next fix.
+            val client = com.google.android.gms.location.LocationServices.getGeofencingClient(context)
+            com.google.android.gms.tasks.Tasks.await(client.removeGeofences(listOf(place.uuid)), 20, TimeUnit.SECONDS)
             assertTrue(!geofencer().contains("id:${place.uuid} "))
             repeat(10) { fix(longitude); delay(2_000L); assertNull(question); assertTrue(!geofencer().contains("id:${place.uuid} ")) }
             Log.i(TAG, "QUICK stationary inside: foreground notification present; no checkout question")
@@ -345,8 +437,24 @@ class PlacesGeofenceAvdDeviceTest {
             Log.i(TAG, "QUICK screen-off checkout notification latency_ms=$latency; adaptive evidence; no native fence; no automatic visit mutation")
             confirmQuestion()
             hold(longitude + 0.004, 20_000L) { dao.listEvents().size == 2 && question == null && !monitoring() }
-            assertTrue(dao.listEvents().isEmpty())
-            assertEquals(1, dao.listGeofenceTransitionLogForBackup().count { it.transition == "EXIT_ADAPTIVE" })
+            assertEquals(listOf("CHECK_IN", "CHECK_OUT"), dao.listEvents().sortedBy { it.timestamp }.map { it.eventType })
+            // The common receiver writes EXIT for *both* sources, then marks an
+            // adaptive exit with the same detection time. Prove provenance using
+            // the owner's journal as well as the actual platform fence inventory.
+            val logs = dao.listGeofenceTransitionLogForBackup().filter { it.placeUuid == place.uuid }
+            val adaptive = logs.single { it.transition == "EXIT_ADAPTIVE" }
+            assertEquals(adaptive.bucket, logs.single { it.transition == "EXIT" }.bucket)
+            val page = com.gernalix.luoghi.hub.GeofenceDiagnosticsAccess.read(
+                context, DatabaseProfiles.activeProfileId(context), "transition",
+                0L, Long.MAX_VALUE, place.uuid, null, 50)
+            assertTrue("Unexpectedly truncated departure journal", page.isNull("next_before"))
+            val rows = page.getJSONArray("rows")
+            val exits = (0 until rows.length()).map { rows.getJSONObject(it) }.filter {
+                it.optString("place_uuid") == place.uuid && it.optString("transition") == "EXIT"
+            }
+            assertTrue("A platform EXIT was delivered", exits.none { it.optString("source") == "NATIVE" })
+            assertEquals("ADAPTIVE", exits.single().getString("source"))
+            assertEquals(-adaptive.bucket, exits.single().getLong("detected_at_ms"))
             Log.i(TAG, "QUICK confirmation recorded once; foreground monitoring stopped")
         } finally {
             try {
@@ -818,13 +926,25 @@ class PlacesGeofenceAvdDeviceTest {
         val proposed = requireNotNull(dao.pendingGeofencePrompt()).placeUuid
         assertTrue(proposed in overlapping)
         assertEquals(1, notifications.activeNotifications.count { it.tag == "places:geofence:question" })
-        confirmQuestion()
+        val device = UiDevice.getInstance(instrumentation)
+        val choiceTitle = "Are you at one of these places?"
+        assertEquals(choiceTitle, title())
+        assertTrue(requireNotNull(question).notification.contentIntent.isActivity)
+        assertTrue(device.openNotification())
+        requireNotNull(device.wait(Until.findObject(By.pkg("com.android.systemui").text(choiceTitle)), 10_000)).click()
+        val chosenName = requireNotNull(dao.getPlace(proposed)).nickname
+        for (id in overlapping) {
+            val name = requireNotNull(dao.getPlace(id)).nickname
+            assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName).text(name)), 15_000))
+        }
+        val priorChosen = geofenceEvents(dao, proposed).count { it == "CHECK_IN" }
+        requireNotNull(device.findObject(By.pkg(context.packageName).text(chosenName))).click()
         await("only the chosen overlap visit confirmed", providers, 36.0) {
             overlapping.sumOf { id -> geofenceEvents(dao, id).count { it == "CHECK_IN" } } == priorEntries + 1 && question == null
         }
-        val chosenName = requireNotNull(dao.getPlace(proposed)).nickname
+        assertEquals(priorChosen + 1, geofenceEvents(dao, proposed).count { it == "CHECK_IN" })
         await("checkout for the confirmed overlap visit", providers, OUTSIDE) {
-            title() == "Hai lasciato $chosenName?"
+            title() == "Have you left $chosenName?"
         }
         confirmQuestion()
         await("closed overlap visit", providers, OUTSIDE) {
@@ -896,7 +1016,7 @@ class PlacesGeofenceAvdDeviceTest {
         val eventsBeforeAnswer = geofenceEvents(dao, place.uuid)
         assertTrue(eventsBeforeAnswer.isEmpty())
         await("DWELL and check-in question ${place.nickname}", providers, lat) {
-            signalExists(dao, place.uuid, "DWELL") && title() == "Sei nel luogo ${place.nickname}?"
+            signalExists(dao, place.uuid, "DWELL") && title() == "Are you at ${place.nickname}?"
         }
         assertEquals(eventsBeforeAnswer, geofenceEvents(dao, place.uuid))
         confirmQuestion()
@@ -904,7 +1024,7 @@ class PlacesGeofenceAvdDeviceTest {
             geofenceEvents(dao, place.uuid) == listOf("CHECK_IN") && question == null
         }
         await("EXIT and check-out question ${place.nickname}", providers, exitLatitude) {
-            signalExists(dao, place.uuid, "EXIT") && title() == "Hai lasciato ${place.nickname}?"
+            signalExists(dao, place.uuid, "EXIT") && title() == "Have you left ${place.nickname}?"
         }
         assertEquals(listOf("CHECK_IN"), geofenceEvents(dao, place.uuid))
         confirmQuestion()

@@ -54,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -190,10 +191,17 @@ class ContactEditorNavigationTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun detailPhotoResultStillBelongsToTheContactThatOpenedThePicker() {
         val intent = mutableStateOf(contactIntent("Fixture Alpha", Intent.ACTION_VIEW))
         val picker = PhotoResultRegistry()
-        val expectedBytes = byteArrayOf(1, 5, 8)
+        val expectedBytes = java.io.ByteArrayOutputStream().use { out ->
+            val image = android.graphics.Bitmap.createBitmap(3, 3, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+                out.toByteArray()
+            } finally { image.recycle() }
+        }
         val uri = Uri.parse("content://people-test/selected.png")
         shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { expectedBytes.inputStream() }
         val restoration = StateRestorationTester(compose)
@@ -259,6 +267,7 @@ class ContactEditorNavigationTest {
             options: ActivityOptionsCompat?,
         ) {
             if (contract !is ActivityResultContracts.OpenDocument) return
+            assertEquals(listOf("image/*"), (input as Array<*>).toList())
             check(pendingRequest == null)
             pendingRequest = requestCode
         }

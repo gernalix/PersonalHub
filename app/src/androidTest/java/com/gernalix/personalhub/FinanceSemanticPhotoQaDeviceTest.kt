@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class FinanceSemanticPhotoQaDeviceTest {
+    @TableProbe("finance_owned_items", "finance_photo_index")
     @Test fun semanticPhotosOwnedItemsAndPersistenceWorkInQaClone() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("com.gernalix.personalhub.qa", context.packageName)

@@ -39,6 +39,9 @@ class UiRedesignEmulatorTest {
 
     @Test fun homeSearchKeepsVisibleLabelsAndFindsTimerWithoutScrolling() {
         verifyTarget()
+        compose.waitUntil(30_000) {
+            runCatching { compose.onAllNodesWithTag("home-layout-switch").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+        }
         compose.onNodeWithTag("home-layout-switch").performClick()
         compose.onNode(hasText(context.getString(R.string.module_timer)) and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
         compose.onNodeWithTag("home-search").performTextReplacement("Timer")
@@ -56,8 +59,13 @@ class UiRedesignEmulatorTest {
         val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
         try {
             device.setOrientationLeft()
+            compose.waitUntil(30_000) {
+                runCatching { compose.onAllNodesWithTag("home-layout-switch").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+            }
             compose.runOnUiThread { compose.activity.startActivity(LauncherShortcutsCapsule.moduleIntent(context, HubModule.TIMER)) }
-            compose.waitUntil(20_000) { compose.onAllNodesWithTag("new-session-action").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30_000) {
+                runCatching { compose.onAllNodesWithTag("new-session-action").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+            }
             compose.onNodeWithTag("new-session-action").assertIsDisplayed().performClick()
             val field = compose.onNode(hasSetTextAction() and hasText(context.getString(com.example.multitimetracker.R.string.titolo_opzionale)))
             field.performClick().performTextInput("Landscape draft")

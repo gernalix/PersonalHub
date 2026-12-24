@@ -60,14 +60,28 @@ abstract class LinkedPreviewDevice {
             val seen = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
                 .fetchSemanticsNodes(atLeastOneRootRequired = false)
                 .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text?.take(35) }.take(35)
-            throw AssertionError("Missing ${match.description}. Visible fixture labels $seen", e)
+            fun present(matcher: SemanticsMatcher) = compose.onAllNodes(matcher, useUnmergedTree = true)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            throw AssertionError("Missing ${match.description}. Dialog=${present(isDialog())} " +
+                "popup=${present(isPopup())} Visible fixture labels $seen", e)
         }
         return nodes.onFirst()
     }
 
     protected fun text(value: String) = node(hasText(value, substring = true))
+    protected fun resultGroup(label: String) {
+        val dialog = hasAnyAncestor(isDialog())
+        val header = hasText(label, substring = true)
+        val rows = node(dialog and hasScrollToIndexAction())
+        if (compose.onAllNodes(dialog and header, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            rows.performScrollToNode(header)
+        }
+        node(dialog and header).assertIsDisplayed()
+    }
+
     protected fun link(value: String): SemanticsNodeInteraction {
-        val node = node(hasText(value, substring = true) and hasClickAction())
+        val node = node(hasText(value, substring = true) and hasClickAction() and
+            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult))
         val layouts = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
         check(layouts.isNotEmpty() && layouts.all { it.lineCount == 1 }) { "A linked value split across lines" }
@@ -199,8 +213,8 @@ class LinkedValuesEmulatorTest : LinkedPreviewDevice() {
         text("Glass Hall")
         capture("places-address", true)
         back()
-        link("North Dock").performClick()
-        text("Shipments · 2")
+        link("North Dock").performScrollTo().performClick()
+        resultGroup("Shipments · 2")
         capture("places-associated", true)
     }
 
@@ -230,9 +244,9 @@ class LinkedValuesEmulatorTest : LinkedPreviewDevice() {
         val entry = compose.onAllNodes(vertical and hasAnyDescendant(hasText("Orange juice")), useUnmergedTree = true)
         if (entry.fetchSemanticsNodes().isNotEmpty()) entry.onFirst().performTouchInput { swipeUp() }
         capture("finance-fields")
-        link("Oat bar").performClick()
-        text("2 transactions · 2 products")
-        text("Shipments · 2")
+        link("Oat bar").performScrollTo().performClick()
+        node(hasAnyAncestor(isDialog()) and hasText("2 transactions · 2 products", substring = true))
+        resultGroup("Shipments · 2")
         capture("finance-product", true)
     }
 
@@ -251,6 +265,7 @@ class LinkedValuesEmulatorTest : LinkedPreviewDevice() {
         capture("shared-order", true)
     }
 
+    @TableProbe("sex_encounters")
     @Test fun encounters() = screen("com.gernalix.personalhub.sesso.SessoActivity") {
         link("Aster Reed")
         capture("encounters")
@@ -285,17 +300,22 @@ class LinkedValuesEmulatorTest : LinkedPreviewDevice() {
         text("Details").performClick()
         link("Aster Reed")
         capture("timer-fields")
-        link("Aster Reed").performClick()
-        text("Sex · 2")
+        link("Aster Reed").performScrollTo().performClick()
+        resultGroup("Sex · 2")
         capture("timer-associated", true)
     }
 
     @Test fun events() = screen("com.example.multitimetracker.MainActivity") {
         compose.waitForIdle()
         linkOrSkipReminder()
-        text("Events").performClick()
-        val grid = node(hasScrollToIndexAction())
-        grid.performScrollToNode(hasText("Bicycle", substring = true))
+        // Wait for the initial Timer snapshot before switching tabs. Both tabs
+        // have a scrollable grid, and the Events grid starts with an empty snapshot.
+        link("Riverside walk")
+        linkOrSkipReminder()
+        node(hasText("Events")).performClick()
+        node(hasScrollToIndexAction() and hasAnyDescendant(hasText("School pickup", substring = true)))
+        linkOrSkipReminder()
+        node(hasScrollToIndexAction()).performScrollToNode(hasText("Bicycle", substring = true))
         link("School pickup")
         link("Bicycle").performClick()
         text("Timer · 2")
@@ -305,7 +325,9 @@ class LinkedValuesEmulatorTest : LinkedPreviewDevice() {
         text("Timer · 2")
         capture("event-template", true)
         back()
-        text("Details").performClick()
+        val details = hasText("Details") and hasAnyAncestor(hasAnyDescendant(hasText("Bicycle", substring = true)))
+        node(details).performScrollTo().performClick()
+        node(hasScrollToIndexAction()).performScrollToNode(hasText("Morning cycle", substring = true) and hasClickAction())
         link("Morning cycle").performScrollTo().performClick()
         text("Timer · 2")
         capture("event-macro", true)
@@ -362,7 +384,15 @@ class LinkedValuesEmulatorTest : LinkedPreviewDevice() {
         node(hasTestTag("history-details")).performClick()
         capture("history-detail")
         link("People").performClick()
-        node(hasTestTag("history-loaded-count"))
+        // The parent timeline already has a count. Only the new dialog can
+        // prove that following this link opened and loaded the selected module.
+        val dialog = hasAnyAncestor(isDialog())
+        val loaded = compose.onAllNodes(dialog and hasTestTag("history-loaded-count"), useUnmergedTree = true)
+        compose.waitUntil(20_000) {
+            loaded.fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1 && loaded.onFirst().isDisplayed()
+        }
+        node(dialog and hasText("People", substring = true)).assertIsDisplayed()
+        loaded.onFirst().assertIsDisplayed()
         capture("history-module", true)
     }
 

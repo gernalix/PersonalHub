@@ -125,4 +125,9 @@
     <string name="soldi_facet_bank_movements">Bank movements</string>
     <string name="soldi_facet_empty">No related records</string>
     <string name="soldi_facet_edit">Open transaction</string>
+    <string name="finance_photos">Photos</string>
+    <string name="finance_add_photo">Add photo</string>
+    <string name="finance_change_photo">Change photo</string>
+    <string name="finance_photos_backup">Original photos are included in your backup.</string>
+    <string name="finance_photo_url">Photo URL (HTTPS)</string>
 </resources>

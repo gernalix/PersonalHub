@@ -85,12 +85,26 @@ class PlaceDistanceLayoutDeviceTest {
                 MaterialTheme { Box(Modifier.safeDrawingPadding().width(240.dp)) { ExplorePlacesScreen(places, {}, {}) } }
             }
         }
-        compose.onNodeWithTag("explore-reference-search").performTextInput("PH Reference")
+        // Use the real search field without requesting an IME. Animating its
+        // insets while scrolling changes the height of the narrow viewport.
+        compose.onNodeWithTag("explore-reference-search").performSemanticsAction(SemanticsActions.SetText) {
+            check(it(androidx.compose.ui.text.AnnotatedString("PH Reference")))
+        }
         compose.onNode(hasText("PH Reference") and hasClickAction() and !hasSetTextAction()).performClick()
+        val missing = ApplicationProvider.getApplicationContext<Context>()
+            .getString(com.gernalix.luoghi.R.string.places_explore_missing_value)
+        val list = compose.onNodeWithTag("places-explore-list", useUnmergedTree = true)
+        list.performScrollToNode(hasTestTag("explore-open-osmand"))
         places.forEach { place ->
+            // The same nickname can be in the search field, header and row.
+            // At large font sizes the distance can still be below the fold.
             val tag = "explore-place-distance-${place.uuid}"
-            compose.onNodeWithTag("places-explore-list").performScrollToNode(hasText(place.nickname))
-            verifyWholeText(compose.onNodeWithTag(tag, useUnmergedTree = true))
+            list.performScrollToNode(hasTestTag(tag))
+            val distance = compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
+            compose.waitUntil(5_000) { distance.isDisplayed() }
+            verifyWholeText(distance)
+            if (place.lat == null || place.lon == null) distance.assertTextEquals(missing)
+            else distance.assert(!hasText(missing))
         }
         screenshot("explore-distance-large-text")
     }

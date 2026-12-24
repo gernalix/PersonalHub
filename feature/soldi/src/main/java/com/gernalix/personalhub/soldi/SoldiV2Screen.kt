@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import com.gernalix.personalhub.core.ui.HubInputAlertDialog as AlertDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.*
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,10 +135,15 @@ internal fun SoldiV2Screen(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var globalSearchQuery by rememberSaveable { mutableStateOf("") }
     var globalSearchMode by rememberSaveable { mutableStateOf(SoldiSearchMode.SEARCH) }
-    var editor by remember { mutableStateOf<SoldiEditor?>(null) }
-    var pendingBankingSuggestion by remember { mutableStateOf<BankingSuggestion?>(null) }
+    // A configuration change may recreate the activity in the middle of an edit.
+    // Keep unsaved data in memory for this profile, outside saved state and the ledger.
+    val profile = remember(context) {
+        com.gernalix.personalhub.core.database.DatabaseProfiles.activeProfileId(context.applicationContext)
+    }
+    var editor by retain(profile) { mutableStateOf<SoldiEditor?>(null) }
+    var pendingBankingSuggestion by retain(profile) { mutableStateOf<BankingSuggestion?>(null) }
     var recurrenceEditor by remember { mutableStateOf<RecurrenceDraft?>(null) }
-    var accountEditor by remember { mutableStateOf<FinanceAccount?>(null) }
+    var accountEditor by retain(profile) { mutableStateOf<FinanceAccount?>(null) }
     var receiptDraft by remember { mutableStateOf<ReceiptImportDraft?>(null) }
     var busy by remember { mutableStateOf(false) }
     val tagsByTransaction = remember(transactions, transactionTagNames) {

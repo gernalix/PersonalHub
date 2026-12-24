@@ -10,7 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,7 +33,7 @@ import org.junit.Test
 
 /** Synthetic UI only: this suite must never run against the physical/user-data package. */
 class HubFeedbackDeviceTest {
-    @get:Rule val composeRule = createComposeRule()
+    @get:Rule val composeRule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @Before fun requireIsolatedEmulator() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -65,6 +65,10 @@ class HubFeedbackDeviceTest {
     }
 
     @Test fun committedSemanticMutationShowsFeedbackWithoutFallbackCapture() {
+        // The generic rule can resume before PH installs the foreground callbacks.
+        check(com.gernalix.personalhub.core.database.DatabaseStartupGate.status(
+            InstrumentationRegistry.getInstrumentation().targetContext).ready)
+        composeRule.activityRule.scenario.recreate()
         composeRule.setContent { HubTheme { Column(Modifier.fillMaxSize()) {} } }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = PersonalHubDatabase.get(context).openHelper.writableDatabase

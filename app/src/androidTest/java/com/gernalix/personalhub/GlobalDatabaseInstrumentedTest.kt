@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.gernalix.personalhub.core.database.capsules.soldi.FinanceAttachment
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
@@ -316,9 +317,15 @@ class GlobalDatabaseInstrumentedTest {
             transaction = finance.saveTransaction(com.gernalix.personalhub.core.database.capsules.soldi.TransactionDraft(
                 title = "QA portable attachment", amount = "-12", accountId = accountId, currency = "EUR",
             ))
-            val attachment = finance.addAttachment(transaction, com.gernalix.personalhub.core.database.capsules.soldi.AttachmentDraft(
-                "URI", source.toString(), "QA original", "application/pdf",
-            ))
+            // Model a database created before attachments became photo-only.
+            // Keep the PDF backup and recovery checks independent of new entry rules.
+            suspend fun legacyDocument(title: String): FinanceAttachment {
+                val row = FinanceAttachment(transactionId = transaction, kind = "URI", uri = source.toString(),
+                    title = title, mimeType = "application/pdf")
+                PersonalHubDatabase.get(context).financeDao().add(row)
+                return row
+            }
+            val attachment = legacyDocument("QA original")
             assertTrue(DatabaseVault.exportNow(context))
             assertTrue(original.delete())
             val reopenedSource = runCatching { context.contentResolver.openInputStream(source) }.getOrNull()
@@ -327,9 +334,7 @@ class GlobalDatabaseInstrumentedTest {
             DatabasePreferences(context, "qa-attachment-export").edit().putString("value", "second export").commit()
             assertTrue(DatabaseVault.exportNow(context))
             val lastGood = destination.bytes("personalhub.db").copyOf()
-            val missing = finance.addAttachment(transaction, com.gernalix.personalhub.core.database.capsules.soldi.AttachmentDraft(
-                "URI", source.toString(), "QA missing", "application/pdf",
-            ))
+            val missing = legacyDocument("QA missing")
             assertTrue(runCatching { DatabaseVault.exportNow(context) }.isFailure)
             assertArrayEquals(lastGood, destination.bytes("personalhub.db"))
             PersonalHubDatabase.get(context).openHelper.writableDatabase.execSQL(
@@ -543,12 +548,14 @@ class GlobalDatabaseInstrumentedTest {
             HubAutoExport.resetSchedulerForTests()
         }
     }
+    private fun automaticCopy() = readAutomaticProfile(context, File(context.cacheDir, "qa-automatic-readback.db"))
     private fun waitForExport(expectedGeneration: Long, label: String) {
         val deadline = System.currentTimeMillis() + 45_000
         var actual = -1L
         while (System.currentTimeMillis() < deadline) {
-            try { actual = DatabaseVault.validate(context, exportCopy()) } catch (_: Exception) { }
+            try { actual = DatabaseVault.validate(context, automaticCopy()) } catch (_: Exception) { }
             if (actual >= expectedGeneration) {
+                advanceSyntheticInterval(context)
                 Log.i("PersonalHubQA", "$label generation=$expectedGeneration exported=$actual integrity=ok")
                 return
             }
@@ -558,6 +565,7 @@ class GlobalDatabaseInstrumentedTest {
     }
     @Test fun committedAddEditDeleteInEveryModuleReachSafWithoutManualExport() {
         requireEmulator()
+        advanceSyntheticInterval(context)
         DatabaseVault.exportNow(context)
         val db = PersonalHubDatabase.get(context).openHelper.writableDatabase
         val cases = listOf(
@@ -574,6 +582,8 @@ class GlobalDatabaseInstrumentedTest {
             val projection = columns.joinToString(",") { column -> when {
                 column == primary -> id
                 table == "contacts" && column == "public_id" -> "'qa-731684-person'"
+                table in listOf("sessions", "substances") && column == "canonical_id" -> "'qa-731684-$table'"
+                table == "substances" && column == "canonical_name" -> "'qa-731684-name'"
                 else -> "`$column`"
             } }
             try {
@@ -631,6 +641,7 @@ class GlobalDatabaseInstrumentedTest {
 
     @Test fun settingsAndConcurrentWritesReachExport() {
         requireEmulator()
+        advanceSyntheticInterval(context)
         val preferences = DatabasePreferences(context, "qa_731684")
         val executor = java.util.concurrent.Executors.newFixedThreadPool(4)
         try {
@@ -639,7 +650,7 @@ class GlobalDatabaseInstrumentedTest {
             jobs.forEach { it.get() }; exporting.get()
             assertEquals(20, preferences.all.size)
             waitForExport(generation(), "20 concurrent preference commits")
-            val copy = exportCopy()
+            val copy = automaticCopy()
             SQLiteDatabase.openDatabase(copy.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 db.rawQuery("SELECT json FROM hub_preferences WHERE namespace='qa_731684'", null).use { c -> assertTrue(c.moveToFirst()); assertEquals(20, org.json.JSONObject(c.getString(0)).length()) }
             }
@@ -718,9 +729,11 @@ class GlobalDatabaseInstrumentedTest {
     }
     @Test fun newMultiplePhotosCommitExportAndCascadeTogether() = runBlocking {
         requireEmulator()
+        advanceSyntheticInterval(context)
         val owner = PersonalHubDatabase.get(context)
         val db = owner.openHelper.writableDatabase
         val photoBytes = db.query("SELECT bytes FROM people_photos LIMIT 2").use { c -> buildList { while(c.moveToNext()) add(c.getBlob(0)) } }
+        assertEquals("Two source photos required", 2, photoBytes.size)
         val references = photoBytes.map { HubPhotoMediaStore.stageOriginal(it, "image/*").reference }
         var contactId = 0L
         try {

@@ -33,7 +33,7 @@ class BankingSyncAvdTest {
 
     @Test fun openingBankingImportsOnlyConfirmedMovementsAndReplaysWithoutDuplicates() {
         val context = compose.activity.applicationContext
-        check(android.os.Build.MODEL.contains("sdk") && android.os.Build.HARDWARE == "ranchu")
+        check(android.os.Build.MODEL.contains("sdk", ignoreCase = true) && android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
         check(context.packageName == "com.gernalix.personalhub.soldi.test")
 
         val fixture = BankingFixture()

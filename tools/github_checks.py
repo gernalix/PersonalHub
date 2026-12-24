@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 import runpy
 from pathlib import Path
 import subprocess
@@ -21,6 +22,7 @@ JOBS = {
     "source-safety": ["source"],
     "dependency-graph": ["graph"],
     "perfetto": ["trace"],
+    "optional-tests": ["optional"],
 }
 
 
@@ -39,6 +41,25 @@ def api(path):
     output = subprocess.check_output(command, cwd=Path.home(), env=env, text=True,
                                      stderr=subprocess.PIPE, timeout=40)
     return json.loads(output)
+
+
+def expected_jobs(name, run):
+    if name != "optional-tests":
+        return JOBS[name]
+    # The matrix has one small selector check on normal pushes. Never accept
+    # a single-group dispatch or a partial rerun as an all-groups result.
+    title = run.get("display_title")
+    if title == "Optional tests (selectors)" and run["event"] == "push":
+        message = (run.get("head_commit") or {}).get("message", "")
+        if "[ph-optional-all]" not in message.lower():
+            return ["Optional selectors"]
+    if title != "Optional tests (all)":
+        raise ValueError("unexpected optional test selection")
+    path = ROOT / ".github/workflows/optional-tests.yml"
+    groups = re.findall(r"^          - ([\w-]+)$", path.read_text(), re.M)
+    if len(groups) < 2 or groups[0] != "all" or len(set(groups)) != len(groups):
+        raise ValueError("invalid optional test groups")
+    return [f"Optional {group}" for group in groups[1:]]
 
 
 def verify(required):
@@ -62,6 +83,9 @@ def verify(required):
         if (path == ".github/workflows/perfetto.yml" and run["event"] == "workflow_dispatch"
                 and run.get("display_title") != "Perfetto baseline baseline"):
             continue
+        if (path == ".github/workflows/optional-tests.yml" and run["event"] == "workflow_dispatch"
+                and run.get("display_title") != "Optional tests (all)"):
+            continue
         if path not in latest or run["id"] > latest[path]["id"]:
             latest[path] = run
     ok = True
@@ -83,7 +107,7 @@ def verify(required):
             continue
         data = api(f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
         jobs = data["jobs"]
-        if data["total_count"] != len(jobs) or sorted(j["name"] for j in jobs) != sorted(JOBS[name]):
+        if data["total_count"] != len(jobs) or sorted(j["name"] for j in jobs) != sorted(expected_jobs(name, run)):
             print(f"{name}: missing or unexpected jobs")
             ok = False
         for job in jobs:

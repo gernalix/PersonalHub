@@ -24,13 +24,14 @@ import com.gernalix.personalhub.core.hubcontext.SharedTagEngine
 import com.gernalix.personalhub.core.ui.HubTheme
 import com.gernalix.personalhub.hub.SinceWhenCounterHubAdapter
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -38,7 +39,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CounterDeletionTest {
-    @get:Rule val compose = createComposeRule()
+    private val compose = createComposeRule()
+    // The screen collects Room flows. Tear it down before closing the singleton
+    // and removing the database and its WAL, including when an assertion fails.
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        override fun after() = cleanUp()
+    }).around(compose)
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val db get() = PersonalHubDatabase.get(context)
     private val dao get() = db.sinceWhenCounterDao()
@@ -48,7 +54,7 @@ class CounterDeletionTest {
         HubContextRuntime.initialize(context, listOf(SinceWhenCounterHubAdapter(context)))
     }
 
-    @After fun cleanUp() {
+    private fun cleanUp() {
         PersonalHubDatabase.resetForTests()
         context.deleteDatabase(PersonalHubDatabase.DB_NAME)
     }

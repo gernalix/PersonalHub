@@ -118,11 +118,11 @@ Inactive profiles are copied without switching the active profile. Importing a m
 retains its original ID, so notification-to-person mappings continue to resolve. Replacing the
 notification archive is a separate, explicit action with a validated local recovery copy.
 
-PersonalHub exports the entire profile database, including contact photo BLOBs, user settings
-stored in `hub_preferences`, and the bytes of granted local Soldi documents. Remote photo links
-are saved as links. Once captured, document bytes can be recovered without the original provider.
-If a previously uncaptured document is unreadable, publication fails and the preceding verified
-copy is preserved.
+PersonalHub exports the profile database, including contact photo BLOBs, settings in
+`hub_preferences` and the original bytes of [Soldi photos](FINANCE_PHOTOS.md), including
+photos captured from HTTPS. Previously linked documents retain their references and stored
+bytes. Once captured, a file can be recovered without the original provider. If an uncaptured
+document is unreadable, publication fails and the preceding verified copy is preserved.
 
 Widget selections are kept in the profile backup. A restored selection can be used with its
 original launcher ID on the same installation. A new installation must configure the new
@@ -146,7 +146,7 @@ Persistent SQLite triggers increment `hub_generation` inside the modifying trans
 
 ## Version and module shortcuts
 
-`NV.txt` at repository root is the sole source of truth for `versionCode` and `versionName`. Each new final distributable APK gets one integer increment immediately before its final build; ordinary development prompts, commits, documentation and QA builds do not advance NV. The canonical final debug artifact is exactly `<version>.apk`; versions are never generated from time or Git state. The Home heading stays `PersonalHub` and displays only the small numeric version at bottom-right.
+`NV.txt` at repository root is the sole source of truth for `versionCode` and `versionName`. Each new version integrated into `main` advances NV by exactly one, even when no APK is distributed. Follow [NV, packaging and release](AGENT_WORKFLOWS.md#nv-packaging-and-release) for candidate revisions and concurrent integrations. The canonical final debug artifact is exactly `<version>.apk`; versions are never generated from time or Git state. The Home heading stays `PersonalHub` and displays only the small numeric version at bottom-right.
 
 Static launcher shortcuts route directly to feature-owned public aliases for People, Timer, Places, Substances, WordPulse, and Soldi using the `personalhub://module/<feature>` URI. The Home grid and pinned shortcuts use the same aliases, so the host never needs the private feature Activity class names. They preserve the current single-database import/export shell and include no migration destination. Home `Settings → Home shortcuts` exposes the same six modules as official pinned shortcuts, reusing their vector icons and detecting an existing pinned static or Home shortcut before requesting another. Pixel Launcher intentionally shows only four static items in the long-press menu; WordPulse remains available through Settings for pinning to Home.
 

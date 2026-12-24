@@ -1,6 +1,7 @@
 package com.gernalix.personalhub
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.app.Notification
 import android.content.Intent
@@ -16,6 +17,12 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.multitimetracker.MainViewModel
 import com.example.multitimetracker.RandomTimerStore
+import com.example.multitimetracker.TimeFenceTimerReceiver
+import com.gernalix.personalhub.core.database.DatabaseProfiles
+import com.gernalix.personalhub.core.database.capsules.soldi.FinanceAccount
+import com.gernalix.personalhub.core.database.capsules.soldi.FinanceCapsule
+import com.gernalix.personalhub.soldi.SoldiActivity
+import kotlinx.coroutines.runBlocking
 import com.example.multitimetracker.core.session.DefaultSessionCore
 import com.example.multitimetracker.hub.TimerHistoryUndo
 import com.example.multitimetracker.model.SessionUi
@@ -35,6 +42,84 @@ import org.junit.Test
 @OptIn(CapsuleWriteApi::class)
 class RandomTimerCreationUndoDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    private fun tapQuestion(context: android.content.Context, notice: Notification, useAction: Boolean) {
+        val click = if (useAction) notice.actions.single().actionIntent else notice.contentIntent
+        assertTrue(click.isActivity)
+        val options = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            .toBundle() else null
+        click.send(context, 0, null, null, null, null, options)
+    }
+
+    @Test fun notificationAndAnswerActionOpenOnlyTheSelectedTimerOverAnUnsavedDraft() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName == "com.gernalix.personalhub.qa20" && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        check(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        val core = DefaultSessionCore(context)
+        check(core.readAllSessions().isEmpty())
+        val notices = context.getSystemService(NotificationManager::class.java)
+        val profile = DatabaseProfiles.activeProfileId(context)
+        val now = System.currentTimeMillis()
+        runBlocking {
+            FinanceCapsule(PersonalHubDatabase.get(context)).saveAccount(
+                FinanceAccount(id = "timer-draft", name = "QA timer draft", currency = "DKK"))
+        }
+        fun await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+            compose.waitUntil(20_000) {
+                compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+            }
+            return compose.onNode(matcher)
+        }
+        fun posted(id: Long) = notices.activeNotifications.singleOrNull { it.id == id.toInt() &&
+            it.notification.extras.getString(Notification.EXTRA_TITLE) ==
+                context.getString(com.example.multitimetracker.R.string.random_timer_notification_title) }
+        fun expire(minutes: Int, deadline: Long): Long {
+            val id = core.insertSession("", deadline - minutes * 60_000L, null, emptySet(), deadline)
+            RandomTimerStore.saveRun(context, id, minutes)
+            context.sendBroadcast(Intent(context, TimeFenceTimerReceiver::class.java).apply {
+                action = TimeFenceTimerReceiver.ACTION_FIRE_TIMED_SESSION
+                putExtra(TimeFenceTimerReceiver.EXTRA_PROFILE_ID, profile)
+                putExtra(TimeFenceTimerReceiver.EXTRA_SESSION_ID, id)
+            })
+            compose.waitUntil(20_000) { posted(id) != null }
+            assertEquals(deadline, core.readSessionById(id)?.endMs)
+            return id
+        }
+        val minutes = hasSetTextAction() and hasText(context.getString(com.example.multitimetracker.R.string.random_timer_guess_minutes))
+        val draft = hasSetTextAction() and hasText("Draft under Timer")
+        val actual = context.getString(com.example.multitimetracker.R.string.random_timer_result, 1, "1.00")
+        ActivityScenario.launch(SoldiActivity::class.java).use {
+            await(hasClickAction() and hasText("+")).performClick()
+            val title = hasSetTextAction() and hasText("Titolo")
+            await(hasScrollToIndexAction()).performScrollToNode(title)
+            await(title).performTextReplacement("Draft under Timer")
+            val older = expire(1, now - 240_000)
+            val newer = expire(2, now - 60_000)
+            tapQuestion(context, requireNotNull(posted(older)).notification, useAction = false)
+            await(minutes).assertIsDisplayed()
+            compose.onNodeWithText(actual).assertDoesNotExist()
+            compose.waitUntil(10_000) { compose.onAllNodes(minutes and isFocused()).fetchSemanticsNodes().size == 1 }
+            compose.onNode(minutes).performTextInput("1")
+            await(hasText(context.getString(com.example.multitimetracker.R.string.salva)) and isEnabled()).performClick()
+            await(hasText(actual)).assertIsDisplayed()
+            await(hasText(context.getString(com.example.multitimetracker.R.string.ok))).performClick()
+            compose.waitUntil(15_000) { posted(older) == null }
+            assertNull(RandomTimerStore.unansweredCompletedSession(context, listOf(requireNotNull(core.readSessionById(older)))))
+            await(draft).assertIsDisplayed()
+            tapQuestion(context, requireNotNull(posted(newer)).notification, useAction = true)
+            await(minutes).assertIsDisplayed().performTextInput("8")
+            await(hasText(context.getString(com.example.multitimetracker.R.string.annulla))).performClick()
+            compose.waitUntil(15_000) { posted(newer) == null }
+            assertEquals(newer, RandomTimerStore.unansweredCompletedSession(context, core.readAllSessions())?.id)
+            await(draft).assertIsDisplayed()
+            val db = PersonalHubDatabase.get(context).openHelper.readableDatabase
+            db.query("SELECT COUNT(*) FROM finance_transactions").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(0, rows.getInt(0))
+            }
+        }
+    }
 
     @Test fun creationUndoCancelsActualAlarmAndExpiredCreationUsesTheRealGuessResultPrompt() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -103,7 +188,9 @@ class RandomTimerCreationUndoDeviceTest {
             val beforeCancel = runJson()
             val beforeCancelSequence = latestRunChange()
             val guessField = hasSetTextAction() and hasText(context.getString(com.example.multitimetracker.R.string.random_timer_guess_minutes))
-            compose.onNode(guessField).performTextInput("9")
+            compose.onNodeWithText(context.getString(com.example.multitimetracker.R.string.random_timer_prompt_title)).performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNode(guessField).assertIsFocused().performTextInput("9")
             compose.onNodeWithText(context.getString(com.example.multitimetracker.R.string.annulla)).performClick()
             compose.waitUntil(10_000) {
                 compose.mainClock.advanceTimeByFrame()
@@ -121,6 +208,28 @@ class RandomTimerCreationUndoDeviceTest {
             }
             compose.onNode(guessField).assertDoesNotExist()
             assertEquals(beforeCancel, runJson())
+            // Timer is already open and has remembered Cancel. An explicit tap must
+            // still reach the exact question, without persisting a partial answer.
+            compose.mainClock.autoAdvance = true
+            val pending = notifications.activeNotifications.single { it.id == ended.id.toInt() }
+            tapQuestion(context, pending.notification, useAction = false)
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(guessField and isFocused()).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+            }
+            compose.onNode(guessField).assertIsDisplayed()
+            assertEquals("", compose.onNode(guessField).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            compose.onNode(guessField).performTextInput("3")
+            compose.onNodeWithText(context.getString(com.example.multitimetracker.R.string.annulla)).performClick()
+            compose.waitUntil(15_000) {
+                notifications.activeNotifications.none { it.tag == pending.tag && it.id == pending.id } &&
+                    compose.onAllNodesWithText(context.getString(com.example.multitimetracker.R.string.random_timer_start))
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNode(guessField).assertDoesNotExist()
+            assertEquals(beforeCancel, runJson())
+            assertEquals(beforeCancelSequence, latestRunChange())
+            assertEquals(ended, RandomTimerStore.unansweredCompletedSession(context, core.readAllSessions()))
+            compose.mainClock.autoAdvance = false
             val another = AtomicReference<SessionUi?>()
             scenario.onActivity { vm.nowCapsule.createRandomTimer(1, start + 61_000) { another.set(it) } }
             compose.waitUntil(15_000) {

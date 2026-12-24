@@ -1,8 +1,6 @@
 package com.gernalix.personalhub
 
 import android.content.Context
-import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gernalix.personalhub.core.database.*
@@ -21,6 +19,7 @@ class FinanceAccountsInstrumentedTest {
     @Test fun accountsProductsReconciliationAndGitUseNormalPersistence() = runBlocking {
         check(context.packageName == "com.gernalix.personalhub.qa")
         check(DatabaseVault.folder(context)?.contains("PersonalHubSoldiQA") == true)
+        advanceSyntheticInterval(context)
         val db=PersonalHubDatabase.get(context);val finance=FinanceCapsule(db)
         assertEquals(0,scalar("SELECT count(*) FROM finance_accounts"))
         val a=FinanceAccount(name="QA Lunar",currency="DKK",openingBalance="100")
@@ -36,6 +35,7 @@ class FinanceAccountsInstrumentedTest {
         val compensation=finance.reconcile(a.id,at,"120","QA reconciliation","")!!
         assertEquals("30",db.financeDao().transaction(compensation)!!.amount)
         assertNull(finance.reconcile(a.id,at,"120","QA reconciliation",""))
+        advanceSyntheticInterval(context)
         finance.saveProduct(product,"QA renamed product")
         assertEquals(product,db.financeDao().lineItems(transaction).single().productId)
         assertEquals(3,scalar("SELECT count(*) FROM finance_transactions"))
@@ -43,18 +43,34 @@ class FinanceAccountsInstrumentedTest {
         try { assertEquals(product,reopened.financeDao().lineItems(transaction).single().productId); assertFalse(reopened.financeDao().account(b.id)!!.included) } finally { reopened.close() }
         val generation=scalar("SELECT generation FROM hub_generation")
         val deadline=System.currentTimeMillis()+45000
+        var actual = -1L
         var verified=false
         while(System.currentTimeMillis()<deadline && !verified) {
-            val root=DocumentFile.fromTreeUri(context,Uri.parse(DatabaseVault.folder(context)))!!
-            val file=root.findFile("personalhub.db")
-            if(file!=null) {
-                val copy=File(context.cacheDir,"accounts-readback.db")
-                try { context.contentResolver.openInputStream(file.uri)!!.use { i -> copy.outputStream().use { i.copyTo(it) } }; verified=DatabaseVault.validate(context,copy)==generation }
-                catch(_: Exception) {} finally { copy.delete() }
+            val copy = File(context.cacheDir, "accounts-readback.db")
+            try {
+                actual = DatabaseVault.validate(context, readAutomaticProfile(context, copy))
+                if (actual >= generation) {
+                    android.database.sqlite.SQLiteDatabase.openDatabase(
+                        copy.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+                    ).use { snapshot ->
+                        snapshot.rawQuery("SELECT count(*) FROM finance_transactions", null).use {
+                            assertTrue(it.moveToFirst())
+                            assertEquals(3L, it.getLong(0))
+                        }
+                        snapshot.rawQuery("SELECT name FROM finance_products WHERE id=?", arrayOf(product.toString())).use {
+                            assertTrue(it.moveToFirst())
+                            assertEquals("QA renamed product", it.getString(0))
+                        }
+                        snapshot.rawQuery("PRAGMA foreign_key_check", null).use { assertFalse(it.moveToFirst()) }
+                    }
+                    verified = true
+                }
             }
+            catch (_: Exception) { /* SAF may be committing the next version. */ }
+            finally { copy.delete() }
             if(!verified)Thread.sleep(300)
         }
-        assertTrue("Automatic SAF export",verified)
+        assertTrue("Automatic SAF export generation=$generation actual=$actual",verified)
         db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
     }
 }

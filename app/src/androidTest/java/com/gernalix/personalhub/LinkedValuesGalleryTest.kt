@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.gernalix.personalhub.contracts.database.HubDeepLinkContract
 import com.gernalix.personalhub.contracts.database.HubEntityRef
 import kotlinx.coroutines.runBlocking
@@ -19,7 +20,11 @@ class LinkedValuesGalleryTest : LinkedPreviewDevice() {
 
     @Before fun setup() {
         gallery = LinkedGalleryFixtures(context)
-        runBlocking { gallery.prepare() }
+        if (InstrumentationRegistry.getArguments().getString("existingGallery") == "true") {
+            check(gallery.person.isNotBlank() && gallery.place.isNotBlank())
+        } else {
+            runBlocking { gallery.prepare() }
+        }
     }
 
     private fun waitForTags() {
@@ -94,7 +99,11 @@ class LinkedValuesGalleryTest : LinkedPreviewDevice() {
 
     @Test fun sharedDay() = screen("com.gernalix.personalhub.soldi.SoldiActivity") {
         link("Nordhavn Market")
-        node(hasText(gallery.lastPurchaseDay.dayOfMonth.toString()) and hasClickAction()).performClick()
+        // The date sits inside a clickable card. Invoke the date's own action
+        // after the shared day index has made the label interactive.
+        val day = hasText(gallery.lastPurchaseDay.dayOfMonth.toString()) and hasClickAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        node(day).performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
         val inDay = hasAnyAncestor(isDialog())
         val records = node(inDay and hasScrollToIndexAction())
         val shipments = node(inDay and hasText("Shipments · 4") and hasClickAction())
@@ -142,7 +151,11 @@ class LinkedValuesGalleryTest : LinkedPreviewDevice() {
 
     @Test fun contacts() = screen("com.supercontacts.app.MainActivity") {
         skipContactsPermission()
-        text("Marta Rossi")
+        dismissUpdate()
+        val name = hasText("Marta Rossi") or (hasText("Marta") and hasAnySibling(hasText("Rossi")))
+        val list = node(hasScrollToIndexAction())
+        list.performScrollToNode(name)
+        node(name).assertIsDisplayed()
         snap("contacts")
     }
 
@@ -231,13 +244,26 @@ class LinkedValuesGalleryTest : LinkedPreviewDevice() {
     @Test fun events() = screen("com.example.multitimetracker.MainActivity") {
         compose.waitForIdle()
         linkOrSkipReminder()
+        // Use the same readiness signal as the Timer test. The first
+        // snapshot can otherwise replace a tab just opened during startup.
+        link("Harbour gardens")
+        waitForTags()
+        linkOrSkipReminder()
         more("Events")
         text("Design review")
         linkOrSkipReminder()
         snap("events-top", requireTags = false)
-        val buttonMenu = hasContentDescription("Button actions")
-        node(buttonMenu).performClick()
-        node(hasText("Related events")).assertIsDisplayed()
+        val buttonMenu = hasContentDescription("Button actions") and hasClickAction() and
+            hasAnyAncestor(hasText("Design review"))
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(buttonMenu).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+        }
+        // The small menu icon and the tile have overlapping touch bounds.
+        compose.onNode(buttonMenu).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        compose.waitForIdle()
+        compose.onNode(buttonMenu).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+        val popup = hasAnyAncestor(isPopup())
+        node(popup and hasText("Related events")).assertIsDisplayed()
         waitForTags()
         node(hasText("Related events")).performClick()
         node(hasAnyAncestor(isDialog()) and hasText("Timer · 2")).assertIsDisplayed()
@@ -352,7 +378,14 @@ class LinkedValuesGalleryTest : LinkedPreviewDevice() {
         snap("notices")
         node(hasScrollToIndexAction()).performScrollToIndex(0)
         more("Conversations")
-        link("Harbour gardens")
+        // The archive also contains this title. Wait for the conversations page
+        // and its asynchronous link lookup before scrolling past the first row.
+        text("All people").assertIsDisplayed()
+        link("Copenhagen books").assertIsDisplayed()
+        val title = hasText("Harbour gardens") and hasClickAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        node(hasScrollToIndexAction()).performScrollToNode(title)
+        link("Harbour gardens").performScrollTo().assertIsDisplayed()
         snap("conversations")
     }
 

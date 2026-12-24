@@ -61,6 +61,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 // Use a separate sandbox for the process-wide Hub Context and WorkManager fixtures.
@@ -265,7 +266,15 @@ class LuoghiLinkNavigationTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun aPhotoResultFromThePreviousEditorDoesNotAttachToTheNewDraft() {
+        val png = java.io.ByteArrayOutputStream().use { out ->
+            val image = android.graphics.Bitmap.createBitmap(3, 3, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+                out.toByteArray()
+            } finally { image.recycle() }
+        }
         Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().use { activity ->
             waitForEditor(place.nickname)
             val photoAdd = context.getString(R.string.place_photo_add)
@@ -277,8 +286,10 @@ class LuoghiLinkNavigationTest {
             compose.runOnIdle { viewModel.editPlace(otherPlace) }
             waitForEditor(otherPlace.nickname)
             fun dispatchPhoto(requestCode: Int, photoUri: String) = compose.runOnIdle {
+                val uri = Uri.parse(photoUri)
+                shadowOf(activity.get().contentResolver).registerInputStreamSupplier(uri) { png.inputStream() }
                 activity.get().activityResultRegistry.dispatchResult(
-                    requestCode, Activity.RESULT_OK, Intent().setData(Uri.parse(photoUri)),
+                    requestCode, Activity.RESULT_OK, Intent().setData(uri),
                 )
             }
             dispatchPhoto(originalPicker.requestCode, "content://fixture/old-photo")
@@ -286,6 +297,9 @@ class LuoghiLinkNavigationTest {
 
             compose.onNodeWithText(photoAdd).performScrollTo().performClick()
             val currentPicker = requireNotNull(shadow.nextStartedActivityForResult)
+            assertEquals(listOf("image/*"), currentPicker.intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList())
+            assertTrue(originalPicker.requestCode != currentPicker.requestCode)
+            compose.runOnIdle { assertEquals("", viewModel.state.value.form.photoUri) }
             val expected = "content://fixture/new-photo"
             dispatchPhoto(currentPicker.requestCode, expected)
             compose.waitUntil(5_000) { viewModel.state.value.form.photoUri == expected }

@@ -56,14 +56,21 @@ class PlaySubscriptionsDeviceTest {
         compose.setContent { SoldiTheme { PlaySubscriptionsScreen {} } }
         compose.onNodeWithText("Google Play subscriptions").assertIsDisplayed()
         compose.onNodeWithText("QA Music").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("9.99 EUR").assertIsDisplayed()
-        compose.onNodeWithText("Active").assertIsDisplayed()
+        compose.onNodeWithText("9.99 ${currencyLabel("EUR")}").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Active").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("QA Music").performClick()
-        compose.onNodeWithText("Periodicità: 1 mesi").assertIsDisplayed()
+        compose.onNodeWithText("Billing frequency: 1 month").assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         compose.onAllNodes(isToggleable())[1].performScrollTo().performClick()
         compose.waitUntil(10000) { store.read().reminders }
-        compose.waitUntil(10000) { context.getSharedPreferences("soldi_alarm_keys", android.content.Context.MODE_PRIVATE).getStringSet("keys", emptySet()).orEmpty().any { it.startsWith("play:") } }
+        compose.waitUntil(20_000) {
+            context.getSharedPreferences("soldi_alarm_keys", android.content.Context.MODE_PRIVATE)
+                .getStringSet("alarms", emptySet()).orEmpty().any { encoded ->
+                    FinanceReminderAlarm.fromUri(android.net.Uri.parse(encoded))?.let { alarm ->
+                        alarm.key.startsWith("play:") && alarm.atMs > System.currentTimeMillis()
+                    } == true
+                }
+        }
         compose.onNodeWithText("QA Music").performScrollTo()
         val image = java.io.File(requireNotNull(context.getExternalFilesDir(null)), "google-play-subscriptions.png")
         image.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }

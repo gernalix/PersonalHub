@@ -75,28 +75,47 @@ internal object HubActivityFeedback {
         }
     }
 
+    internal fun semanticFeedbackForRange(
+        database: PersonalHubDatabase,
+        afterRowId: Long,
+        highWatermark: Long,
+    ): List<MutationEvent> {
+        var position = afterRowId
+        val transactions = linkedSetOf<String>()
+        val timerCompletions = hashSetOf<String>()
+        while (position < highWatermark) {
+            val rows = database.openHelper.readableDatabase.query(
+                """SELECT rowid, transaction_id, CASE WHEN event_type='timer.transition.completed' THEN event_id END
+                   FROM mutation_events WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?""",
+                arrayOf<Any>(position, highWatermark, PAGE_SIZE),
+            ).use { cursor ->
+                var count = 0
+                while (cursor.moveToNext()) {
+                    position = cursor.getLong(0)
+                    transactions += cursor.getString(1)
+                    if (!cursor.isNull(2)) timerCompletions += cursor.getString(2)
+                    count++
+                }
+                count
+            }
+            if (rows < PAGE_SIZE) break
+        }
+        // byTransaction can see a completion committed after this scan took its
+        // upper bound. Only its own scan may show the notice and offer Undo.
+        return transactions.flatMap {
+            semanticFeedbackEvents(MutationEventStore.byTransaction(database.openHelper.readableDatabase, it), timerCompletions)
+        }
+    }
+
     private suspend fun scanSemanticActions(app: Application, database: PersonalHubDatabase) {
         val highWatermark = latestSemanticRowId(database)
-        if (highWatermark < lastSemanticRowId) {
+        if (highWatermark <= lastSemanticRowId || !foreground.get()) {
             lastSemanticRowId = highWatermark
             return
         }
-        val transactions = linkedSetOf<String>()
-        while (lastSemanticRowId < highWatermark) {
-            val rows = database.openHelper.readableDatabase.query(
-                "SELECT rowid, transaction_id FROM mutation_events WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?",
-                arrayOf<Any>(lastSemanticRowId, highWatermark, PAGE_SIZE),
-            ).use { cursor ->
-                buildList { while (cursor.moveToNext()) add(cursor.getLong(0) to cursor.getString(1)) }
-            }
-            if (rows.isEmpty()) break
-            lastSemanticRowId = rows.last().first
-            rows.forEach { transactions += it.second }
-        }
+        val events = semanticFeedbackForRange(database, lastSemanticRowId, highWatermark)
         lastSemanticRowId = highWatermark
         if (!foreground.get()) return
-        val events = transactions.flatMap { semanticFeedbackEvents(
-            MutationEventStore.byTransaction(database.openHelper.readableDatabase, it)) }
         semanticHistoryRows(events).forEach { row ->
             val target = resolveHistoryUndoTarget(
                 database.openHelper.readableDatabase, row.transactionId,
@@ -206,12 +225,16 @@ internal fun isSemanticFeedbackCandidate(event: MutationEvent): Boolean =
 
 /** Session intention is acknowledged once its postcommit continuation is known.
  * Pending/attempted receipts must not produce repeated partial toasts or Undo. */
-internal fun semanticFeedbackEvents(group: List<MutationEvent>): List<MutationEvent> {
+internal fun semanticFeedbackEvents(
+    group: List<MutationEvent>,
+    timerCompletions: Set<String>? = null,
+): List<MutationEvent> {
     val owners = group.filter { it.actorType == "user" && it.actorSource == "timer_session_transition" }
     if (owners.size > 1) return emptyList()
     val owner = owners.singleOrNull()
     if (owner != null && group.none { event ->
         event.eventType == "timer.transition.completed" && event.actorType == "system" &&
+            (timerCompletions == null || event.eventId in timerCompletions) &&
             event.actorSource == "timer_session_transition_runtime" && event.transactionId == owner.transactionId && event.sequence > owner.sequence &&
             runCatching { org.json.JSONObject(event.contextJson).getString("owner_event_id") == owner.eventId &&
                 org.json.JSONObject(requireNotNull(event.afterJson)).getString("state") == "completed" }.getOrDefault(false)

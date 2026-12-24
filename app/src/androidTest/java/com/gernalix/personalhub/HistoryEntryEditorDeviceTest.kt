@@ -68,7 +68,7 @@ class HistoryEntryEditorDeviceTest {
             for (name in listOf(byFirst, byLast, wrongRole)) requireNotNull(adapter.create(HubCreateRequest(name)))
         }
         fun waitFor(matcher: SemanticsMatcher) {
-            compose.waitUntil(15_000) { compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(15_000) { compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
         }
         fun fromTitle(tag: String, text: String) = hasAnyAncestor(hasTestTag(tag)) and hasText(text) and hasClickAction()
         fun group(tag: String, part: String, caption: String, other: String, excluded: String) {
@@ -86,9 +86,22 @@ class HistoryEntryEditorDeviceTest {
             compose.onNode(dialog and hasText("Close"), useUnmergedTree = true).performClick()
             compose.waitUntil(5_000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         }
-        ActivityScenario.launch<android.app.Activity>(Intent().setClassName(context.packageName,
-            "com.supercontacts.app.MainActivity")).use {
-            waitFor(hasSetTextAction())
+        context.startActivity(Intent().setClassName(context.packageName, "com.supercontacts.app.MainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        run {
+            val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+            val deny = androidx.test.uiautomator.By.res(java.util.regex.Pattern.compile(
+                ".*:id/permission_deny(?:_and_dont_ask_again)?_button"))
+                .pkg(java.util.regex.Pattern.compile("com\\.(google\\.android|android)\\.permissioncontroller"))
+            compose.waitUntil(25_000) {
+                device.findObject(deny)?.click()
+                device.currentPackageName == context.packageName &&
+                    compose.onAllNodesWithTag("module-content-tab").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNodeWithTag("module-content-tab").performClick()
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
             val cancel = hasText(context.getString(com.supercontacts.app.R.string.cancel)) and hasAnyAncestor(isDialog())
             if (compose.onAllNodes(cancel).fetchSemanticsNodes().isNotEmpty()) compose.onNode(cancel).performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement(label)
@@ -536,6 +549,8 @@ class HistoryEntryEditorDeviceTest {
         val suffix = System.nanoTime().toString()
         val name = "Historytag" + suffix
         val tag = runBlocking { engine.createStable("history-tag/$suffix?legacy#identity", HubTagNamespaces.GLOBAL, name) }
+        // Capture the creation before alias and assignment events change the most recent row.
+        val (event, transaction) = eventFor(HubEntityRef("tags", "tag", tag.id))
         val duplicate = "Taken" + suffix
         val owner = runBlocking { requireNotNull(PeopleHubAdapter(context).create(HubCreateRequest("Tagowner" + suffix))) }
         runBlocking {
@@ -545,18 +560,39 @@ class HistoryEntryEditorDeviceTest {
         }
         val before = runBlocking { requireNotNull(database.hubTagDao().tag(tag.id)) }
         val aliases = runBlocking { engine.aliases(tag.id) }
-        val (event, transaction) = eventFor(HubEntityRef("tags", "tag", tag.id))
         val row = "history-row-semantic:$transaction:tags"
         ActivityScenario.launch<HubDeepLinkActivity>(Intent(context, HubDeepLinkActivity::class.java)
             .setData(HubDeepLinkContract.eventUri(event))).use {
-            await(row); tapEntryBody(row); await("tag-editor-name")
+            await(row)
+            tapEntryBody(row)
+            await("tag-editor-name")
             compose.onNodeWithTag("tag-editor-name").assertTextContains(name)
             compose.onNodeWithTag("tag-editor-cancel").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("tag-editor").fetchSemanticsNodes().isEmpty() }
             assertEquals(before, runBlocking { database.hubTagDao().tag(tag.id) })
             await("module-history-tab"); compose.onNodeWithTag("module-history-tab").performClick()
             await("history-query"); compose.onNodeWithTag("history-query").performTextReplacement(name)
-            await(row); tapEntryBody(row); await("tag-editor-name")
+            val result = hasTestTag(row) and hasAnyAncestor(hasTestTag("history-results"))
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            // The original creation can be below the newer alias/assignment
+            // events. A lazy row does not exist until the list scrolls to it.
+            compose.waitUntil(20_000) {
+                val list = compose.onAllNodesWithTag("history-results")
+                if (list.fetchSemanticsNodes(atLeastOneRootRequired = false).size != 1) {
+                    return@waitUntil false
+                }
+                try {
+                    list[0].performScrollToNode(hasTestTag(row))
+                    compose.onAllNodes(result).fetchSemanticsNodes().size == 1
+                } catch (_: AssertionError) {
+                    false // Debounced search can replace the page while scrolling.
+                }
+            }
+            awaitStableNode(result)
+            compose.onNode(result).assertIsDisplayed().performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(24f, center.y))
+            }
+            await("tag-editor-name")
             compose.onNodeWithTag("tag-editor-name").performTextReplacement(duplicate)
             compose.onNodeWithTag("tag-editor-description").performTextReplacement("Must not save partially")
             val save = context.getString(R.string.tag_editor_save)
@@ -588,8 +624,14 @@ class HistoryEntryEditorDeviceTest {
             runBlocking { database.hubResourceDao().insert(original) }
             val ref = HubEntityRef("hub", "resource", original.id)
             openHistoryEditorTwice(ref, "hub", original.title!!, "resource-editor") {
-                compose.onNodeWithTag("resource-editor-title").performTextReplacement("Discard this draft")
-                compose.onNodeWithTag("resource-editor-cancel").performClick()
+                val title = compose.onNodeWithTag("resource-editor-title")
+                title.performTextReplacement("Discard this draft")
+                title.assertTextContains("Discard this draft")
+                // Cancel is a real touch. Let the dialog settle after the IME changes its bounds.
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                val cancel = hasTestTag("resource-editor-cancel")
+                awaitStableNode(cancel)
+                compose.onNode(cancel).assertIsDisplayed().assertIsEnabled().performClick()
             }
             assertEquals(original, runBlocking { database.hubResourceDao().resource(original.id) })
             ActivityScenario.launch<HubDeepLinkActivity>(Intent(context, HubDeepLinkActivity::class.java)
@@ -630,9 +672,7 @@ class HistoryEntryEditorDeviceTest {
         ActivityScenario.launch<HubDeepLinkActivity>(Intent(context, HubDeepLinkActivity::class.java)
             .setData(HubDeepLinkContract.eventUri(event))).use {
             await("history-row-semantic:$transaction:hub")
-            await("history-undo")
-            awaitStableNode(hasTestTag("history-undo"))
-            compose.onNodeWithTag("history-undo").assertIsEnabled().performClick()
+            undoFrom("history-row-semantic:$transaction:hub")
             compose.waitUntil(10_000) { runBlocking { database.hubResourceDao().resource(original.id) == original } }
             val changes = com.gernalix.personalhub.core.database.capsules.history.LocalHistoryStore.byTransaction(
                 database.openHelper.readableDatabase, transaction)
@@ -720,16 +760,16 @@ class HistoryEntryEditorDeviceTest {
             "com.gernalix.sostanze.MainActivity").setData(HubDeepLinkContract.moduleUri("substances"))).use {
             compose.waitUntil(15_000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
             awaitStableNode(hasText(name))
-            compose.onNodeWithText(name).performClick()
-            compose.waitUntil(10_000) { runBlocking { database.dao().recentIntakes().count { row -> row.substanceId in ids } == 2 } }
+            val macro = hasClickAction() and hasAnyDescendant(hasText(name))
+            compose.onNode(macro).performScrollTo().performClick()
+            compose.waitUntil(25_000) { runBlocking { database.dao().recentIntakes().count { row -> row.substanceId in ids } == 2 } }
             val intake = runBlocking { database.dao().recentIntakes().first { it.substanceId == ids[0] } }
             val (event, transaction) = eventFor(HubEntityRef("substances", "intake", intake.canonicalId))
             runBlocking { ids.forEach { database.dao().updateStock(it, 10.0) } }
             ActivityScenario.launch<HubDeepLinkActivity>(Intent(context, HubDeepLinkActivity::class.java)
                 .setData(HubDeepLinkContract.eventUri(event))).use {
                 await("history-row-semantic:$transaction:substances")
-                await("history-undo"); awaitStableNode(hasTestTag("history-undo"))
-                compose.onNodeWithTag("history-undo").assertIsEnabled().performClick()
+                undoFrom("history-row-semantic:$transaction:substances")
                 compose.waitUntil(10_000) { runBlocking { database.dao().recentIntakes().none { row -> row.substanceId in ids } } }
                 assertEquals(10.0, runBlocking { requireNotNull(database.dao().substanceById(ids[0])).stockCurrent }, 0.0)
                 assertEquals(10.5, runBlocking { requireNotNull(database.dao().substanceById(ids[1])).stockCurrent }, 0.0)
@@ -840,6 +880,13 @@ class HistoryEntryEditorDeviceTest {
         compose.onNodeWithTag(tag).performTouchInput { click(androidx.compose.ui.geometry.Offset(24f, center.y)) }
     }
 
+    private fun undoFrom(row: String) {
+        val button = hasTestTag("history-undo") and hasAnyAncestor(hasTestTag(row)) and
+            hasText(context.getString(R.string.activity_undo))
+        awaitStableNode(button)
+        compose.onNode(button).performScrollTo().assertIsEnabled().performClick()
+    }
+
     private fun awaitStableButton(label: String) {
         awaitStableNode(hasText(label))
     }
@@ -848,8 +895,9 @@ class HistoryEntryEditorDeviceTest {
         var bounds: androidx.compose.ui.geometry.Rect? = null
         var lastChange = android.os.SystemClock.uptimeMillis()
         var changes = 0
-        compose.waitUntil(5_000) {
-            val current = compose.onNode(matcher).fetchSemanticsNode().boundsInRoot
+        compose.waitUntil(20_000) {
+            val current = compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false)
+                .singleOrNull()?.boundsInRoot ?: return@waitUntil false
             if (current != bounds) {
                 bounds = current; lastChange = android.os.SystemClock.uptimeMillis(); changes++
             }

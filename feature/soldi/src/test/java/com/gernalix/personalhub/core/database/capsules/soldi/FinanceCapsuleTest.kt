@@ -73,10 +73,28 @@ class FinanceCapsuleTest {
         assertTrue(db.financeDao().attachmentsOnce(id).isEmpty())
     }
 
+    @Test fun newAttachmentsArePhotosOnlyAndExistingDocumentsRemainReadable() = database { db, finance ->
+        val id = finance.saveTransaction(TransactionDraft(title = "Earlier transaction", amount = "-2"))
+        val old = FinanceAttachment(transactionId = id, kind = "URI", uri = "content://fixture/old", mimeType = "application/pdf")
+        db.financeDao().add(old)
+        val before = scalar(db, "SELECT generation FROM hub_generation")
+        listOf(
+            AttachmentDraft("URI", old.uri),
+            AttachmentDraft("DOCUMENT", old.uri, mimeType = "application/pdf"),
+            AttachmentDraft("PHOTO_URI", old.uri, mimeType = "application/pdf"),
+            AttachmentDraft("PHOTO_ITEM:line", old.uri, mimeType = "text/plain"),
+            AttachmentDraft("PHOTO_URL", "http://example.org/image"),
+        ).forEach { draft -> rejects { finance.addAttachment(id, draft) } }
+        assertEquals(before, scalar(db, "SELECT generation FROM hub_generation"))
+        assertEquals(listOf(old), db.financeDao().attachmentsOnce(id))
+    }
+
     @Test fun retainingLegacyPhotosReusesMatchingBytesAndRetriesChangedSources() = database { db, finance ->
         val transaction = finance.saveTransaction(TransactionDraft(title = "Photos", amount = "-3"))
         val kept = finance.addAttachment(transaction, AttachmentDraft("PHOTO_URI", "content://fixture/kept"))
-        val changed = finance.addAttachment(transaction, AttachmentDraft("FILE", "content://fixture/current", mimeType = "IMAGE/JPEG"))
+        val changed = FinanceAttachment(transactionId = transaction, kind = "FILE",
+            uri = "content://fixture/current", mimeType = "IMAGE/JPEG")
+        db.financeDao().add(changed)
         val missing = finance.addAttachment(transaction, AttachmentDraft("PHOTO_URI", "content://fixture/missing"))
         val sqlite = db.openHelper.writableDatabase
         assertTrue(FinanceAttachmentBackup.savedAttachmentSources(sqlite).isEmpty())
@@ -190,8 +208,8 @@ class FinanceCapsuleTest {
             title = draft.title, amount = draft.amount, currency = draft.currency, accountId = account,
             dayOfMonth = day.dayOfMonth, startDate = day.toString(), tags = draft.tags,
         )
-        val attachment = AttachmentDraft("URI", "content://fixture/accepted")
-        val rejected = AttachmentDraft("URI", "content://fixture/rejected")
+        val attachment = AttachmentDraft("PHOTO_URI", "content://fixture/accepted", mimeType = "image/png")
+        val rejected = AttachmentDraft("PHOTO_URI", "content://fixture/rejected", mimeType = "image/png")
         rejectFixtureAttachment(db)
         val beforeGeneration = scalar(db, "SELECT generation FROM hub_generation")
 
@@ -226,8 +244,8 @@ class FinanceCapsuleTest {
             dayOfMonth = day.dayOfMonth, startDate = day.toString(), kind = "TRANSFER",
             targetAccountId = target, targetAmount = draft.targetAmount,
         )
-        val attachment = AttachmentDraft("URI", "content://fixture/accepted")
-        val rejected = AttachmentDraft("URI", "content://fixture/rejected")
+        val attachment = AttachmentDraft("PHOTO_URI", "content://fixture/accepted", mimeType = "image/png")
+        val rejected = AttachmentDraft("PHOTO_URI", "content://fixture/rejected", mimeType = "image/png")
         rejectFixtureAttachment(db)
 
         rejects { finance.saveTransferFromEditor(draft, recurrence, listOf(attachment, rejected)) }

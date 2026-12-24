@@ -28,15 +28,24 @@ class WorkflowyGateQaDeviceTest {
     @Test fun offOnKeepsExistingKeyConfigurationAndLink() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName.endsWith(".qa"))
+        val offline = WorkflowyEmulatorFixture.offline(context)
+        if (offline) {
+            check(!WorkflowyIntegrationSettings.configuration(context).hasApiKey)
+            check(!File(context.noBackupFilesDir, "workflowy-api.enc").exists())
+            WorkflowyIntegrationSettings.save(context, "fixture-" + UUID.randomUUID(), "")
+        }
         val initial = WorkflowyIntegrationSettings.configuration(context)
         check(initial.hasApiKey) { "Pixel .qa Workflowy API key must already be configured" }
         val keyFile = File(context.noBackupFilesDir, "workflowy-api.enc")
         val secretBefore = keyFile.readBytes()
-        val adapters = HubContextRuntime.adapters().filter {
+        val adapters = if (offline) HubContextRuntime.adapters().filter { it.moduleId != "tags" }
+        else HubContextRuntime.adapters().filter {
             it.moduleId != "tags" && !(it.moduleId == "timer" && it.entityKind == "alert")
         } + QaTimerAlertAdapter()
-        val anchor = HubEntityRef("timer", "alert", UUID.randomUUID().toString())
-        val url = "https://workflowy.com/#/59d823cea257"
+        val ruleId = UUID.randomUUID().mostSignificantBits ushr 1
+        val anchor = if (offline) WorkflowyEmulatorFixture.timer(context, ruleId)
+            else HubEntityRef("timer", "alert", UUID.randomUUID().toString())
+        val url = if (offline) WorkflowyEmulatorFixture.URL else "https://workflowy.com/#/59d823cea257"
         var resourceRef: HubEntityRef? = null
         try {
             HubContextRuntime.initialize(context, adapters)
@@ -62,6 +71,11 @@ class WorkflowyGateQaDeviceTest {
             }
             initializeHubContextRuntime(context)
             WorkflowyIntegrationSettings.setEnabled(context, initial.enabled)
+            if (offline) {
+                removeWorkflowyRandomQaRule(context, ruleId)
+                WorkflowyIntegrationSettings.clearApiKey(context)
+                check(!keyFile.exists())
+            }
         }
     }
 

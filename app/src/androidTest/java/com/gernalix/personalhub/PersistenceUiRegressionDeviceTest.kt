@@ -37,42 +37,52 @@ class PersistenceUiRegressionDeviceTest {
 
     private fun openActivity(activity: Class<out Activity>) {
         requireIsolatedPackage()
+        check(com.gernalix.personalhub.core.database.DatabaseStartupGate.status(context).ready)
         InstrumentationRegistry.getInstrumentation().startActivitySync(
             Intent(context, activity)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
         device.waitForIdle()
-        repeat(3) {
-            if (device.currentPackageName == "com.google.android.permissioncontroller") {
-                device.pressBack()
-                device.waitForIdle()
-            }
+        val controller = java.util.regex.Pattern.compile("com\\.(google\\.android|android)\\.permissioncontroller")
+        val deny = java.util.regex.Pattern.compile(".*:id/permission_deny(?:_and_dont_ask_again)?_button")
+        for (request in 1..3) {
+            val button = device.wait(Until.findObject(By.pkg(controller).res(deny)), 2_500) ?: break
+            button.click()
+            device.waitForIdle()
         }
-        device.wait(Until.findObject(By.text("Not now")), 1_500)?.let(::tap)
+        if (device.wait(Until.hasObject(By.pkg(context.packageName).text("Not now")), 1_500)) tapText("Not now")
     }
 
     private fun text(value: String): UiObject2 =
-        requireNotNull(device.wait(Until.findObject(By.text(value)), 8_000)) {
-            val visible = device.findObjects(By.clazz("android.widget.TextView"))
-                .mapNotNull { it.text }.take(25)
-            "Missing UI text: $value; package=${device.currentPackageName}; visible=$visible"
+        requireNotNull(device.wait(Until.findObject(By.text(value).pkg(context.packageName)), 15_000)) {
+            "Missing UI text: $value; package=${device.currentPackageName}"
         }
 
     private fun description(value: String): UiObject2 =
-        requireNotNull(device.wait(Until.findObject(By.desc(value)), 8_000)) {
-            val visible = device.findObjects(By.clazz("android.widget.TextView"))
-                .mapNotNull { it.text }.take(25)
-            "Missing UI action: $value; package=${device.currentPackageName}; visible=$visible"
+        requireNotNull(device.wait(Until.findObject(By.desc(value).pkg(context.packageName)), 15_000)) {
+            "Missing UI action: $value; package=${device.currentPackageName}"
         }
 
-    private fun tap(target: UiObject2) {
-        var node: UiObject2? = target
-        while (node != null && !node.isClickable) node = node.parent
-        (node ?: target).click()
+    private fun tapCurrent(find: () -> UiObject2) {
+        repeat(3) { attempt ->
+            val bounds = try {
+                val target = find()
+                var node: UiObject2? = target
+                while (node != null && !node.isClickable) node = node.parent
+                (node ?: target).visibleBounds
+            } catch (stale: StaleObjectException) {
+                if (attempt == 2) throw stale
+                device.waitForIdle(1_000)
+                return@repeat
+            }
+            // Reacquire stale nodes only before input. Never repeat a click.
+            check(!bounds.isEmpty && device.click(bounds.centerX(), bounds.centerY()))
+            return
+        }
     }
 
-    private fun tapText(value: String) = tap(text(value))
-    private fun tapDescription(value: String) = tap(description(value))
+    private fun tapText(value: String) = tapCurrent { text(value) }
+    private fun tapDescription(value: String) = tapCurrent { description(value) }
 
     private fun firstEditor(): UiObject2 =
         requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8_000)) {
@@ -102,6 +112,14 @@ class PersistenceUiRegressionDeviceTest {
             cursor.getLong(0)
         }
 
+    private fun awaitCount(expected: Long, statement: String, vararg args: Any) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 10_000
+        while (scalar(statement, *args) != expected && android.os.SystemClock.elapsedRealtime() < deadline) {
+            android.os.SystemClock.sleep(80)
+        }
+        assertEquals(expected, scalar(statement, *args))
+    }
+
     private fun cleanActivityRows(marker: String) {
         val pattern = "%$marker%"
         db.execSQL(
@@ -122,15 +140,18 @@ class PersistenceUiRegressionDeviceTest {
             setFirstEditor(title)
             tapText("Save")
             text(title)
+            awaitCount(1L, "SELECT COUNT(*) FROM quick_event_entries WHERE title=?", title)
             id = oneId("quick_event_entries", "title", title)
             assertNotNull("Timer event did not persist", id)
             assertTrue(scalar("SELECT generation FROM hub_generation WHERE id=1") > generationBefore)
             tapText(title)
             setFirstEditor("${title}Edited")
             tapText("Save")
+            awaitCount(1L, "SELECT COUNT(*) FROM quick_event_entries WHERE id=? AND title=? AND deleted_at_ms IS NULL",
+                id!!, "${title}Edited")
             assertEquals("${title}Edited", db.query(
                 "SELECT title FROM quick_event_entries WHERE id=? AND deleted_at_ms IS NULL",
-                arrayOf(id!!),
+                arrayOf(id),
             ).use { it.moveToFirst(); it.getString(0) })
             tapText("Now")
             tapText("Events")
@@ -159,8 +180,7 @@ class PersistenceUiRegressionDeviceTest {
                 if (id != null) break
                 Thread.sleep(200)
             }
-            assertNotNull("People create did not persist; package=${device.currentPackageName}; " +
-                "visible=${device.findObjects(By.clazz("android.widget.TextView")).mapNotNull { it.text }.take(12)}", id)
+            assertNotNull("People create did not persist", id)
             text(name)
             assertTrue(scalar("SELECT COUNT(*) FROM contact_events WHERE contact_id=?", id!!) > 0)
             assertTrue(scalar("SELECT COUNT(*) FROM hub_activity_log WHERE module_id='people' AND entity_label=?", name) > 0)
@@ -168,16 +188,22 @@ class PersistenceUiRegressionDeviceTest {
             tapDescription("Edit")
             setFirstEditor("${name}Edited")
             tapText("Save")
-            assertEquals(1L, scalar(
-                "SELECT COUNT(*) FROM contact_fields WHERE contact_id=? AND field_type='name' AND value=?",
-                id, "${name}Edited",
-            ))
+            awaitCount(1L, "SELECT COUNT(*) FROM contact_fields WHERE contact_id=? AND field_type='name' AND value=?",
+                id, "${name}Edited")
+            text("${name}Edited")
+            description("Edit")
             device.pressBack()
+            // The name is present in both detail and list. Wait for the list
+            // before opening its row, then require the returned detail actions.
+            description("New contact")
+            check(device.wait(Until.gone(By.desc("Edit").pkg(context.packageName)), 10_000))
+            device.waitForIdle(1_000)
             tapText("${name}Edited")
+            description("Edit")
             text("${name}Edited")
             tapDescription("Delete")
             tapText("Delete")
-            assertEquals(0L, scalar("SELECT COUNT(*) FROM contacts WHERE id=? AND deleted_at IS NULL", id))
+            awaitCount(0L, "SELECT COUNT(*) FROM contacts WHERE id=? AND deleted_at IS NULL", id)
         } finally {
             id?.let { db.execSQL("DELETE FROM contacts WHERE id=?", arrayOf(it)) }
             cleanActivityRows(name)
@@ -194,6 +220,7 @@ class PersistenceUiRegressionDeviceTest {
             tapText("+")
             setFirstEditor(name)
             tapText("Save")
+            awaitCount(1L, "SELECT COUNT(*) FROM substances WHERE name=?", name)
             id = oneId("substances", "name", name)
             assertNotNull("Substance create did not persist", id)
             assertEquals(0L, scalar("SELECT CAST(stock_current AS INTEGER) FROM substances WHERE id=?", id!!))
@@ -203,14 +230,19 @@ class PersistenceUiRegressionDeviceTest {
             tapText("+ refill")
             setFirstEditor("10")
             tapText("Save")
-            assertEquals(10L, scalar("SELECT CAST(stock_current AS INTEGER) FROM substances WHERE id=?", id))
+            awaitCount(10L, "SELECT CAST(stock_current AS INTEGER) FROM substances WHERE id=?", id)
             tapText("Home")
-            tapText(name)
-            assertEquals(1L, scalar("SELECT COUNT(*) FROM intake_events WHERE substance_id=?", id))
+            // The title can itself be a linked value. Activate the dose tile, outside
+            // both the linked text and the overflow button.
+            val tile = generateSequence(text(name)) { it.parent }.first { it.isLongClickable && it.isClickable }
+            val bounds = tile.visibleBounds
+            check(device.click(bounds.centerX(), bounds.bottom - 12))
+            awaitCount(1L, "SELECT COUNT(*) FROM intake_events WHERE substance_id=?", id)
             text(name) // The completed dose must remain reachable for edit and cleanup.
-            assertEquals(9L, scalar("SELECT CAST(stock_current AS INTEGER) FROM substances WHERE id=?", id))
-            assertEquals(2L, scalar("SELECT COUNT(*) FROM stock_adjustments WHERE substance_id=?", id))
-            assertTrue("App process crashed after dose tap", device.hasObject(By.text("PersonalHub")))
+            awaitCount(9L, "SELECT CAST(stock_current AS INTEGER) FROM substances WHERE id=?", id)
+            awaitCount(2L, "SELECT COUNT(*) FROM stock_adjustments WHERE substance_id=?", id)
+            assertEquals(context.packageName, device.currentPackageName)
+            description("PersonalHub") // The shared home icon exposes a content description.
         } finally {
             id?.let { db.execSQL("DELETE FROM substances WHERE id=?", arrayOf(it)) }
             cleanActivityRows(name)

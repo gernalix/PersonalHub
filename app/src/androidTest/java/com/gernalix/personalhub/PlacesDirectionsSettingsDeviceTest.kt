@@ -37,10 +37,20 @@ class PlacesDirectionsSettingsDeviceTest {
         assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             .takeScreenshot(File(context.getExternalFilesDir(null), "$name.png")))
     }
+    private fun findPlace(name: String) {
+        compose.waitUntil(20_000) {
+            runCatching { compose.onAllNodesWithTag("places-live-search").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+        }
+        compose.onNodeWithTag("places-live-search").performTextReplacement(name)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithContentDescription(context().getString(PlacesR.string.place_actions_format, name))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
     private fun directions(context: Context, name: String) {
         val actions = context.getString(PlacesR.string.place_actions_format, name)
-        compose.onNodeWithTag("places-home-list").performScrollToNode(hasContentDescription(actions))
-        compose.onNodeWithContentDescription(actions).performClick()
+        findPlace(name)
+        compose.onNodeWithContentDescription(actions).performScrollTo().performClick()
         compose.onNodeWithText(context.getString(PlacesR.string.place_directions)).performClick()
     }
     private fun returnToPlaces(context: Context) {
@@ -69,8 +79,8 @@ class PlacesDirectionsSettingsDeviceTest {
             returnToPlaces(context)
             // Capture Android's actual toast accessibility event while opening the map again.
             val actions = context.getString(PlacesR.string.place_actions_format, "PH coordinates $marker")
-            compose.onNodeWithTag("places-home-list").performScrollToNode(hasContentDescription(actions))
-            compose.onNodeWithContentDescription(actions).performClick()
+            findPlace("PH coordinates $marker")
+            compose.onNodeWithContentDescription(actions).performScrollTo().performClick()
             val warning = context.getString(PlacesR.string.place_directions_coordinates)
             val event = InstrumentationRegistry.getInstrumentation().uiAutomation.executeAndWaitForEvent(
                 { compose.onNodeWithText(context.getString(PlacesR.string.place_directions)).performClick() },
@@ -100,8 +110,15 @@ class PlacesDirectionsSettingsDeviceTest {
             compose.onNode(hasText(context.getString(PlacesR.string.geofence_settings)) and hasClickAction()).performClick()
         }
         try {
-            compose.onNodeWithTag("places-home-list").performScrollToNode(hasText(name))
-            compose.onNode(hasText(name) and hasClickAction()).performClick()
+            // A new geofence defaults to enabled. Establish an explicit opt-out
+            // before verifying the disabled controls and the subsequent opt-in.
+            runBlocking {
+                repository.saveGeofenceConfig(com.gernalix.luoghi.data.PlaceGeofenceConfigEntity(
+                    placeUuid = id, enabled = false))
+                assertTrue(dao.geofenceConfig(id)?.enabled == false)
+            }
+            findPlace(name)
+            compose.onNode(hasText(name) and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
             openSettings()
             option(PlacesR.string.geofence_prompt_arrival).assertIsNotEnabled()
             compose.onNode(hasText(context.getString(PlacesR.string.geofence_enabled)) and isToggleable()).performClick()

@@ -72,6 +72,7 @@ class TimerSessionCommandDeviceTest {
             compose.waitUntil(15_000) { ready() && completions() == 1 && callbackId != null && vm.alertsCapsule.uiState.value.preFencePrompts.size == 1 }
             val first = core.readAllSessions().single()
             assertEquals(first.id, callbackId)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == first.startMs + 600_000 }
             assertEquals(first.startMs + 600_000, alarm.nextAlarmClock?.triggerTime)
             compose.onNodeWithText("Synthetic start alert").assertIsDisplayed()
             scenario.onActivity { vm.alertsCapsule.dismissPreFencePrompt() }
@@ -85,6 +86,7 @@ class TimerSessionCommandDeviceTest {
             assertNotNull(closed.endMs)
             assertEquals(1, vm.chainsCapsule.snapshot().activeChainRun?.stepIndex)
             assertEquals(next.id, vm.chainsCapsule.snapshot().activeChainRun?.currentSessionId)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == next.startMs + 600_000 }
             assertEquals(next.startMs + 600_000, alarm.nextAlarmClock?.triggerTime)
             assertEquals(setOf("Synthetic start alert", "Synthetic stop alert"), vm.alertsCapsule.uiState.value.preFencePrompts.map { it.message }.toSet())
             val transaction = sql.query("SELECT transaction_id FROM mutation_events WHERE actor_source='timer_session_transition' AND event_type='timer.session.stopped'")

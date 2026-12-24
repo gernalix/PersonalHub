@@ -4,19 +4,19 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.gernalix.personalhub.contracts.database.HubCreateRequest
+import com.gernalix.personalhub.contracts.database.HubResourceKinds
+import com.gernalix.personalhub.core.hubcontext.ResourceHubAdapter
+import com.gernalix.personalhub.core.ui.photo.selectedPhotoType
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
+import androidx.compose.ui.test.*
 import com.gernalix.luoghi.data.PlaceDeleteResult
 import com.gernalix.luoghi.data.PlaceEntity
 import com.gernalix.luoghi.data.PlaceRepository
 import com.gernalix.personalhub.core.database.*
 import com.gernalix.personalhub.core.database.capsules.soldi.*
-import com.gernalix.personalhub.soldi.R
 import com.gernalix.personalhub.soldi.SoldiActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -44,123 +44,182 @@ class FinanceInstrumentedTest {
             execSQL("DELETE FROM places WHERE uuid LIKE '761284-%'")
         }
     }
-    private fun exportedCount(expected: Long) {
+    private fun exportedCount(expected: Long, amount: String? = null) {
         val expectedGeneration = scalar("SELECT generation FROM hub_generation")
         val deadline = System.currentTimeMillis() + 45_000
         while (System.currentTimeMillis() < deadline) {
-            val root = DocumentFile.fromTreeUri(context, Uri.parse(DatabaseVault.folder(context)))!!
-            val exported = root.findFile("personalhub.db")
-            if (exported != null) {
-                val local = File(context.cacheDir, "finance-qa-readback.db")
-                try {
-                    context.contentResolver.openInputStream(exported.uri)!!.use { input -> local.outputStream().use { input.copyTo(it) } }
-                    if (DatabaseVault.validate(context, local) == expectedGeneration) {
-                        SQLiteDatabase.openDatabase(local.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                            db.rawQuery("SELECT COUNT(*) FROM finance_transactions", null).use { assertTrue(it.moveToFirst()); assertEquals(expected, it.getLong(0)) }
-                            db.rawQuery("PRAGMA foreign_key_check", null).use { assertFalse(it.moveToFirst()) }
-                        }
-                        return
-                    }
-                } catch (_: Exception) { /* A provider rotation is retried until the bounded deadline. */ }
-                finally { local.delete() }
+            val receipt = context.getSharedPreferences("personalhub_transfer", Context.MODE_PRIVATE)
+            if (DatabaseVault.exportedGeneration(context) < expectedGeneration ||
+                receipt.getLong("bundle_exported_at", 0L) <= 1L) {
+                Thread.sleep(250)
+                continue
             }
+            val local = File.createTempFile("finance-qa-readback-", ".db", context.cacheDir)
+            try {
+                if (DatabaseVault.validate(context, readAutomaticProfile(context, local)) >= expectedGeneration) {
+                    SQLiteDatabase.openDatabase(local.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                        db.rawQuery("SELECT COUNT(*) FROM finance_transactions", null).use { assertTrue(it.moveToFirst()); assertEquals(expected, it.getLong(0)) }
+                        if (amount != null) {
+                            db.rawQuery("SELECT amount FROM finance_transactions", null).use {
+                                assertTrue(it.moveToFirst())
+                                assertEquals(0, java.math.BigDecimal(amount).compareTo(java.math.BigDecimal(it.getString(0))))
+                            }
+                        }
+                        db.rawQuery("PRAGMA foreign_key_check", null).use { assertFalse(it.moveToFirst()) }
+                    }
+                    advanceSyntheticInterval(context)
+                    return
+                }
+            } catch (_: Exception) { /* A provider rotation is retried until the bounded deadline. */ }
+            finally { SQLiteDatabase.deleteDatabase(local) }
             Thread.sleep(300)
         }
         fail("Automatic SAF export did not converge: ${DatabaseVault.error(context)}")
     }
 
-    private fun UiDevice.text(value: String) =
-        wait(Until.findObject(By.text(value)), 5_000) ?: error("Missing UI text: $value")
+    @get:org.junit.Rule val compose = androidx.compose.ui.test.junit4.v2.createEmptyComposeRule()
 
-    private fun UiDevice.typeIntoField(index: Int, value: String) {
-        val fields = wait(Until.findObjects(By.clazz("android.widget.EditText")), 5_000)
-        require(index in fields.indices) { "Missing text field index $index; found ${fields.size}" }
-        fields[index].click()
-        waitForIdle()
-        fields[index].setText(value)
-        waitForIdle()
+    private fun await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        compose.waitUntil(25_000) {
+            runCatching { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+        }
+        return compose.onNode(matcher)
+    }
+
+    private fun field(value: String) = hasText(value) and hasSetTextAction()
+
+    private fun transactionField(value: String): SemanticsNodeInteraction {
+        await(hasScrollToIndexAction()).performScrollToNode(field(value))
+        return await(field(value))
     }
 
     @Test fun soldiEditorsFiltersAndNavigationSurviveActivityRecreation() {
         guardQaPackage()
+        check(DatabaseStartupGate.status(context).ready)
+        val accountId = "finance-lifecycle-account"
         runBlocking {
             val finance = FinanceCapsule(PersonalHubDatabase.get(context))
-            val accountId = "finance-lifecycle-account"
             finance.saveAccount(FinanceAccount(id = accountId, name = "QA lifecycle account", currency = "DKK"))
-            finance.saveProduct(null, "QA lifecycle product")
+            finance.saveTransaction(TransactionDraft(
+                title = "QA lifecycle transaction", amount = "-5", accountId = accountId,
+                lineItems = listOf(LineItemDraft(name = "QA lifecycle product", unitPrice = "5")),
+            ))
         }
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.wakeUp()
-        device.pressHome()
-        val scenario = ActivityScenario.launch(SoldiActivity::class.java)
-        assertTrue(
-            "SoldiActivity did not reach the foreground",
-            device.wait(Until.hasObject(By.pkg(context.packageName)), 5_000),
-        )
+        val plus = hasText("+") and hasClickAction()
+        val back = hasText("‹") and hasClickAction()
+        ActivityScenario.launch(SoldiActivity::class.java).use { scenario ->
+            await(plus).performClick()
+            transactionField("Titolo").performTextReplacement("QA unsaved transaction")
+            transactionField("Amount").performTextReplacement("12.34")
+            transactionField("Photo URL (HTTPS)").assertIsDisplayed()
+            await(hasText("Add photo") and hasClickAction()).assertIsDisplayed()
+            compose.onNodeWithText("Add photos or PDFs").assertDoesNotExist()
+            val addProduct = hasText("Add product to transaction") and hasClickAction()
+            await(hasScrollToIndexAction()).performScrollToNode(addProduct)
+            await(addProduct).performClick()
+            transactionField("Prodotto 1").performTextReplacement("QA unsaved product")
+            fun assertDraft() {
+                transactionField("QA unsaved transaction").assertExists()
+                transactionField("12.34").assertExists()
+                transactionField("QA unsaved product").assertExists()
+                assertEquals(0L, scalar("SELECT count(*) FROM finance_transactions WHERE amount='-12.34'"))
+                assertEquals(1L, scalar("SELECT count(*) FROM finance_transactions"))
+                assertEquals(1L, scalar("SELECT count(*) FROM finance_line_items"))
+            }
+            assertDraft()
+            scenario.recreate()
+            assertDraft()
+            await(back).performClick()
 
-        val add = context.getString(R.string.add)
-        val back = context.getString(R.string.back)
-        val transactions = context.getString(R.string.transactions)
-        val products = context.getString(R.string.products)
-        val accounts = context.getString(R.string.accounts)
-        val reconcile = context.getString(R.string.reconcile)
-        val desiredBalance = context.getString(R.string.desired_balance)
+            await(hasText("Accounts") and hasClickAction()).performClick()
+            await(hasText("QA lifecycle account", substring = true)).assertExists()
+            await(plus).performClick()
+            await(field("Account name")).performTextReplacement("QA unsaved account")
+            await(field("Initial balance")).performTextReplacement("123")
+            // Confirm both edits reached the form before recreating the Activity.
+            // Text input is dispatched asynchronously by the test IME.
+            compose.waitForIdle()
+            await(field("QA unsaved account")).assertExists()
+            await(field("123")).assertExists()
+            assertEquals(1L, scalar("SELECT count(*) FROM finance_accounts"))
+            scenario.recreate()
+            await(field("QA unsaved account")).assertExists()
+            await(field("123")).assertExists()
+            assertEquals(1L, scalar("SELECT count(*) FROM finance_accounts"))
+            await(back).performClick()
+            await(hasText("QA lifecycle account", substring = true)).assertExists()
+            assertEquals(1L, scalar("SELECT count(*) FROM finance_accounts"))
 
-        device.text(add).click()
-        device.typeIntoField(0, "QA unsaved transaction")
-        device.typeIntoField(1, "-12.34")
-        device.text("QA unsaved transaction")
-        device.text("-12.34")
-        scenario.recreate()
-        device.text("QA unsaved transaction")
-        device.text("-12.34")
-        assertEquals(0, scalar("SELECT count(*) FROM finance_transactions WHERE amount='-12.34'"))
+            await(hasText("Home") and hasClickAction()).performClick()
+            await(hasText("🔍") and hasClickAction()).performClick()
+            await(field("Search in all transactions and photos")).performTextReplacement("lifecycle product")
+            await(hasText("QA lifecycle transaction")).assertExists()
+            scenario.recreate()
+            await(field("lifecycle product")).assertExists()
+            await(hasText("QA lifecycle transaction")).assertExists()
+            await(back).performClick()
+            await(plus).assertExists()
+            assertEquals(1L, scalar("SELECT count(*) FROM finance_transactions"))
+        }
+    }
 
-        device.text(back).click()
-        device.text(products).click()
-        device.typeIntoField(0, "lifecycle product")
-        scenario.recreate()
-        device.text(products)
-        device.text("lifecycle product")
-        device.text("QA lifecycle product")
-
-        device.text(add).click()
-        device.typeIntoField(0, "QA unsaved product")
-        scenario.recreate()
-        device.text("QA unsaved product")
-        device.text(back).click()
-
-        device.text(accounts).click()
-        device.text(add).click()
-        device.typeIntoField(0, "QA unsaved account")
-        scenario.recreate()
-        device.text("QA unsaved account")
-        device.text(back).click()
-
-        device.text(accounts).click()
-        device.text(reconcile).click()
-        device.typeIntoField(0, "123")
-        scenario.recreate()
-        device.text("123")
-        device.text(desiredBalance)
-
-        device.text(back).click()
-        device.text(transactions).click()
-        scenario.recreate()
-        device.text(transactions)
-        scenario.close()
+    @Test fun onlyOriginalPhotosCanBeAddedToSharedResourcesAndFinance() = runBlocking {
+        guard()
+        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val resolver = context.contentResolver
+        val root = requireNotNull(DocumentFile.fromTreeUri(context, Uri.parse(DatabaseVault.folder(context))))
+        fun source(name: String, type: String, bytes: ByteArray): Uri {
+            val file = requireNotNull(root.createFile(type, name))
+            requireNotNull(resolver.openOutputStream(file.uri)).use { it.write(bytes) }
+            return file.uri
+        }
+        val picture = java.io.ByteArrayOutputStream().use { out ->
+            val bitmap = android.graphics.Bitmap.createBitmap(3, 3, android.graphics.Bitmap.Config.ARGB_8888)
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+            bitmap.recycle()
+            out.toByteArray()
+        }
+        val document = "%PDF-1.7\nSynthetic fixture\n%%EOF".toByteArray()
+        val photo = source("photo.png", "image/png", picture)
+        val pdf = source("proof.pdf", "application/pdf", document)
+        val fake = source("renamed.png", "image/png", document)
+        assertEquals("image/png", selectedPhotoType(resolver, photo))
+        assertEquals("image/png", resolver.getType(fake))
+        val db = PersonalHubDatabase.get(context)
+        val finance = FinanceCapsule(context)
+        val payment = finance.saveTransaction(TransactionDraft(title = "Photo contract", amount = "-2"))
+        val resources = ResourceHubAdapter(context)
+        fun request(uri: Uri) = HubCreateRequest("Fixture",
+            mapOf("kind" to HubResourceKinds.SAF_DOCUMENT, "value" to uri.toString()))
+        for (invalid in listOf(pdf, fake)) {
+            assertNull(selectedPhotoType(resolver, invalid))
+            assertNull(resources.create(request(invalid)))
+            try {
+                finance.addAttachment(payment, AttachmentDraft("PHOTO_URI", invalid.toString(), mimeType = "image/png"))
+                fail("Non-photo bytes were accepted")
+            } catch (_: IllegalArgumentException) {
+                assertTrue(db.financeDao().attachmentsOnce(payment).isEmpty())
+            }
+        }
+        assertEquals(0, scalar("SELECT COUNT(*) FROM hub_resources"))
+        assertNotNull(resources.create(request(photo)))
+        val saved = finance.addAttachment(payment, AttachmentDraft("PHOTO_URI", photo.toString(), mimeType = "image/png"))
+        val original = java.io.ByteArrayOutputStream()
+        assertTrue(FinanceAttachmentBackup.writeSaved(db.openHelper.readableDatabase, saved.id, saved.uri, original))
+        assertArrayEquals(picture, original.toByteArray())
     }
 
     @Test fun syntheticCrudPersistsAndReachesAutoExport() = runBlocking {
         guard()
+        advanceSyntheticInterval(context)
         val db = PersonalHubDatabase.get(context)
         val finance = FinanceCapsule(db)
         assertEquals(0, scalar("SELECT count(*) FROM finance_transactions"))
         assertEquals(0, scalar("SELECT count(*) FROM sqlite_master WHERE type='table' AND name LIKE '%receipt%'"))
         val id = finance.saveTransaction(TransactionDraft(title = "QA synthetic product", lineItems = listOf(com.gernalix.personalhub.core.database.capsules.soldi.LineItemDraft(name = "QA synthetic product", unitPrice = "2.5")),  amount = "-2.50", tags = "qa", fromReceipt = true))
-        exportedCount(1)
+        exportedCount(1, "-2.50")
         finance.saveTransaction(TransactionDraft(id = id, title = "QA synthetic product", lineItems = listOf(com.gernalix.personalhub.core.database.capsules.soldi.LineItemDraft(name = "QA synthetic product", unitPrice = "2.5")),  amount = "-3.75", tags = "qa", fromReceipt = false))
-        exportedCount(1)
+        exportedCount(1, "-3.75")
         val reopened = PersonalHubDatabase.openTemporary(context, PersonalHubDatabase.DATABASE_NAME)
         try {
             val record = reopened.financeDao().transaction(id)!!
@@ -172,7 +231,7 @@ class FinanceInstrumentedTest {
         assertEquals(0, scalar("SELECT count(*) FROM finance_transaction_tags"))
         // Leave one explicitly synthetic record for UI/read/reopen QA; original Soldi has never been read.
         finance.saveTransaction(TransactionDraft(title = "QA UI transaction", amount = "-10", fromReceipt = true))
-        exportedCount(1)
+        exportedCount(1, "-10")
     }
 
     @Test fun placeDeleteArchivesFinanceReferencesAndPreservesFinanceHistory() = runBlocking {
@@ -198,6 +257,12 @@ class FinanceInstrumentedTest {
                     placeId = transactionPlace,
                     notes = "QA place delete policy",
                 )
+            )
+            // Current saves use shared links. Seed the historical transaction
+            // column explicitly to exercise the legacy deletion safeguard.
+            db.openHelper.writableDatabase.execSQL(
+                "UPDATE finance_transactions SET placeId=? WHERE id=?",
+                arrayOf<Any>(transactionPlace, transactionId),
             )
             PersonalHubDatabase.get(context).openHelper.writableDatabase.execSQL(
                 "DELETE FROM finance_stores WHERE placeId=?",

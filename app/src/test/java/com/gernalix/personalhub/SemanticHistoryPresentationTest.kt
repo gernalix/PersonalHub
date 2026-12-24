@@ -1,6 +1,11 @@
 package com.gernalix.personalhub
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.database.capsules.mutationevents.MutationEvent
+import com.gernalix.personalhub.core.database.capsules.mutationevents.MutationEventDraft
+import com.gernalix.personalhub.core.database.capsules.mutationevents.MutationEventStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,6 +63,45 @@ class SemanticHistoryPresentationTest {
             val expected = if (action == "definition_undone") "$title “Study”" else "$title chain “Study”"
             assertEquals(expected, text.title)
             assertFalse(text.searchText.contains("chains"))
+        }
+    }
+
+    @Test fun aCompletionCommittedDuringAScanOffersUndoOnlyInItsOwnRange() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "timer-feedback-${java.util.UUID.randomUUID()}.db"
+        val database = PersonalHubDatabase.openTemporary(context, name)
+        try {
+            val db = database.openHelper.writableDatabase
+            fun highWatermark() = db.query("SELECT COALESCE(MAX(rowid),0) FROM mutation_events").use {
+                check(it.moveToFirst())
+                it.getLong(0)
+            }
+            val start = highWatermark()
+            val draft = MutationEventDraft(
+                transactionId = "timer-feedback", module = "timer", eventType = "timer.session.edited",
+                actorSource = "timer_session_transition", entityType = "session", entityId = "1",
+                beforeJson = """{"title":"Alpha"}""", afterJson = """{"title":"Beta"}""",
+            )
+            val owner = MutationEventStore.append(db, draft)
+            val receipt = draft.copy(
+                actorType = "system", actorSource = "timer_session_transition_runtime",
+                eventType = "timer.runtime.attempted", beforeJson = """{"state":"pending"}""",
+                afterJson = """{"state":"attempted"}""", contextJson = """{"owner_event_id":"${owner.eventId}"}""",
+            )
+            MutationEventStore.append(db, receipt)
+            val first = highWatermark()
+            // The writer finishes after the first scan takes its row limit but before
+            // the scan loads each transaction. The completion belongs to scan two.
+            MutationEventStore.append(db, receipt.copy(
+                eventType = "timer.transition.completed", afterJson = """{"state":"completed"}""",
+            ))
+            val second = highWatermark()
+            assertTrue(HubActivityFeedback.semanticFeedbackForRange(database, start, first).isEmpty())
+            assertEquals(listOf(owner.eventId), HubActivityFeedback.semanticFeedbackForRange(database, first, second).map { it.eventId })
+            assertTrue(HubActivityFeedback.semanticFeedbackForRange(database, second, second).isEmpty())
+        } finally {
+            database.close()
+            context.deleteDatabase(name)
         }
     }
 

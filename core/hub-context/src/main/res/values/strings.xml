@@ -48,7 +48,8 @@
     <string name="hub_resource_kind_note">Notes</string>
     <string name="hub_resource_kind_web">Web URL</string>
     <string name="hub_resource_kind_deep_link">App/deep link</string>
-    <string name="hub_resource_pick_document">Choose document/image</string>
+    <string name="hub_resource_pick_photo">Choose photo</string>
+    <string name="hub_resource_photo_selected">Photo selected</string>
     <string name="hub_resource_title_optional">Optional title</string>
     <string name="hub_resource_value">URL, URI, or text</string>
     <string name="hub_copy_personalhub_link">Copy PersonalHub link</string>

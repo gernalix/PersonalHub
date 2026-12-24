@@ -1,6 +1,7 @@
 package com.gernalix.personalhub.core.ui.photo
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +33,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
+import com.gernalix.personalhub.core.ui.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HubPhoto(
     val id: String,
@@ -44,38 +50,38 @@ data class HubPhotoSelection(
     val reference: String,
     val mimeType: String?,
     val displayName: String,
+    val persistedPermission: Boolean = false,
 )
 
 data class HubPhotoGridItem<T>(val photo: HubPhoto, val owner: T)
 
 @Composable
 fun rememberHubPhotoPicker(
-    mimeTypes: Array<String> = arrayOf("image/*"),
     onCancelled: () -> Unit = {},
     onSelected: (HubPhotoSelection) -> Unit,
 ): () -> Unit {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val contract = remember { ActivityResultContracts.OpenDocument() }
     val launcher = rememberLauncherForActivityResult(contract) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-            onSelected(
-                HubPhotoSelection(
-                    reference = uri.toString(),
-                    mimeType = context.contentResolver.getType(uri),
-                    displayName = uri.lastPathSegment.orEmpty(),
-                ),
-            )
-        } else {
+        if (uri == null) {
             onCancelled()
+        } else scope.launch {
+            val selection = withContext(Dispatchers.IO) {
+                val resolver = context.contentResolver
+                val type = selectedPhotoType(resolver, uri) ?: return@withContext null
+                val persisted = runCatching {
+                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }.isSuccess
+                HubPhotoSelection(uri.toString(), type, uri.lastPathSegment.orEmpty(), persisted)
+            }
+            if (selection == null) {
+                Toast.makeText(context, R.string.hub_photo_unreadable, Toast.LENGTH_SHORT).show()
+                onCancelled()
+            } else onSelected(selection)
         }
     }
-    return { launcher.launch(mimeTypes) }
+    return { launcher.launch(arrayOf("image/*")) }
 }
 
 @Composable

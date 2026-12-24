@@ -40,6 +40,32 @@ class PlaceGeofenceProfileIsolationTest {
     fun closeDatabase() = PersonalHubDatabase.resetForTests()
 
     @Test
+    fun missingProviderAllowsRetirementWithoutFakingRemoval() = runBlocking {
+        assertFalse(hasGeofenceProvider(context.packageManager))
+        val health = GeofenceRegistrationHealth(context)
+        health.record("work", PlaceGeofenceResult.Success, 1, 1)
+        PlaceGeofenceRegistrar(context, PersonalHubDatabase.get(context).placeDao()).removeGeofences()
+        assertNull(health.read("work"))
+        val row = GeofenceDiagnosticJournal.page(context, "work", "coverage", 0L,
+            Long.MAX_VALUE, null, null, 10).getJSONArray("rows").getJSONObject(0)
+        assertFalse(row.getBoolean("acknowledged"))
+        assertEquals("PROVIDER_ABSENT", row.getString("reason"))
+    }
+
+    @Test
+    fun disabledProviderIsStillInstalled() {
+        val info = android.content.pm.PackageInfo().apply {
+            packageName = "com.google.android.gms"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.google.android.gms"
+                enabled = false
+            }
+        }
+        org.robolectric.Shadows.shadowOf(context.packageManager).installPackage(info)
+        assertTrue(hasGeofenceProvider(context.packageManager))
+    }
+
+    @Test
     fun platformTransitionCannotCrossProfile() {
         val personal = Intent().putExtra(PlaceGeofenceRegistrar.PROFILE_ID, "personal")
         val work = Intent().putExtra(PlaceGeofenceRegistrar.PROFILE_ID, "work")

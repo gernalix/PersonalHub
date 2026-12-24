@@ -72,6 +72,7 @@ class TimerChainStartUndoDeviceTest {
             assertEquals(ActiveChainRun(7, 0, first.id), newRun)
             assertEquals("First", first.title)
             assertEquals(setOf(1L), first.tagIds)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == requireNotNull(first.expectedEndMs) }
             assertEquals(first.expectedEndMs, alarm.nextAlarmClock?.triggerTime)
             assertNotNull(alarm.nextAlarmClock)
             assertEquals(previous, core.readSessionById(previousId))
@@ -79,12 +80,16 @@ class TimerChainStartUndoDeviceTest {
                 .use { check(it.moveToFirst()); it.getString(0) }
             assertTrue(TimerHistoryUndo.available(sql, transaction))
             sql.execSQL("UPDATE snapshot SET json=json_set(json,'$.appUsageMs',123456) WHERE id=1")
-            compose.onNode(undo).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            compose.onNode(undo).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+            compose.mainClock.autoAdvance = true
+            compose.waitUntil(30_000) { core.readSessionById(first.id) == null }
             compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
                 ready() && vm.chainsCapsule.snapshot().activeChainRun == oldRun &&
-                    vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == previous && alarm.nextAlarmClock == null
+                    vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == previous
             }
+            compose.waitUntil(15_000) { alarm.nextAlarmClock == null }
+            assertEquals(oldRun, vm.chainsCapsule.snapshot().activeChainRun)
+            assertEquals(previous, vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.single())
             assertEquals(previous, core.readSessionById(previousId))
             assertNull(core.readSessionById(first.id))
             assertEquals(oldRun, SnapshotStore.load(context)?.activeChainRun)

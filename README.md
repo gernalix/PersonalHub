@@ -16,19 +16,20 @@ Most features work offline. Optional integrations require their own configuratio
 
 ## Checks
 
-All code verification runs on [GitHub Actions](https://github.com/gernalix/PersonalHub/actions). Each push to `task/**` or `main` runs the full set. Pull requests retain their path filters. Each workflow also supports **Actions → Run workflow** on a selected branch. Jobs use standard GitHub-hosted Ubuntu runners, read-only repository access and synthetic inputs. They do not upload packages, logs or diagnostic screenshots as artifacts.
+All code verification runs on [GitHub Actions](https://github.com/gernalix/PersonalHub/actions). Every push to `task/**` or `main` runs the standard checks and validates the optional test selections. Pull requests retain their path filters. Each workflow also supports **Actions → Run workflow** on a selected branch. Jobs use standard GitHub-hosted Ubuntu runners, read-only repository access and synthetic inputs. They do not upload packages, logs or diagnostic screenshots as artifacts.
 
 | Workflow | What it checks |
 | --- | --- |
 | [Public source](.github/workflows/source-safety.yml) | Gradle wrapper integrity, workflow syntax, sensitive file types, private identifiers and credentials in Git history |
 | [Backup compatibility](.github/workflows/backup-compatibility.yml) | Test interoperability with age in both directions, verify synthetic databases of 50, 150 and 500 MB and restore the largest |
 | [Architecture](.github/workflows/architecture-boundaries.yml) | Module boundaries, database relationships and timestamp types |
-| [Tooling and migrations](.github/workflows/android-consumer-preflight.yml) | Host tools, simulated device commands, archive recovery and upgrades of synthetic databases |
+| [Tooling and migrations](.github/workflows/android-consumer-preflight.yml) | NV increments on integration, host tools, simulated device commands, archive recovery and upgrades of synthetic databases |
 | [PH Explorer](.github/workflows/explorer.yml) | Synthetic snapshots, database search, charts and offline Leaflet/D3 interactions in headless Chrome |
 | [Public dependency graph](.github/workflows/dependency-graph.yml) | Gradle classpaths and proposed public constraints, each bound to its commit and input digest |
 | [Perfetto](.github/workflows/perfetto.yml) | Trace processor and Python packages using a synthetic trace |
 | [Android tests and lint](.github/workflows/android-unit-ci.yml) | JVM and Robolectric tests across the app and libraries, a summary of passes, failures and skips, the full Gradle check and Android lint |
 | [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | Search, history, persistence and [widget upgrades](#widget-upgrades) from the previous and oldest public releases on Android 15 |
+| [Optional tests](docs/OPTIONAL_TESTS.md) | Choose all groups or a single group, including Android recovery, location, persistence, offline links, minified builds and shortcut benchmarks |
 | [Unsigned Play checks](.github/workflows/play-store-preflight.yml) | Listing assets, Play lint, merged manifest, unsigned bundle and native-library alignment |
 
 The workflow tags resolve to the exact commit SHAs in [actions.lock](.github/workflows/actions.lock). To update a dependency, review its release, run `gh actions-lock`, inspect the resolved commits and require the hosted source and workflow checks. The repository also restricts allowed actions to reviewed SHAs. The Python wheel lists under `.github/ci/` target CPython 3.12 on Ubuntu x86-64. Review the versions and SHA-256 hashes before updating them.

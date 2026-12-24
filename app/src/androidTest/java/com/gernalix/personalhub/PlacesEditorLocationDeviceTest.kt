@@ -184,13 +184,21 @@ class PlacesEditorLocationDeviceTest {
                 .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
                 .toBundle() else null
             notification.contentIntent.send(app, 0, null, null, null, null, options)
-            awaitNode(hasText(title))
+            // The notification opens a second activity. Observe that composition
+            // directly instead of interleaving accessibility tree traversals
+            // with Compose layout or routing IME commands to the first window.
+            awaitNode(hasText(title)).assertIsDisplayed()
             names.forEach { awaitNode(hasText(it)).assertExists() }
             compose.onNodeWithText(app.getString(PlacesR.string.geofence_choose_none)).assertExists()
-            compose.onNodeWithText(app.getString(PlacesR.string.geofence_choose_new)).performClick()
-            awaitNode(hasSetTextAction() and hasText(app.getString(PlacesR.string.nickname))).performTextReplacement(name)
+            compose.onNodeWithText(app.getString(PlacesR.string.geofence_choose_new)).assertIsDisplayed().performClick()
+            val nickname = hasSetTextAction() and hasText(app.getString(PlacesR.string.nickname))
+            awaitNode(nickname).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) {
+                check(it(androidx.compose.ui.text.AnnotatedString(name)))
+            }
+            awaitNode(hasSetTextAction() and hasText(name)).assertExists()
             assertEquals(before, dao.countEventsBlocking())
-            awaitNode(hasText(app.getString(PlacesR.string.geofence_save_and_check_in)) and isEnabled()).performClick()
+            awaitNode(hasText(app.getString(PlacesR.string.geofence_save_and_check_in)) and isEnabled())
+                .assertIsDisplayed().performClick()
             compose.waitUntil(15_000) { created().isNotEmpty() && dao.countEventsBlocking() > before }
             val place = created().single()
             val visit = dao.listEventsBlocking().single { it.placeId == place.uuid }
@@ -264,9 +272,15 @@ class PlacesEditorLocationDeviceTest {
             uuid = before.uuid
             assertNotNull(before.lat)
             assertNotNull(before.lon)
+            if (InstrumentationRegistry.getArguments().getString("editorSyntheticFix") == "true") {
+                assertEquals(55.0, requireNotNull(before.lat), 0.0001)
+                assertEquals(12.0, requireNotNull(before.lon), 0.0001)
+            }
             assertEquals("Creating a saved place must not invent a visit", eventsBefore, dao.countEventsBlocking())
             val actions = context.getString(PlacesR.string.place_actions_format, name)
-            compose.onNodeWithTag("places-home-list").performScrollToNode(hasContentDescription(actions))
+            awaitNode(hasTestTag("places-live-search")).performTextReplacement(name)
+            hideKeyboard()
+            awaitNode(hasContentDescription(actions)).performScrollTo()
             compose.onNodeWithContentDescription(actions).performClick()
             compose.onNodeWithText(context.getString(PlacesR.string.edit_place)).performClick()
             compose.onNodeWithText(context.getString(PlacesR.string.place_saved_location_preserved)).assertExists()

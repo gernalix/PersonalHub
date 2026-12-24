@@ -87,7 +87,21 @@ class HubContextAllModulesTest {
         val wordSession = requireNotNull(words.summaries(setOf(wordSessionId))[wordSessionId])
 
         val workflowy = requireNotNull(resources.create(HubCreateRequest("Workflowy note", mapOf("kind" to HubResourceKinds.ANDROID_URI, "value" to "workflowy://note/abc"))))
-        val document = requireNotNull(resources.create(HubCreateRequest("Documento", mapOf("kind" to HubResourceKinds.SAF_DOCUMENT, "value" to "content://documents/document/primary:test.pdf", "persisted_permission" to "true"))))
+        val uri = "content://documents/document/primary:test.pdf"
+        assertNull(resources.create(HubCreateRequest("Documento", mapOf(
+            "kind" to HubResourceKinds.SAF_DOCUMENT, "value" to uri, "persisted_permission" to "true",
+        ))))
+        assertTrue(resources.search("Documento", 10).isEmpty())
+
+        // An older database can still contain this document and its original link.
+        val legacy = HubResource("legacy-pdf", HubResourceKinds.SAF_DOCUMENT, "Documento", uri, true, 1, 1)
+        db.hubResourceDao().insert(legacy)
+        val document = resources.summaries(setOf(legacy.id)).getValue(legacy.id)
+        assertEquals(uri, resources.openTarget(legacy.id)?.uri)
+        val choices = HubContextRuntime.searchFacets("", HubTagNamespaces.GLOBAL, allowedModules = setOf("hub"), allowTags = false)
+        assertFalse(choices.incomplete)
+        assertTrue(choices.results.any { it.summary.ref == workflowy.ref })
+        assertFalse(choices.results.any { it.summary.ref == document.ref })
         assertEquals("workflowy://note/abc", resources.openTarget(workflowy.ref.canonicalId)?.uri)
         assertEquals("true", document.attributes["persisted_permission"])
 
@@ -100,7 +114,7 @@ class HubContextAllModulesTest {
         assertEquals(listOf("first_used", "tag_created"), usedTagSource.timestampSources.map { it.id })
         assertEquals("first_used", usedTagSource.timestampSources.single { it.isDefault }.id)
         val contextId = HubContextRuntime.createContext(members.map { it.ref to "" }, title = "12/02/2026")
-        HubContextRuntime.createContext(listOf(place.ref to "", document.ref to ""))
+        val legacyContext = HubContextRuntime.createContext(listOf(place.ref to "", document.ref to ""))
         assertEquals(7, requireNotNull(HubContextRuntime.context(contextId)).members.size)
         assertEquals(2, requireNotNull(HubContextRuntime.context(contextId)).members.count { it.ref.entityKind == "substance" })
         listOf(transaction.ref, substance.ref, wordSession.ref).forEach { start ->
@@ -118,6 +132,7 @@ class HubContextAllModulesTest {
         PersonalHubDatabase.closeInstance()
         HubContextRuntime.initialize(context, listOf(people, timer, places, soldi, substances, words, resources))
         assertEquals(7, requireNotNull(HubContextRuntime.context(contextId)).members.size)
+        assertTrue(HubContextRuntime.linked(place.ref).any { it.ref == document.ref })
         PersonalHubDatabase.get(context).openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
         PersonalHubDatabase.closeInstance()
         val snapshot = File(context.cacheDir, "hub-context-portable-${UUID.randomUUID()}.db")
@@ -127,6 +142,8 @@ class HubContextAllModulesTest {
             try {
                 assertEquals(7, reopened.hubContextDao().memberCount(contextId))
                 assertNotNull(reopened.hubResourceDao().resource(workflowy.ref.canonicalId))
+                assertEquals(legacy, reopened.hubResourceDao().resource(legacy.id))
+                assertEquals(2, reopened.hubContextDao().memberCount(legacyContext))
                 assertTrue(reopened.openHelper.readableDatabase.query("PRAGMA foreign_key_check").use { !it.moveToFirst() })
             } finally { reopened.close() }
         } finally { snapshot.delete() }

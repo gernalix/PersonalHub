@@ -12,6 +12,7 @@ import android.net.Uri
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.database.capsules.soldi.AttachmentDraft
 import com.gernalix.personalhub.core.database.capsules.soldi.FinanceAccount
+import com.gernalix.personalhub.core.database.capsules.soldi.FinanceAttachment
 import com.gernalix.personalhub.core.database.capsules.soldi.FinanceCapsule
 import com.gernalix.personalhub.core.database.capsules.soldi.TransactionDraft
 import java.io.File
@@ -63,10 +64,10 @@ object FinanceSemanticQaBridge {
                 shoeTx,
                 AttachmentDraft("PHOTO_URI", Uri.fromFile(shoeFile).toString(), "shoe", "image/png"),
             )
-            val nonPhoto = finance.addAttachment(
-                jacketTx,
-                AttachmentDraft("DOCUMENT", Uri.fromFile(fakePdf).toString(), "note", "application/pdf"),
-            )
+            // Retain a legacy non-photo row to verify it never enters photo search.
+            val nonPhoto = FinanceAttachment(transactionId = jacketTx, kind = "DOCUMENT",
+                uri = Uri.fromFile(fakePdf).toString(), title = "note", mimeType = "application/pdf")
+            owner.financeDao().add(nonPhoto)
 
             engine = FinancePhotoSemanticEngine(context, finance)
             engine.backfill(listOf(jacketAttachment, shoeAttachment, nonPhoto))

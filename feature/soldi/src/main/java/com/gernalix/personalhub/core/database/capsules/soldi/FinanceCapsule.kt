@@ -1,6 +1,8 @@
 package com.gernalix.personalhub.core.database.capsules.soldi
 
 import android.content.Context
+import com.gernalix.personalhub.core.ui.photo.decodedPhotoType
+import java.io.InputStream
 import androidx.room.withTransaction
 import com.gernalix.personalhub.core.database.FinanceAttachmentBackup
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -472,6 +474,12 @@ class FinanceCapsule(private val db: PersonalHubDatabase, private val attachment
     suspend fun addAttachment(transactionId: Long, draft: AttachmentDraft): FinanceAttachment = db.withTransaction {
         requireNotNull(dao.transaction(transactionId))
         require(draft.uri.isNotBlank())
+        require(draft.kind == "PHOTO_URI" || draft.kind == "PHOTO_URL" ||
+            (draft.kind.startsWith("PHOTO_ITEM:") && draft.kind.substringAfter(':').isNotBlank())) {
+            "Only photos can be added"
+        }
+        require(draft.mimeType.isNullOrBlank() || draft.mimeType.startsWith("image/", ignoreCase = true))
+        if (draft.kind == "PHOTO_URL") require(draft.uri.trim().startsWith("https://"))
         FinanceAttachment(
             transactionId = transactionId,
             kind = draft.kind,
@@ -480,21 +488,30 @@ class FinanceCapsule(private val db: PersonalHubDatabase, private val attachment
             mimeType = draft.mimeType,
         ).also { attachment ->
             dao.add(attachment)
-            if (attachment.kind.startsWith("PHOTO_") || attachment.mimeType?.startsWith("image/", true) == true) {
-                if (attachmentContext != null) captureOriginal(attachment)
-                else check(!writesGlobalHubContext) { "Photo capture requires an application context" }
-            }
+            if (attachmentContext != null) captureOriginal(attachment, newPhoto = true)
+            else check(!writesGlobalHubContext) { "Photo capture requires an application context" }
         }
     }
 
-    private fun captureOriginal(attachment: FinanceAttachment) {
+    private fun captureOriginal(attachment: FinanceAttachment, newPhoto: Boolean) {
         val context = requireNotNull(attachmentContext) { "Photo capture requires an application context" }
         val source = android.net.Uri.parse(attachment.uri)
+        fun capture(input: InputStream) {
+            // Validate the same stream we store, including HTTPS responses. Reading just
+            // the header keeps capture streaming and avoids a second provider request.
+            val original = if (newPhoto) input.buffered().apply {
+                mark(4 * 1024 * 1024)
+                require(decodedPhotoType(this) != null) { "Choose a readable photo" }
+                reset()
+            } else input
+            com.gernalix.personalhub.core.database.FinanceAttachmentBackup.capture(
+                db.openHelper.writableDatabase, attachment.id, attachment.uri, original)
+        }
         when (source.scheme) {
             "content" -> {
                 require(com.gernalix.personalhub.core.database.FinanceAttachmentBackup.isGrantedSource(context, source))
                 requireNotNull(context.contentResolver.openInputStream(source)).use { input ->
-                    com.gernalix.personalhub.core.database.FinanceAttachmentBackup.capture(db.openHelper.writableDatabase, attachment.id, attachment.uri, input)
+                    capture(input)
                 }
             }
             "https" -> {
@@ -504,7 +521,7 @@ class FinanceCapsule(private val db: PersonalHubDatabase, private val attachment
                 try {
                     require(connection.responseCode == 200) { "Remote photo unavailable" }
                     connection.inputStream.use { input ->
-                        com.gernalix.personalhub.core.database.FinanceAttachmentBackup.capture(db.openHelper.writableDatabase, attachment.id, attachment.uri, input)
+                        capture(input)
                     }
                 } finally { connection.disconnect() }
             }
@@ -533,7 +550,7 @@ class FinanceCapsule(private val db: PersonalHubDatabase, private val attachment
                 db.withTransaction {
                     val current = dao.attachmentById(old.id)
                     if (current == old && !FinanceAttachmentBackup.hasSaved(db.openHelper.writableDatabase, old.id, old.uri)) {
-                        captureOriginal(old)
+                        captureOriginal(old, newPhoto = false)
                     }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }

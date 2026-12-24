@@ -42,16 +42,22 @@ class WorkflowyNotificationTapQaDeviceTest {
         val originalGate = WorkflowyIntegrationSettings.isEnabled(context)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val notificationManager = context.getSystemService(NotificationManager::class.java)
-        val adapters = HubContextRuntime.adapters().filter {
+        val offline = WorkflowyEmulatorFixture.offline(context)
+        val adapters = if (offline) HubContextRuntime.adapters().filter { it.moduleId != "tags" }
+        else HubContextRuntime.adapters().filter {
             it.moduleId != "tags" &&
                 !(it.entityKind == "alert" && it.moduleId == "places")
         } + QaAlertAdapter("places")
-        val anchorPlaces = HubEntityRef("places", "alert", UUID.randomUUID().toString())
+        val anchorPlaces = if (offline) WorkflowyEmulatorFixture.place(context)
+            else HubEntityRef("places", "alert", UUID.randomUUID().toString())
         val ruleId = UUID.randomUUID().mostSignificantBits ushr 1
         val identity = UUID.randomUUID().toString()
-        val fireAt = System.currentTimeMillis() - 1_000L
+        // The receiver deduplicates by profile, rule, identity and scheduled
+        // time. The enabled and disabled cases must be distinct occurrences.
+        val now = System.currentTimeMillis()
+        val occurrences = listOf(now - 2_000L, now - 1_000L)
         val randomMessage = "QA-random-after-restart"
-        val url = "https://workflowy.com/#/59d823cea257"
+        val url = if (offline) WorkflowyEmulatorFixture.URL else "https://workflowy.com/#/59d823cea257"
         val created = mutableListOf<Pair<HubEntityRef, HubEntityRef>>()
         val notificationIds = mutableListOf<Int>()
         try {
@@ -59,12 +65,19 @@ class WorkflowyNotificationTapQaDeviceTest {
                 rules + TimeFenceRule(
                     id = ruleId, message = randomMessage, trigger = TimeFenceTrigger.ON_START,
                     scope = TimeFenceScope.ALWAYS, tagIds = emptySet(), randomAlertsEnabled = true,
-                    randomAlertsCount = 1, randomAlertIdentity = identity, randomAlertScheduledAtMs = listOf(fireAt),
+                    randomAlertsCount = occurrences.size, randomAlertIdentity = identity, randomAlertScheduledAtMs = occurrences,
                 )
             }
             val anchorTimer = HubEntityRef("timer", "alert",
                 CanonicalIdentityCapsule(context).canonicalId("snapshot.timeFenceRules", ruleId))
             HubContextRuntime.initialize(context, adapters)
+            if (offline) {
+                val places = HubContextRuntime.adapter("places", "alert")
+                assertTrue(places.exists(anchorPlaces.canonicalId))
+                assertEquals(anchorPlaces, places.search("QA link", 10).single().ref)
+                assertEquals(anchorPlaces, places.summaries(setOf(anchorPlaces.canonicalId))
+                    .getValue(anchorPlaces.canonicalId).ref)
+            }
             WorkflowyIntegrationSettings.setEnabled(context, true)
             for (anchor in listOf(anchorPlaces, anchorTimer)) {
                 created += anchor to WorkflowyHubBridge.attachUrl(context, anchor, url).ref
@@ -85,6 +98,7 @@ class WorkflowyNotificationTapQaDeviceTest {
                     val title = if (kind == "random-after-restart") randomMessage else "QA-$kind-${if (enabled) "ON" else "OFF"}"
                     notificationIds += id
                     if (kind == "random-after-restart") {
+                        val fireAt = if (enabled) occurrences.first() else occurrences.last()
                         context.sendBroadcast(Intent(context, TimeFenceTimerReceiver::class.java).apply {
                             val profileId = DatabaseProfiles.activeProfileId(context)
                             action = TimeFenceTimerReceiver.ACTION_RANDOM_ALERT
@@ -107,10 +121,13 @@ class WorkflowyNotificationTapQaDeviceTest {
                     row!!.visibleBounds.let { bounds ->
                         device.click(bounds.centerX(), bounds.centerY())
                     }
-                    val targetPackage = if (enabled) "com.workflowy.android" else context.packageName
-                    assertTrue("$title tap did not open $targetPackage", device.wait(
-                        Until.hasObject(By.pkg(targetPackage)), 15_000,
-                    ))
+                    if (enabled) {
+                        assertTrue("Missing Workflowy link receipt",
+                            WorkflowyEmulatorFixture.received(context, device, offline))
+                    } else {
+                        assertTrue("Expected PH fallback",
+                            device.wait(Until.hasObject(By.pkg(context.packageName)), 15_000))
+                    }
                     device.pressHome()
                 }
             }

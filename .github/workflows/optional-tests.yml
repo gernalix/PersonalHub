@@ -1,0 +1,116 @@
+name: Optional tests
+run-name: Optional tests (${{ inputs.suite || contains(github.event.head_commit.message, '[ph-optional-all]') && 'all' || 'selectors' }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Run every optional group or select one
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - addresses
+          - alerts
+          - arrival
+          - attachments
+          - banking
+          - bundle-commit
+          - bundle-pending
+          - core
+          - coverage
+          - database
+          - editor
+          - exports
+          - finance
+          - foreground
+          - framework
+          - gallery
+          - history
+          - links
+          - maps
+          - messages
+          - minified
+          - navigation
+          - persistence
+          - places
+          - receipts
+          - records
+          - restore
+          - restore-google
+          - retention
+          - retired
+          - routes
+          - runtime
+          - screens
+          - shortcuts
+          - snapshot-route
+          - staging
+          - startup
+          - storage
+          - timers
+          - visits
+          - word
+          - workflowy
+  push:
+    branches: [main, 'task/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: optional-tests-${{ github.ref }}-${{ github.sha }}-${{ inputs.suite || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  optional:
+    name: Optional ${{ matrix.suite }}
+    if: github.repository == 'gernalix/PersonalHub' && github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        suite: ${{ fromJSON(github.event_name == 'push' && !contains(github.event.head_commit.message, '[ph-optional-all]') && '["selectors"]' || inputs.suite && inputs.suite != 'all' && format('["{0}"]', inputs.suite) || '["gallery","routes","exports","shortcuts","records","persistence","navigation","screens","visits","links","storage","snapshot-route","framework","workflowy","arrival","places","attachments","coverage","maps","minified","database","staging","alerts","retired","timers","finance","restore-google","runtime","startup","banking","restore","foreground","editor","word","messages","bundle-commit","history","core","receipts","bundle-pending","retention","addresses"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      PH_SUITE: ${{ matrix.suite }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check optional test selectors and guards
+        run: PYTHONPATH=tools python3 -m unittest test_ci_optional_android
+      - uses: actions/setup-java@v6.3.0
+        if: matrix.suite != 'selectors'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK
+        if: matrix.suite != 'selectors'
+        run: bash tools/ci_android_sdk.sh
+      - name: Prepare the selected test packages or run the DAR replay
+        if: matrix.suite != 'selectors'
+        run: python3 tools/ci_optional_android.py prepare "$PH_SUITE"
+      - name: Allow this runner user to use KVM
+        if: matrix.suite != 'selectors' && matrix.suite != 'addresses'
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+      - name: Require each selected test to pass on Android 15
+        if: matrix.suite != 'selectors' && matrix.suite != 'addresses'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: ${{ matrix.suite == 'coverage' && 'google_apis_playstore' || contains(fromJSON('["arrival","editor","places","visits","routes","snapshot-route","restore-google"]'), matrix.suite) && 'google_apis' || 'default' }}
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6144M
+          pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
+          disable-animations: true
+          script: timeout --signal=TERM --kill-after=2m 80m python3 tools/ci_optional_android.py run "$PH_SUITE"

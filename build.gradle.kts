@@ -9,7 +9,6 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.android.test) apply false
-    alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
 }
@@ -38,12 +37,20 @@ val cloudQaTasks = setOf(
     ":app:assembleQa", ":app:assembleQaAndroidTest",
     ":feature:luoghi:assembleDebugAndroidTest", ":feature:multitimetracker:assembleDebugAndroidTest",
     ":core:database:assembleDebugAndroidTest",
+    ":feature:notifications:assembleDebugAndroidTest", ":feature:soldi:assembleDebugAndroidTest",
 )
 val cloudQaSigning = providers.gradleProperty("personalhub.cloudQa").orNull == "true"
 if (cloudQaSigning) {
     val tasks = gradle.startParameter.taskNames
-    require(tasks.isNotEmpty() && tasks.all { it in cloudQaTasks }) {
-        "Cloud QA signing only supports explicit isolated QA APK and library test APK tasks."
+    val benchmarkOnly = tasks == listOf(
+        ":benchmark:preflightPersonalHubBenchmarkSafety", ":benchmark:verifyPersonalHubBenchmarkSafety",
+        ":app:assembleBenchmark", ":benchmark:assembleBenchmark",
+    ) && providers.environmentVariable("GITHUB_REPOSITORY").orNull == "gernalix/PersonalHub" &&
+        providers.environmentVariable("RUNNER_ENVIRONMENT").orNull == "github-hosted" &&
+        !providers.gradleProperty("personalhub.benchmark.targetPackage").isPresent &&
+        !providers.gradleProperty("personalhub.allowRealPackageDestructive").isPresent
+    require(benchmarkOnly || (tasks.isNotEmpty() && tasks.all { it in cloudQaTasks })) {
+        "Cloud QA signing only supports isolated QA and the complete isolated benchmark preflight."
     }
     require(":app:assembleQaAndroidTest" !in tasks ||
         providers.gradleProperty("personalhub.testBuildType").orNull == "qa") {

@@ -49,9 +49,30 @@ class PersonalHubShortcutBenchmarks {
             iterations = 5,
             setupBlock = {
                 pressHome()
+                if (android.os.Build.HARDWARE in setOf("ranchu", "goldfish")) {
+                    // Finish any pending activity and broadcast work before AndroidX
+                    // performs the cold process stop, outside the measured interval.
+                    device.waitForIdle(1_500)
+                    device.executeShellCommand("cmd activity wait-for-broadcast-idle")
+                    if (InstrumentationRegistry.getArguments().getString("isolatedColdStart") == "true") {
+                        // A pending WorkManager job can restart this disposable
+                        // package between the AndroidX stop and its cold check.
+                        check(targetPackageName == DEFAULT_ISOLATED_PACKAGE)
+                        check(android.os.Build.VERSION.SDK_INT == 35)
+                        val result = device.executeShellCommand(
+                            "cmd jobscheduler cancel -u 0 $DEFAULT_ISOLATED_PACKAGE",
+                        )
+                        check(result.contains("Canceling all jobs for $DEFAULT_ISOLATED_PACKAGE")) {
+                            "Cannot isolate scheduled work before cold startup"
+                        }
+                    }
+                }
             },
         ) {
             startActivityAndWait(shortcutIntent(module))
+            // Let the first rendered frame finish before Perfetto stops recording.
+            // StartupTimingMetric still measures from launch to the frame itself.
+            device.waitForIdle(1_500)
         }
     }
 }

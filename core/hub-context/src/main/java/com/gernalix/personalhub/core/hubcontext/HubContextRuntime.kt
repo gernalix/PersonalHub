@@ -90,7 +90,7 @@ object HubContextRuntime {
         val entityPage = if (!query.startsWith("#") && selectedModules.isNotEmpty()) {
             search(HubSearchQuery(text = query, modules = selectedModules, limit = limit), excludedRefs)
         } else null
-        val entities = entityPage?.results.orEmpty().map {
+        val entities = entityPage?.results.orEmpty().filter { it.summary.canAddFromSearch() }.map {
             HubFacetSuggestion(it.summary, it.summary.ref.entityKind.replace('_', ' '), it.summary.attributes["icon"] ?: "•", false)
         }
         val tags = if (allowTags) {

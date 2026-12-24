@@ -36,6 +36,8 @@ android {
         }
     }
     targetProjectPath = ":app"
+    // Macrobenchmark controls the isolated target from a different process.
+    experimentalProperties["android.experimental.self-instrumenting"] = true
 
     signingConfigs {
         create("canonicalShared") {
@@ -65,6 +67,7 @@ android {
             matchingFallbacks += listOf("debug")
             proguardFiles("proguard-rules.pro")
             if (hasCanonicalSigning) signingConfig = signingConfigs.getByName("canonicalShared")
+            if (rootProject.extra["cloudQaSigning"] as Boolean) signingConfig = signingConfigs.getByName("debug")
         }
     }
 }

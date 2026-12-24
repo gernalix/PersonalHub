@@ -21,6 +21,45 @@ import org.junit.runner.RunWith
 /** Explicit private dataset rehearsal, isolated emulator package only. No private values in proof. */
 @RunWith(AndroidJUnit4::class)
 class ArchivedHistoryDatasetDeviceTest {
+    /** Create fresh, synthetic inputs only in the dedicated emulator package. */
+    @Test fun stageSyntheticSessionArchive() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assumeTrue(InstrumentationRegistry.getArguments().getString("syntheticHistory") == "true")
+        check(Build.HARDWARE in setOf("ranchu", "goldfish") && Build.VERSION.SDK_INT == 35)
+        check(context.packageName == "com.gernalix.personalhub.core.database.test.qa71")
+        check(!context.getDatabasePath(PersonalHubDatabase.DB_NAME).exists())
+        val fixture = File(context.filesDir, "history-archive-fixture.db")
+        check(!fixture.exists())
+        val archive = PersonalHubDatabase.openStaging(context, fixture.absolutePath)
+        try {
+            val db = archive.openHelper.writableDatabase
+            db.beginTransaction()
+            try {
+                for (n in 1..160) {
+                    val id = "qa-event-$n"
+                    val rowKey = "session-$n"
+                    val timestamp = 1_700_000_000_000L + n * 1000L
+                    val before = JSONObject().put("title", "Previous $n")
+                    val after = JSONObject().put("title", "Synthetic timer $n")
+                    val event = JSONObject().put("format_version", 1).put("event_id", id)
+                        .put("timestamp_ms", timestamp).put("table", "sessions").put("operation", "update")
+                        .put("row_key", rowKey).put("before", before).put("after", after)
+                    check(ArchivedHistoryStore.preserveEvent(db, event))
+                    db.execSQL(
+                        "INSERT INTO hub_git_history_index(id,occurred_at,author,source,table_name,operation," +
+                            "row_key,changed_columns,history_path,commit_sha,display_before,display_after) " +
+                            "VALUES(?,?,'qa','fixture','sessions','UPDATE',?,'title','fixture','sha',?,?)",
+                        arrayOf<Any?>(id, timestamp, rowKey, before.toString(), after.toString()),
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { check(it.moveToFirst() && it.getInt(0) == 0) }
+        } finally { archive.close() }
+        check(fixture.isFile && fixture.length() > 0L)
+    }
+
     @Test fun preservedDatasetReadsSearchesAndSurvivesEncryptedSnapshotRecovery() {
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext

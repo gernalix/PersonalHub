@@ -74,9 +74,23 @@ class RandomTimerLiveUndoDeviceTest {
             fun button(title: String) = hasTestTag("hub-feedback-undo") and
                 hasAnyAncestor(hasTestTag("hub-feedback-toast") and hasAnyDescendant(hasText(title)))
             fun waitFor(condition: () -> Boolean) = compose.waitUntil(15_000) { compose.mainClock.advanceTimeByFrame(); ready() && condition() }
-            fun undo(title: String) {
+            fun undo(title: String, expected: SessionUi) {
                 waitFor { compose.onAllNodes(button(title)).fetchSemanticsNodes().size == 1 }
-                compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+                // Freeze time only while locating the transient button. The committed
+                // inverse, the VM broadcast and AlarmManager arrive separately.
+                compose.mainClock.autoAdvance = true
+                try {
+                    compose.waitUntil(20_000) { core.readSessionById(expected.id) == expected }
+                    compose.waitUntil(15_000) {
+                        ready() && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == expected
+                    }
+                    compose.waitUntil(10_000) { pendingAlarm(requireNotNull(expected.expectedEndMs)) }
+                    assertEquals(expected, core.readSessionById(expected.id))
+                    assertEquals(expected, vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.single())
+                } finally {
+                    compose.mainClock.autoAdvance = false
+                }
             }
             compose.waitUntil(20_000) { ready() }
             compose.mainClock.autoAdvance = false
@@ -94,8 +108,8 @@ class RandomTimerLiveUndoDeviceTest {
                 assertEquals(1, RandomTimerStore.targetMinutes(context, original.id))
             }
             scenario.onActivity { vm.nowCapsule.updateSession(original.id, "Random named", setOf(1)) }
-            undo("Updated session “Random named”")
-            waitFor { core.readSessionById(original.id) == original && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == original && pendingAlarm(deadline) }
+            waitFor { vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull()?.title == "Random named" }
+            undo("Updated session “Random named”", original)
             unchangedRun()
             scenario.onActivity { vm.nowCapsule.updateSession(original.id, "Random named", setOf(1)) }
             waitFor { core.readSessionById(original.id)?.title == "Random named" && compose.onAllNodes(button("Updated session “Random named”")).fetchSemanticsNodes().size == 1 }
@@ -106,8 +120,7 @@ class RandomTimerLiveUndoDeviceTest {
             scenario.onActivity { vm.nowCapsule.deleteSession(original.id) }
             waitFor { core.readSessionById(original.id) == null && !pendingAlarm() }
             unchangedRun()
-            undo("Deleted session “Random named”")
-            waitFor { core.readSessionById(original.id) == named && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == named && pendingAlarm(deadline) }
+            undo("Deleted session “Random named”", named)
             unchangedRun()
             val movedStart = original.startMs - 1000
             scenario.onActivity { vm.nowCapsule.updateSessionTimes(original.id, movedStart, null) }
@@ -118,8 +131,7 @@ class RandomTimerLiveUndoDeviceTest {
                 .use { check(it.moveToFirst()); it.getString(0) }
             assertTrue(TimerHistoryUndo.available(sql, clockTransaction))
             val snapshotBeforeUndo = sql.query("SELECT json FROM snapshot WHERE id=1").use { check(it.moveToFirst()); it.getString(0) }
-            undo("Updated session “Random named”")
-            waitFor { core.readSessionById(original.id) == named && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == named && pendingAlarm(deadline) }
+            undo("Updated session “Random named”", named)
             assertNull((context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock)
             assertEquals(snapshotBeforeUndo, sql.query("SELECT json FROM snapshot WHERE id=1").use { check(it.moveToFirst()); it.getString(0) })
             assertTrue(LocalHistoryStore.byTransaction(sql, clockTransaction).all { it.revertedBy != null })
@@ -137,8 +149,7 @@ class RandomTimerLiveUndoDeviceTest {
                 return ended
             }
             val firstStop = stopAndCancel()
-            undo("Stopped session “Random named”")
-            waitFor { core.readSessionById(original.id) == named && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == named && pendingAlarm(deadline) }
+            undo("Stopped session “Random named”", named)
             unchangedRun()
             val secondStop = stopAndCancel()
             assertNotEquals(firstStop.endMs, secondStop.endMs)

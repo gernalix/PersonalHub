@@ -157,7 +157,7 @@ object TimedSessionSupport {
         for ((transactionId, id, plan) in pending) {
             if (plan.optString("profile") != profileId) continue
             val notice = CompletionNotice(plan.getString("title"), plan.getString("message"),
-                TimedTagNotificationType.valueOf(plan.getString("type")))
+                TimedTagNotificationType.valueOf(plan.getString("type")), random = plan.getBoolean("random"))
             if (!TimeFenceNotifier.canRequestTimedNotification(context, notice.type)) continue
             beforeDispatch()
             val claim = inProfile { db ->
@@ -267,6 +267,7 @@ object TimedSessionSupport {
         fun request(context: Context, id: Long, deadline: Long?, profileId: String, transactionId: String) {
             TimeFenceNotifier.notifyTimedSession(context, id.toInt(), title, message, type,
                 occurrenceId = "session:$transactionId", profileId = profileId,
+                question = if (random && deadline != null) RandomTimerQuestion(id, deadline) else null,
                 historyMetadata = com.gernalix.personalhub.core.alerts.NotificationHistoryMetadata(
                     module = "timer", scheduledAt = deadline,
                     entityKind = "timer/session-local", entityId = id.toString()))

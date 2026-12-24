@@ -39,6 +39,24 @@ class HistorySessionDeviceTest {
     @Before fun isolatedEmulatorOnly() {
         check(context.packageName.matches(Regex("com\\.gernalix\\.personalhub\\.qa[0-9]*")))
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        // Establish a quiescent baseline *before* inserting the test rows. A real
+        // startup mutation also invalidates the search and must not be suppressed.
+        check(com.gernalix.personalhub.core.database.DatabaseStartupGate.status(context).ready)
+        val db = PersonalHubDatabase.get(context).openHelper.readableDatabase
+        var generation = -1L
+        var since = android.os.SystemClock.elapsedRealtime()
+        compose.waitUntil(30_000) {
+            val current = db.query("SELECT generation FROM hub_generation WHERE id=1").use {
+                check(it.moveToFirst())
+                it.getLong(0)
+            }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (current != generation) {
+                generation = current
+                since = now
+            }
+            now - since >= 2_500
+        }
     }
 
     @Test fun globalReopenReusesTheSearchAndARealMutationInvalidatesIt() = exercise(null, false)

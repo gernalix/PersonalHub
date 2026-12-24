@@ -15,7 +15,7 @@ import java.security.MessageDigest
 class BankingRawArchiveDeviceTest {
     @Test fun interruptedArchiveSyncPersistsBothSourceIdentitiesAndExportsPlaintext() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        check(android.os.Build.MODEL.contains("sdk") && android.os.Build.HARDWARE == "ranchu")
+        check(android.os.Build.MODEL.contains("sdk", ignoreCase = true) && android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
         check(context.packageName == "com.gernalix.personalhub.soldi.test")
         val db = PersonalHubDatabase.get(context).openHelper.writableDatabase
         db.execSQL("DELETE FROM hub_preferences WHERE namespace LIKE 'soldi.banking.raw.%'")

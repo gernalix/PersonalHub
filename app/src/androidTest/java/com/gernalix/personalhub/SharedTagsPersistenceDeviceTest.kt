@@ -9,6 +9,10 @@ import com.gernalix.personalhub.contracts.database.HubTagNamespaces
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.database.DatabaseVault
 import com.gernalix.personalhub.core.hubcontext.SharedTagEngine
+import com.gernalix.personalhub.core.database.capsules.soldi.FinanceCapsule
+import com.gernalix.personalhub.core.database.capsules.soldi.TransactionDraft
+import com.supercontacts.app.data.repository.ContactInput
+import com.supercontacts.app.data.repository.ContactsRepository
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -28,7 +32,10 @@ class SharedTagsPersistenceDeviceTest {
         val marker = "QA522084${UUID.randomUUID()}"
         val parent = requireNotNull(engine.create(HubTagNamespaces.PEOPLE, "${marker}Parent").tag)
         val child = requireNotNull(engine.create(HubTagNamespaces.PEOPLE, "${marker}Child").tag)
-        val target = HubEntityRef("people", "person", marker)
+        val contacts = ContactsRepository(database)
+        val contact = contacts.createContact(ContactInput(name = marker))
+        val target = HubEntityRef("people", "person",
+            requireNotNull(database.contactsDao().getContactEntity(contact)?.publicId))
         val filterId = "people:$marker"
         try {
             engine.addAlias(child.id, "${marker}Alias")
@@ -46,6 +53,7 @@ class SharedTagsPersistenceDeviceTest {
             engine.deleteUnused(child.id)
             engine.deleteUnused(parent.id)
             database.hubContextDao().binding(target.moduleId, target.entityKind, target.canonicalId)?.let { database.hubContextDao().deleteBinding(it.id) }
+            contacts.deleteContact(contact)
         }
     }
 
@@ -54,9 +62,10 @@ class SharedTagsPersistenceDeviceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName == "com.gernalix.personalhub.qa")
         val marker = "QA522084RoundTrip${UUID.randomUUID()}"
-        val target = HubEntityRef("soldi", "transaction", marker)
         val filterId = "soldi:$marker"
         val database = PersonalHubDatabase.get(context)
+        val transaction = FinanceCapsule(database).saveTransaction(TransactionDraft(title = marker, amount = "-1"))
+        val target = HubEntityRef("soldi", "transaction", requireNotNull(database.financeDao().transaction(transaction)).uuid)
         val engine = SharedTagEngine(database)
         val tag = requireNotNull(engine.create(HubTagNamespaces.SOLDI, marker).tag)
         val parent = requireNotNull(engine.create(HubTagNamespaces.SOLDI, "${marker}Parent").tag)
@@ -68,7 +77,8 @@ class SharedTagsPersistenceDeviceTest {
         val source = java.io.File(context.cacheDir, "shared-tags-roundtrip.db")
         val metadata = java.io.File(context.cacheDir, "shared-tags-roundtrip.json")
         DatabaseVault.backupCurrent(context).also { backup -> backup.copyTo(source, overwrite = true); backup.delete() }
-        metadata.writeText(JSONObject().put("marker", marker).put("tag", tag.id).put("parent", parent.id).put("filter", filterId).toString())
+        metadata.writeText(JSONObject().put("marker", marker).put("transaction", transaction)
+            .put("uuid", target.canonicalId).put("tag", tag.id).put("parent", parent.id).put("filter", filterId).toString())
         engine.deleteFilter(filterId)
         engine.remove(target, listOf(tag.id))
         engine.removeAlias(tag.id, "${marker}Alias")
@@ -89,8 +99,10 @@ class SharedTagsPersistenceDeviceTest {
         val tagId = data.getString("tag")
         val parentId = data.getString("parent")
         val filterId = data.getString("filter")
-        val target = HubEntityRef("soldi", "transaction", marker)
+        val transaction = data.getLong("transaction")
+        val target = HubEntityRef("soldi", "transaction", data.getString("uuid"))
         val database = PersonalHubDatabase.get(context)
+        assertEquals(target.canonicalId, database.financeDao().transaction(transaction)?.uuid)
         val engine = SharedTagEngine(database)
         try {
             assertEquals(tagId, engine.search(HubTagNamespaces.SOLDI, "${marker}Alias").single().id)
@@ -106,6 +118,7 @@ class SharedTagsPersistenceDeviceTest {
             engine.deleteUnused(tagId)
             engine.deleteUnused(parentId)
             database.hubContextDao().binding(target.moduleId, target.entityKind, target.canonicalId)?.let { database.hubContextDao().deleteBinding(it.id) }
+            FinanceCapsule(database).deleteTransaction(transaction)
             source.delete()
             metadata.delete()
         }

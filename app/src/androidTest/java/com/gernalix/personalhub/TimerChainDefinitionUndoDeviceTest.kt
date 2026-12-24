@@ -58,10 +58,19 @@ class TimerChainDefinitionUndoDeviceTest {
             scenario.onActivity { vm = ViewModelProvider(it)[MainViewModel::class.java] }
             val coordinator = MainViewModel::class.java.getDeclaredMethod("getSnapshotCoordinator").apply { isAccessible = true }.invoke(vm)
             fun ready() = coordinator.javaClass.getDeclaredMethod("isWriteReady").invoke(coordinator) == true
-            compose.waitUntil(20_000) { ready() && vm.chainsCapsule.snapshot().activeChainRun == oldRun }
+            val deadline = requireNotNull(previous.expectedEndMs)
+            // Startup can publish the loaded chain before reconciling its running
+            // tag and reloading the snapshot. Do not send an edit against that
+            // intermediate revision or freeze the UI clock during this work.
+            val sync = coordinator.javaClass.getDeclaredField("postLoadSyncJob").apply { isAccessible = true }
+            val refresh = coordinator.javaClass.getDeclaredField("sessionsRefreshJob").apply { isAccessible = true }
+            compose.waitUntil(20_000) {
+                (sync.get(coordinator) as? kotlinx.coroutines.Job)?.isCompleted == true &&
+                    (refresh.get(coordinator) as? kotlinx.coroutines.Job)?.isCompleted == true &&
+                    ready() && vm.chainsCapsule.snapshot().activeChainRun == oldRun &&
+                    alarm.nextAlarmClock?.triggerTime == deadline
+            }
             compose.mainClock.autoAdvance = false
-            val deadline = previous.expectedEndMs
-            assertNotNull(deadline)
             fun waitFor(condition: () -> Boolean) = compose.waitUntil(15_000) {
                 compose.mainClock.advanceTimeByFrame()
                 ready() && condition() && alarm.nextAlarmClock?.triggerTime == deadline
@@ -69,10 +78,12 @@ class TimerChainDefinitionUndoDeviceTest {
             fun button(title: String) = hasTestTag("hub-feedback-undo") and hasAnyAncestor(hasTestTag("hub-feedback-toast") and hasAnyDescendant(hasText(title)))
             fun undo(title: String) {
                 waitFor { compose.onAllNodes(button(title)).fetchSemanticsNodes().size == 1 }
-                compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
             }
-            waitFor { alarm.nextAlarmClock?.triggerTime == deadline }
-            scenario.onActivity { vm.chainsCapsule.updateChain(7, "Renamed", chain.steps) }
+            scenario.onActivity {
+                check(ready())
+                vm.chainsCapsule.updateChain(7, "Renamed", chain.steps)
+            }
             waitFor { vm.chainsCapsule.snapshot().chains.single().name == "Renamed" }
             undo("Updated chain “Renamed”")
             waitFor { vm.chainsCapsule.snapshot().chains.single().name == chain.name }

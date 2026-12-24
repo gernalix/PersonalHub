@@ -22,6 +22,7 @@ class BackupStagingStartupDeviceTest {
         check(context.packageName == "com.gernalix.personalhub.qa17")
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
         assertTrue(context.applicationContext is PersonalHubApplication)
+        assertTrue(DatabaseStartupGate.status(context).ready)
     }
     private fun durable() = File(context.noBackupFilesDir, "qa-staging-startup/recovery-copy.db")
     private fun acquired() = File(context.filesDir, "qa-staging-startup/acquired-document.bin")

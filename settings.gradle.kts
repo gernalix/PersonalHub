@@ -10,17 +10,37 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Resolve plugins and dependencies from the same public Central mirror
+        // in the dependency graph, build checks and optional Android jobs.
+        if (System.getenv("GITHUB_ACTIONS") == "true" &&
+            System.getenv("RUNNER_ENVIRONMENT") == "github-hosted" &&
+            System.getenv("GITHUB_REPOSITORY") == "gernalix/PersonalHub" &&
+            System.getProperty("personalhub.directCentral") != "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
     }
 }
 plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+    // Hosted checks provision the pinned JDK before starting Gradle.
+    // Avoid resolving a second JDK provisioner through the plugin portal there.
+    if (System.getenv("GITHUB_ACTIONS") != "true" || JavaVersion.current() != JavaVersion.VERSION_21) {
+        id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Resolve plugins and dependencies from the same public Central mirror
+        // in the dependency graph, build checks and optional Android jobs.
+        if (System.getenv("GITHUB_ACTIONS") == "true" &&
+            System.getenv("RUNNER_ENVIRONMENT") == "github-hosted" &&
+            System.getenv("GITHUB_REPOSITORY") == "gernalix/PersonalHub" &&
+            System.getProperty("personalhub.directCentral") != "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
     }
 }

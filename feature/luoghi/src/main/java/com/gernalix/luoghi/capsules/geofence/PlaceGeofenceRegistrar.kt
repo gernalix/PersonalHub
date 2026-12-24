@@ -39,6 +39,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+/** A disabled, outdated or temporarily failing provider still needs an explicit removal. */
+@Suppress("DEPRECATION")
+internal fun hasGeofenceProvider(packages: PackageManager): Boolean = try {
+    packages.getApplicationInfo("com.google.android.gms", PackageManager.MATCH_DISABLED_COMPONENTS)
+    true
+} catch (_: PackageManager.NameNotFoundException) {
+    false
+}
+
 class PlaceGeofenceRegistrar(
     private val context: Context,
     private val dao: PlaceDao,
@@ -295,18 +304,25 @@ class PlaceGeofenceRegistrar(
     suspend fun removeGeofences() = registrationLock.withLock {
         if (BuildConfig.PLAY_DISTRIBUTION) return@withLock
         val profile = DatabaseProfiles.activeProfileId(appContext)
-        GeofenceDiagnosticJournal.coverage(appContext, profile, JSONObject().put("state", "ATTEMPT")
-            .put("acknowledged", false).put("reason", "REMOVE_ALL"))
-        try { client.removeGeofences(pendingIntent(profile)).asUnit() }
-        catch (error: Exception) {
+        if (hasGeofenceProvider(appContext.packageManager)) {
+            GeofenceDiagnosticJournal.coverage(appContext, profile, JSONObject().put("state", "ATTEMPT")
+                .put("acknowledged", false).put("reason", "REMOVE_ALL"))
+            try { client.removeGeofences(pendingIntent(profile)).asUnit() }
+            catch (error: Exception) {
+                GeofenceDiagnosticJournal.coverage(appContext, profile, JSONObject().put("state", "UNKNOWN")
+                    .put("acknowledged", false).put("reason", "REMOVE_FAILED")
+                    .put("error_code", (error as? ApiException)?.statusCode ?: JSONObject.NULL), force = true)
+                throw error
+            }
+            GeofenceDiagnosticJournal.coverage(appContext, profile, JSONObject().put("state", "ACK_REMOVED")
+                .put("acknowledged", true).put("reason", "REMOVE_ALL").put("slot_count", 0)
+                .put("selected", JSONArray()).put("technical_fence", JSONObject.NULL))
+        } else {
+            // A device without Play services cannot own a Google geofence. Do
+            // not claim a platform acknowledgement or retain a previous one.
             GeofenceDiagnosticJournal.coverage(appContext, profile, JSONObject().put("state", "UNKNOWN")
-                .put("acknowledged", false).put("reason", "REMOVE_FAILED")
-                .put("error_code", (error as? ApiException)?.statusCode ?: JSONObject.NULL), force = true)
-            throw error
+                .put("acknowledged", false).put("reason", "PROVIDER_ABSENT"), force = true)
         }
-        GeofenceDiagnosticJournal.coverage(appContext, profile, JSONObject().put("state", "ACK_REMOVED")
-            .put("acknowledged", true).put("reason", "REMOVE_ALL").put("slot_count", 0)
-            .put("selected", JSONArray()).put("technical_fence", JSONObject.NULL))
         syncPassiveCoverage(profile, false)
         GeofenceRegistrationHealth(appContext).clear(profile)
         installed = null

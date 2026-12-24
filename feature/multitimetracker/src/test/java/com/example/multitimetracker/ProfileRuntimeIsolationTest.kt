@@ -39,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.After
 import org.junit.Test
@@ -285,9 +286,30 @@ class ProfileRuntimeIsolationTest {
         PersonalHubDatabase.closeInstance()
         assertTrue(TimeFenceRestoreReceiver.restoreActiveProfile(context))
         assertEquals(listOf(id.toInt()), activeNotificationIds())
+        val notice = activeNotifications().single().notification
+        val tap = contentIntentAfterSystemUiClick(notice)
+        assertEquals(id, tap.getLongExtra(TimeFenceTimerReceiver.EXTRA_SESSION_ID, -1))
+        assertEquals(now - 60_000, tap.getLongExtra(TimeFenceFullScreenActivity.EXTRA_RANDOM_DEADLINE, -1))
+        assertEquals(notice.contentIntent, notice.actions.single().actionIntent)
         PersonalHubDatabase.get(context).openHelper.readableDatabase.query("PRAGMA foreign_key_check").use {
             assertFalse(it.moveToFirst())
         }
+    }
+
+    @Test
+    fun explicitQuestionRequiresTheSameProfileDeadlineAndUnansweredCompletion() {
+        val deadline = System.currentTimeMillis() - 60_000
+        val core = DefaultSessionCore(context)
+        val id = core.insertSession("", deadline - 60_000, deadline, emptySet(), deadline)
+        RandomTimerStore.saveRun(context, id, 1)
+        val row = requireNotNull(core.readSessionById(id))
+        val question = RandomTimerQuestion(id, deadline)
+        RandomTimerStore.dismissResult(context, row)
+        assertNull(RandomTimerStore.resultToPrompt(context, listOf(row)))
+        assertNull(question.resolve(context, "work") { fail("Different profile") })
+        assertNull(question.copy(deadlineMs = deadline + 1).resolve(context, "personal") { fail("Stale completion") })
+        assertEquals(row, question.resolve(context, "personal") { RandomTimerStore.markAnswered(context, it.id) })
+        assertNull(question.resolve(context, "personal") { fail("Already answered") })
     }
 
     @Test
@@ -496,6 +518,10 @@ class ProfileRuntimeIsolationTest {
                     .putExtra(TimeFenceTimerReceiver.EXTRA_SESSION_ID, id))
         }
         assertEquals(listOf(first.toInt(), first.toInt()), activeNotificationIds())
+        val targets = activeNotifications().map {
+            contentIntentAfterSystemUiClick(it.notification).getLongExtra(TimeFenceTimerReceiver.EXTRA_SESSION_ID, -1)
+        }
+        assertEquals(setOf(first, second), targets.toSet())
         db.query("SELECT COUNT(*) FROM mutation_events WHERE event_type='timer.expiry.requested'").use {
             assertTrue(it.moveToFirst())
             assertEquals(2, it.getInt(0))

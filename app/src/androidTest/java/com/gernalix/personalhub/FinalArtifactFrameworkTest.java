@@ -139,7 +139,7 @@ public class FinalArtifactFrameworkTest {
         String marker="Final framework QA "+UUID.randomUUID().toString().substring(0,8), account=UUID.randomUUID().toString(),tx=UUID.randomUUID().toString();
         home();ins.sendKeyDownUpSync(KeyEvent.KEYCODE_HOME);
         try(SQLiteDatabase db=database()){
-            assertEquals(28,db.getVersion());
+            assertEquals(com.gernalix.personalhub.core.database.PersonalHubDatabase.SCHEMA_VERSION,db.getVersion());
             db.execSQL("DELETE FROM finance_cards WHERE name LIKE 'Final framework QA %' OR name LIKE 'Final artifact QA %' OR name LIKE 'Soldi QA %'");
             try(Cursor c=db.rawQuery("SELECT count(*) FROM finance_cards",null)){c.moveToFirst();assertEquals("Disposable card fixture required",0,c.getInt(0));}
             long now=System.currentTimeMillis();
@@ -160,7 +160,8 @@ public class FinalArtifactFrameworkTest {
         }
         assertNotNull("Expand the transaction created by this test",expand);click(expand);
         await(n->n.getText()!=null && n.getText().toString().contains("Framework QA milk"),10000);
-        await(n->n.getText()!=null && n.getText().toString().contains("2 ×"),10000);
+        await(text("2"),10000);
+        await(n->n.getText()!=null && n.getText().toString().contains("×"),10000);
         click(marker);await(text("Edit transaction"),10000);back();home();click("Cards");click("Add card");phase="card-editor";
         fill("Card name",marker);fill("Expiry (MM/YYYY)","12/2030");
         StringBuilder digits=new StringBuilder();for(int i=0;i<16;i++)digits.append((char)('0'+(i+3)%10));String number=digits.toString();

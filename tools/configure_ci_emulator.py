@@ -28,8 +28,8 @@ def main():
     }
     if args.cloud:
         updates.update({"hw.cpu.ncore": "3", "hw.ramSize": "3072", "disk.dataPartition.size": "4G"})
-        if "tag.id=google_apis_playstore" in original:
-            updates["PlayStore.enabled"] = "yes"
+    if "tag.id=google_apis_playstore" in original:
+        updates["PlayStore.enabled"] = "yes"
     lines = [line for line in original
              if line.split("=", 1)[0].strip() not in updates]
     config.write_text("\n".join(lines + [f"{key}={value}" for key, value in updates.items()]) + "\n")

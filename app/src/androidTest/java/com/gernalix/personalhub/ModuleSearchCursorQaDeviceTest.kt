@@ -64,12 +64,18 @@ class ModuleSearchCursorQaDeviceTest {
         } else compose.onAllNodes(hasSetTextAction()).onFirst()
         val original = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         try {
-            field.assertIsDisplayed().performClick().performTextReplacement("alpha beta")
+            // SetText, SetSelection and InsertTextAtCursor are separate Compose
+            // actions. Read back the focus, text and caret before inserting.
+            field.assertIsDisplayed().performClick().assertIsFocused()
+            field.performTextReplacement("alpha beta")
+            assertEquals("alpha beta", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
             field.performTextInputSelection(TextRange(5))
+            field.assertIsFocused().assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(5)))
             field.performTextInput("XY")
             assertEquals("alphaXY beta", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
             field.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(7)))
             field.performTextInputSelection(TextRange(2))
+            field.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(2)))
             // Real collectors and periodic module state may update while the user
             // has not touched the field. They must not move the caret.
             repeat(4) {

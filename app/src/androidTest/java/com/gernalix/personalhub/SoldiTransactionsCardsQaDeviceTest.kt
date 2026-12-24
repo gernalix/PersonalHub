@@ -26,6 +26,7 @@ import java.io.File
 class SoldiTransactionsCardsQaDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @TableProbe("finance_cards")
     @Test fun oneReceiptManyProductsArrowEditAndPlainCard() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName.matches(Regex("com\\.gernalix\\.personalhub\\.qa[0-9]*")))
@@ -53,7 +54,8 @@ class SoldiTransactionsCardsQaDeviceTest {
             compose.onNodeWithText("$marker milk",substring=true).assertDoesNotExist()
             compose.onAllNodesWithContentDescription("Show products").onFirst().performClick()
             compose.onNodeWithText("$marker milk",substring=true).assertIsDisplayed()
-            compose.onNodeWithText("2 ×",substring=true).assertIsDisplayed()
+            compose.onNodeWithText("2", useUnmergedTree = true).assertIsDisplayed()
+            compose.onAllNodesWithText(" × ", substring = true, useUnmergedTree = true).assertCountEquals(2)
             compose.onAllNodesWithContentDescription("Hide products").onFirst().performClick()
             compose.onNodeWithText(marker).performClick()
             compose.onNodeWithText("Edit transaction").assertIsDisplayed()
@@ -68,7 +70,7 @@ class SoldiTransactionsCardsQaDeviceTest {
             compose.onNodeWithText("Add card").performClick()
             compose.onNodeWithText("Card name").performTextInput(marker)
             compose.onNodeWithText("Expiry (MM/YYYY)").performScrollTo().performTextInput("12/2030")
-            compose.onNode(hasSetTextAction() and hasText("Numero completo")).performScrollTo().performTextInput(pan)
+            compose.onNode(hasSetTextAction() and hasText("Full number")).performScrollTo().performTextInput(pan)
             compose.onNodeWithText("Save").performClick()
             compose.waitUntil(20_000) { compose.onAllNodesWithText(pan, substring=true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(pan,substring=true).assertIsDisplayed()

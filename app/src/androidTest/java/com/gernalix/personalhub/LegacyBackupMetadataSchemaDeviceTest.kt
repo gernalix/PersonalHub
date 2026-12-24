@@ -21,7 +21,7 @@ class LegacyBackupMetadataSchemaDeviceTest {
                 val owner = PersonalHubDatabase.openTemporary(context, name)
                 try {
                     val db = owner.openHelper.readableDatabase
-                    assertEquals(17, db.version)
+                    assertEquals(PersonalHubDatabase.SCHEMA_VERSION, db.version)
                     val columns = db.query("PRAGMA table_info(backup_metadata)").use { cursor ->
                         buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
                     }

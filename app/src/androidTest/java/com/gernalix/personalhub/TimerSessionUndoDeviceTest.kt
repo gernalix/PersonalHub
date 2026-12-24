@@ -61,23 +61,35 @@ class TimerSessionUndoDeviceTest {
                 compose.onAllNodes(hasText(title) and hasAnyAncestor(hasTestTag("hub-feedback-toast"))).fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodes(undoButton(title)).fetchSemanticsNodes().size == 1
             }
-            fun clickUndo(title: String) = compose.onNode(undoButton(title)).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            fun clickUndo(title: String) {
+                compose.onNode(undoButton(title)).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+                // Only freeze the clock to keep the transient action available. After
+                // the click the transaction, runtime and system alarm settle separately.
+                compose.mainClock.autoAdvance = true
+            }
             compose.waitUntil(20_000) { ready() }
             compose.mainClock.autoAdvance = false
             scenario.onActivity { vm.nowCapsule.createNewSession("Temporary", System.currentTimeMillis(), setOf(1)) }
             waitUndo("Started session “Temporary”")
             val temporary = core.readRunningSessions().single()
-            assertNotNull(alarm.nextAlarmClock)
+            val initialDeadline = requireNotNull(temporary.expectedEndMs)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == initialDeadline }
+            assertEquals(initialDeadline, requireNotNull(alarm.nextAlarmClock).triggerTime)
             clickUndo("Started session “Temporary”")
-            compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
-                core.readRunningSessions().isEmpty() && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.isEmpty() && alarm.nextAlarmClock == null
-            }
+            compose.waitUntil(30_000) { core.readSessionById(temporary.id) == null }
+            compose.waitUntil(15_000) { ready() && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.isEmpty() }
+            compose.waitUntil(15_000) { alarm.nextAlarmClock == null }
+            assertTrue(core.readRunningSessions().isEmpty())
+            assertTrue(vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.isEmpty())
+            assertNull(alarm.nextAlarmClock)
             sql.query("SELECT deleted_at_ms FROM sessions WHERE id=?", arrayOf(temporary.id)).use { assertTrue(it.moveToFirst()); assertFalse(it.isNull(0)) }
+            compose.mainClock.autoAdvance = false
             scenario.onActivity { vm.nowCapsule.createNewSession("First", System.currentTimeMillis(), setOf(1)) }
             waitUndo("Started session “First”")
             val original = core.readRunningSessions().single()
-            val deadline = alarm.nextAlarmClock?.triggerTime
+            val deadline = requireNotNull(original.expectedEndMs)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == deadline }
+            assertEquals(deadline, requireNotNull(alarm.nextAlarmClock).triggerTime)
             seed(ActiveChainRun(7, 0, original.id))
             scenario.onActivity { vm.reloadFromSnapshot(context) }
             compose.waitUntil(15_000) { ready() && vm.chainsCapsule.snapshot().activeChainRun?.currentSessionId == original.id }
@@ -87,12 +99,15 @@ class TimerSessionUndoDeviceTest {
             assertNotEquals(original.id, next.id)
             assertEquals(next.id, vm.chainsCapsule.snapshot().activeChainRun?.currentSessionId)
             clickUndo("Stopped session “First”")
+            compose.waitUntil(30_000) { core.readSessionById(next.id) == null && core.readSessionById(original.id) == original }
             compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
-                vm.chainsCapsule.snapshot().activeChainRun == ActiveChainRun(7, 0, original.id) &&
-                    vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull()?.id == original.id &&
-                    alarm.nextAlarmClock?.triggerTime == deadline
+                ready() && vm.chainsCapsule.snapshot().activeChainRun == ActiveChainRun(7, 0, original.id) &&
+                    vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull()?.id == original.id
             }
+            compose.waitUntil(15_000) { alarm.nextAlarmClock?.triggerTime == deadline }
+            assertEquals(ActiveChainRun(7, 0, original.id), vm.chainsCapsule.snapshot().activeChainRun)
+            assertEquals(original.id, vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.single().id)
+            assertEquals(deadline, requireNotNull(alarm.nextAlarmClock).triggerTime)
             assertEquals(original, core.readSessionById(original.id))
             assertNull(core.readSessionById(next.id))
             val transaction = sql.query("SELECT transaction_id FROM mutation_events WHERE actor_source='timer_session_transition' AND event_type='timer.session.stopped'").use { check(it.moveToFirst()); it.getString(0) }

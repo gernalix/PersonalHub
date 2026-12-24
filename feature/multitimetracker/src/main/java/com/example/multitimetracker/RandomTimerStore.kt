@@ -5,6 +5,7 @@ import android.content.Context
 import com.gernalix.personalhub.core.database.DatabasePreferences
 import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.database.capsules.backup.ProfileBackupSnapshot
+import com.example.multitimetracker.core.session.DefaultSessionCore
 import com.example.multitimetracker.model.SessionUi
 import androidx.sqlite.db.SupportSQLiteDatabase
 import org.json.JSONObject
@@ -13,6 +14,19 @@ import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.database.DatabaseGate
 import com.gernalix.personalhub.core.database.capsules.history.LocalHistoryStore
 import com.gernalix.personalhub.core.database.capsules.history.LocalHistoryChange
+
+/** A notification identifies one finished run, never the latest row or a truncated Android ID. */
+internal data class RandomTimerQuestion(val sessionId: Long, val deadlineMs: Long) {
+    // Resolve again before acting. An explicit tap can reopen a dismissed question,
+    // but cannot answer a replaced, deleted, reopened or already answered session.
+    fun resolve(context: Context, profileId: String, onPending: (SessionUi) -> Unit = {}): SessionUi? =
+        DatabaseGate.accessIfOpen {
+            if (sessionId <= 0 || DatabaseProfiles.activeProfileId(context) != profileId) return@accessIfOpen null
+            val row = DefaultSessionCore(context).readSessionById(sessionId) ?: return@accessIfOpen null
+            if (row.endMs != deadlineMs || row.expectedEndMs != deadlineMs) return@accessIfOpen null
+            RandomTimerStore.unansweredCompletedSession(context, listOf(row))?.also(onPending)
+        }
+}
 
 object RandomTimerStore {
     private const val PREFS = "random_timer_runs"

@@ -233,6 +233,9 @@ internal fun SuperContactsApp(
     val appScope = rememberCoroutineScope()
     var activeCallOverlay by remember { mutableStateOf<CallOverlaySignal?>(null) }
     var activeCallContactId by remember { mutableStateOf<Long?>(null) }
+    // History temporarily removes the People UI from composition. Returning
+    // to the same entry must not ask again for a permission just declined.
+    var callPermissionsRequested by rememberSaveable { mutableStateOf(false) }
     var showOverlayPermissionRequest by rememberSaveable { mutableStateOf(false) }
     var restrictedSettingsPrimerCompleted by rememberSaveable { mutableStateOf(false) }
     val restrictedSettingsPrimerLauncher = rememberLauncherForActivityResult(
@@ -276,8 +279,9 @@ internal fun SuperContactsApp(
         if (permissions.isEmpty()) return@LaunchedEffect
         if (hasCallStatePermission(context)) {
             showOverlayPermissionRequest = !editingExternally && !CallOverlayPermission.canDrawOverlays(context)
-        } else if (!editingExternally) {
+        } else if (!editingExternally && !callPermissionsRequested) {
             // Opening a contact editor does not require phone/call-overlay capabilities.
+            callPermissionsRequested = true
             callPermissionLauncher.launch(permissions)
         }
     }

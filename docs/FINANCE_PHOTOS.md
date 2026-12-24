@@ -2,6 +2,8 @@
 
 ## Current storage contract
 
+Transactions, transfers and products accept photos as new attachments. The editor uses the shared image picker. Saving a new photo validates the image header in the same stream used to store its original bytes, including photos supplied by HTTPS. A PDF or a renamed non-image cannot be saved as a photo. Existing document rows remain available. The file restriction does not change statement imports, receipt processing or backup restoration.
+
 A photo is a `finance_attachments` row. New original image bytes are captured at save time in the existing chunked SQLite backup tables, in the same transaction as the attachment. Both granted SAF `content://` sources and HTTPS photo URLs are supported; a failed capture fails the save. The original source is retained for provenance. On opening Soldi, accessible legacy references are captured individually; failures leave their original references intact for recovery.
 
 A purchased line item's photo uses `PHOTO_ITEM:<line UUID>` and belongs to the same parent transaction. Line UUIDs survive edits and reordering; deleting a line removes its photo. Existing transaction photos remain transaction photos and are never assigned to a product. No Room schema change is needed: the existing attachment, stable line UUID and BLOB chunk structures are reused; the semantic association is documented in `DATABASE_RELATIONS`.

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -59,6 +60,11 @@ import java.util.Locale
 class AndroidAutofillOptOutDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @org.junit.Before fun waitForUiRuntime() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        check(com.gernalix.personalhub.core.database.DatabaseStartupGate.status(context).ready)
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun typedDateOptsOutAndKeepsAValidSelectionWhenReturningToCalendar() {
@@ -66,7 +72,11 @@ class AndroidAutofillOptOutDeviceTest {
         val state = DatePickerState(locale = Locale.US)
         ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
             scenario.onActivity { it.setContent { HubDatePicker(state) } }
-            compose.onNodeWithText(context.getString(com.gernalix.personalhub.core.ui.R.string.date_input_type))
+            val typeDate = context.getString(com.gernalix.personalhub.core.ui.R.string.date_input_type)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText(typeDate).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNodeWithText(typeDate)
                 .performClick()
             val date = compose.onNode(hasSetTextAction())
             date.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDataType, ContentDataType.None))
@@ -104,11 +114,20 @@ class AndroidAutofillOptOutDeviceTest {
     fun wordCaptureCannotBeTreatedAsACredentialField() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(android.os.Build.HARDWARE in setOf("goldfish", "ranchu"))
+        check(com.gernalix.personalhub.core.database.DatabaseStartupGate.status(context).ready)
         val intent = Intent(Intent.ACTION_VIEW).setClassName(
             context.packageName,
             "com.gernalix.personalhub.shortcut.WordPulseShortcutActivity",
         )
         ActivityScenario.launch<Activity>(intent).use {
+            compose.waitUntil(20_000) {
+                runCatching {
+                    onView(withHint(com.wordpulse.app.R.string.capture_hint)).check { view, error ->
+                        error?.let { throw it }
+                        requireNotNull(view)
+                    }
+                }.isSuccess
+            }
             onView(withHint(com.wordpulse.app.R.string.capture_hint)).check { field, error ->
                 error?.let { throw it }
                 requireNotNull(field)
@@ -123,6 +142,7 @@ class AndroidAutofillOptOutDeviceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName.matches(Regex("com\\.gernalix\\.personalhub\\.qa[0-9]*")))
         check(android.os.Build.HARDWARE in setOf("goldfish", "ranchu"))
+        check(com.gernalix.personalhub.core.database.DatabaseStartupGate.status(context).ready)
         val resolver = context.contentResolver
         val fixture = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "PH-recovery-autofill-test.age")
@@ -133,7 +153,17 @@ class AndroidAutofillOptOutDeviceTest {
             checkNotNull(resolver.openOutputStream(fixture)).use { it.write("age-encryption.org/v1\n".toByteArray()) }
             ActivityScenario.launch<DatabaseActivity>(Intent(context, DatabaseActivity::class.java)).use { scenario ->
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
-                val password = SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.Password)
+                val masked = SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.Password)
+                val excluded = SemanticsMatcher.expectValue(SemanticsProperties.ContentDataType, ContentDataType.None)
+                // The optional monitoring endpoint is masked too, but its shared
+                // text field explicitly opts out. Only recovery is fillable.
+                val password = masked and !excluded
+                compose.waitUntil(20_000) {
+                    compose.onAllNodesWithText(context.getString(R.string.backup_restore_complete))
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                }
+                compose.onNode(androidx.compose.ui.test.hasText(context.getString(R.string.backup_monitor_url))
+                    and hasSetTextAction()).assert(excluded)
                 compose.onNode(password).assertDoesNotExist()
                 for (entry in listOf(R.string.backup_restore_complete, R.string.database_import_history)) {
                     val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -143,8 +173,16 @@ class AndroidAutofillOptOutDeviceTest {
                     val monitor = instrumentation.addMonitor(filter,
                         Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(fixture)), true)
                     try {
-                        compose.onNodeWithText(context.getString(entry)).performScrollTo().performClick()
+                        compose.waitUntil(20_000) {
+                        compose.onAllNodesWithText(context.getString(entry))
+                            .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                    }
+                    compose.onNodeWithText(context.getString(entry)).performScrollTo().performClick()
+                    compose.waitUntil(20_000) {
+                        compose.onAllNodes(password).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+                    }
                         compose.onNode(password).assertIsDisplayed()
+                            .assert(androidx.compose.ui.test.hasText(context.getString(R.string.backup_recovery_key)))
                         scenario.onActivity {
                             assertTrue(it.recoveryKeyAutofillActive)
                             assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS,
@@ -152,6 +190,7 @@ class AndroidAutofillOptOutDeviceTest {
                         }
                         compose.onNode(password).performClick().performTextInput("synthetic")
                         compose.onNodeWithText(context.getString(android.R.string.cancel)).performClick()
+                        compose.waitUntil(10_000) { compose.onAllNodes(password).fetchSemanticsNodes().isEmpty() }
                         compose.onNode(password).assertDoesNotExist()
                         scenario.onActivity { assertFalse(it.recoveryKeyAutofillActive) }
                     } finally {
@@ -194,6 +233,10 @@ class AndroidAutofillOptOutDeviceTest {
                 }
             }
             repeat(2) { index ->
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(androidx.compose.ui.test.hasTestTag("autofill-dialog-input"))
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+                }
                 compose.onNodeWithTag("autofill-dialog-input").performClick().performTextInput("synthetic")
                 compose.runOnIdle {
                     assertNotSame(activityRoot, dialogView.rootView)

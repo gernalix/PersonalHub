@@ -2,6 +2,7 @@ package com.gernalix.personalhub.core.hubcontext
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.gernalix.personalhub.contracts.database.HubCreateRequest
 import com.gernalix.personalhub.contracts.database.HubResource
 import com.gernalix.personalhub.contracts.database.HubResourceKinds
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -71,6 +72,24 @@ class HubResourceEditorTest {
         assertEquals("New title", saved.title)
         assertEquals("https://example.org/new", saved.value)
         assertEquals(row.id, saved.id)
+    }
+
+    @Test fun localFilesCannotBeAddedAsAppLinksOrSuggestedAsNewAttachments() = runBlocking {
+        val adapter = ResourceHubAdapter(context, database)
+        val original = fixture(HubResourceKinds.ANDROID_URI, "example://item/123")
+        for (reference in listOf("content://fixture/document/123", "FILE:///example.pdf", "data:text/plain,document")) {
+            assertNull(adapter.create(HubCreateRequest("File", mapOf(
+                "kind" to HubResourceKinds.ANDROID_URI, "value" to reference))))
+            assertEquals(HubResourceEditResult.Invalid, editor.save(original, "Changed", reference))
+        }
+        assertEquals(original, editor.load(original.id))
+        val legacy = HubResource("legacy", HubResourceKinds.SAF_DOCUMENT, "Archive",
+            "content://fixture/document/42", true, 1, 1)
+        database.hubResourceDao().insert(legacy)
+        val summaries = adapter.summaries(setOf(original.id, legacy.id))
+        assertTrue(summaries.getValue(original.id).canAddFromSearch())
+        assertFalse(summaries.getValue(legacy.id).canAddFromSearch())
+        assertEquals(legacy, editor.load(legacy.id))
     }
 
     @Test fun documentTitleKeepsOriginalReferenceAndPermissionMetadata() = runBlocking {

@@ -24,6 +24,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
+import com.example.multitimetracker.capsules.now.ui.RandomTimerResultDialog
+import com.gernalix.personalhub.core.database.DatabaseStartupGate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.multitimetracker.ui.theme.MultiTimeTrackerTheme
 
 class TimeFenceFullScreenActivity : ComponentActivity() {
@@ -53,6 +59,11 @@ class TimeFenceFullScreenActivity : ComponentActivity() {
             return
         }
 
+        if (intent.hasExtra(EXTRA_RANDOM_DEADLINE)) {
+            if (!DatabaseStartupGate.blockIfNotReady(this)) showRandomQuestion()
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -69,6 +80,54 @@ class TimeFenceFullScreenActivity : ComponentActivity() {
         }
     }
 
+    // Use Timer's own input dialog on top of the current task. Do not clear an
+    // editor in another module or depend on the tab currently selected in Timer.
+    private fun showRandomQuestion() {
+        val profile = requireNotNull(intent.getStringExtra(TimeFenceTimerReceiver.EXTRA_PROFILE_ID))
+        val question = RandomTimerQuestion(
+            intent.getLongExtra(TimeFenceTimerReceiver.EXTRA_SESSION_ID, -1L),
+            intent.getLongExtra(EXTRA_RANDOM_DEADLINE, -1L),
+        )
+        val app = applicationContext
+        lifecycleScope.launch {
+            val row = withContext(Dispatchers.IO) { question.resolve(app, profile) }
+            if (row == null) {
+                closeAlert()
+                return@launch
+            }
+            if (!TimeFenceNotifier.withActivePublication(app, intent) { false }) {
+                finish()
+                return@launch
+            }
+            var closing = false
+            fun complete(confirmed: Boolean) {
+                if (closing) return
+                closing = true
+                lifecycleScope.launch {
+                    if (TimeFenceNotifier.withActivePublication(app, intent) { false }) {
+                        withContext(Dispatchers.IO) {
+                            question.resolve(app, profile) { current ->
+                                if (confirmed) RandomTimerStore.markAnswered(app, current.id)
+                                else RandomTimerStore.dismissResult(app, current)
+                            }
+                        }
+                    }
+                    closeAlert()
+                }
+            }
+            setContent {
+                MultiTimeTrackerTheme {
+                    RandomTimerResultDialog(
+                        session = row,
+                        onDismiss = { complete(false) },
+                        onSubmit = { complete(true) },
+                        focusMinutes = true,
+                    )
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (!isFinishing && !TimeFenceNotifier.withActivePublication(this, intent) { false }) finish()
@@ -77,6 +136,7 @@ class TimeFenceFullScreenActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_MESSAGE = "extra_message"
+        internal const val EXTRA_RANDOM_DEADLINE = "extra_random_timer_deadline"
         internal const val EXTRA_LINK_URI = "extra_link_uri"
         internal const val EXTRA_LINK_PACKAGE = "extra_link_package"
     }

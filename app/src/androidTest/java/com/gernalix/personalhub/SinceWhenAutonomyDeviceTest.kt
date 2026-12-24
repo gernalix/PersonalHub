@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SinceWhenAutonomyDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @TableProbe("since_when_counters", "since_when_migration_state")
     @Test fun pendingFailedLegacyImportDoesNotBlockCanonicalCreateEditOrHubAccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName == "com.gernalix.personalhub.qa")

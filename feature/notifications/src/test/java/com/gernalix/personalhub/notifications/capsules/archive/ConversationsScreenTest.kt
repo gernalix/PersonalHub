@@ -5,12 +5,14 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import com.gernalix.personalhub.notifications.R
 import kotlinx.coroutines.runBlocking
@@ -77,10 +79,10 @@ class ConversationsScreenTest {
         try {
             openWithInitialSearch()
             pauseObsoleteSearch.set(true)
-            field(R.string.search).performTextReplacement("obsolete")
+            setFilter(R.string.search, "obsolete")
             compose.waitUntil(5_000) { started.count == 0L }
             compose.onNodeWithText("initial result").assertDoesNotExist()
-            field(R.string.search).performTextReplacement("current")
+            setFilter(R.string.search, "current")
             compose.waitForIdle()
         } finally {
             finish.countDown()
@@ -151,9 +153,9 @@ class ConversationsScreenTest {
 
     @Test fun successfulMessageQueryClearsThePreviousFilterError() {
         openWithInitialSearch()
-        field(R.string.date_from).performTextReplacement("invalid")
+        setFilter(R.string.date_from, "invalid")
         waitForText(error)
-        field(R.string.date_from).performTextReplacement("2026-11-18")
+        setFilter(R.string.date_from, "2026-11-18")
         // A new date creates fresh page state before the asynchronous query returns.
         waitForText("initial result")
         compose.onNodeWithText(error).assertDoesNotExist()
@@ -166,7 +168,7 @@ class ConversationsScreenTest {
             BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
         archive.append(archive.query().single().snapshot, "POSTED")
         waitForText(error)
-        field(R.string.search).performTextReplacement("current")
+        setFilter(R.string.search, "current")
         waitForText("current result")
         compose.onNodeWithText(error).assertExists()
     }
@@ -174,11 +176,15 @@ class ConversationsScreenTest {
     private fun openWithInitialSearch() {
         compose.setContent { MaterialTheme { ConversationsScreen(onBack = {}) } }
         waitForText("Fixture conversation")
-        field(R.string.search).performTextReplacement("initial")
+        setFilter(R.string.search, "initial")
         waitForText("initial result")
     }
 
-    private fun field(label: Int) = compose.onNode(hasSetTextAction() and hasText(context.getString(label)))
+    private fun setFilter(label: Int, value: String) {
+        // Exercise the real filter without requesting keyboard focus while the archive recomposes.
+        compose.onNode(hasSetTextAction() and hasText(context.getString(label)))
+            .performSemanticsAction(SemanticsActions.SetText) { check(it(AnnotatedString(value))) }
+    }
 
     private fun waitForText(text: String) {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }

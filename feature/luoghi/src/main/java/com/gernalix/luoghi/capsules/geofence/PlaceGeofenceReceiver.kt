@@ -51,6 +51,9 @@ private const val DECLINE_COOLDOWN_MS = 10 * 60_000L
 private const val MAX_ARRIVAL_VERIFICATION_DELAY_MS = 5 * 60_000L
 private const val MAX_ARRIVAL_FIX_AGE_MS = 30_000L
 
+/** Bind a delayed check to the visit and mode that existed at the signal. */
+internal data class ArrivalState(val automatic: Boolean = true, val activeEvent: String? = null)
+
 class PlaceGeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (BuildConfig.PLAY_DISTRIBUTION) return
@@ -308,9 +311,13 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
         internal suspend fun handleDeliveredTransitions(
             context: Context, ids: Collection<String>, transition: PlaceGeofenceTransition,
             received: Long, sample: LocationSample, profile: String,
+            defer: (List<String>, Long, Long, ArrivalState) -> Unit = { places, enteredAt, due, state ->
+                enqueueArrival(context, profile, enteredAt, places, due, state)
+            },
             clock: () -> Long = System::currentTimeMillis,
         ): Map<String, PlaceGeofenceResult> =
-            process(context, ids, transition, sample.capturedAt, received, sample, profile, processingClock = clock)
+            process(context, ids, transition, sample.capturedAt, received, sample, profile,
+                processingClock = clock, deferNativeDwell = defer)
 
         /** Same transaction, identity, notification and confirmation path as native EXIT. */
         internal suspend fun handleAdaptiveBoundary(context: Context, placeUuid: String, eventUuid: String,
@@ -385,10 +392,12 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
             enqueue(candidates, sample.capturedAt + prefs.dwellMinutes * 60_000L)
         }
 
-        private fun enqueueArrival(context: Context, profile: String, enteredAt: Long, candidates: List<String>, due: Long) {
+        private fun enqueueArrival(context: Context, profile: String, enteredAt: Long, candidates: List<String>,
+            due: Long, state: ArrivalState = ArrivalState()) {
             val work = OneTimeWorkRequestBuilder<PlaceGeofenceArrivalWorker>()
                 .setInputData(workDataOf(PlaceGeofenceRegistrar.PROFILE_ID to profile, "entered_at" to enteredAt,
-                    "places" to candidates.toTypedArray()))
+                    "places" to candidates.toTypedArray(), "expected_automatic" to state.automatic,
+                    "expected_visit" to state.activeEvent))
                 .setInitialDelay((due - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
@@ -398,19 +407,23 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
         internal suspend fun verifyArrival(
             context: Context, ids: List<String>, profile: String, enteredAt: Long,
             location: suspend () -> LocationSample?, clock: () -> Long = System::currentTimeMillis,
+            state: ArrivalState = ArrivalState(),
         ) {
             val prefs = GeofencePreferences(context)
             if (profile != DatabaseProfiles.activeProfileId(context) ||
-                !arrivalVerificationIsDue(prefs, enteredAt, clock()) || !DatabaseStartupGate.status(context).ready) return
+                !arrivalVerificationIsDue(prefs, enteredAt, clock(), state) || !DatabaseStartupGate.status(context).ready) return
 
             val dao = PersonalHubDatabase.get(context).placeDao()
-            if (CheckInPolicy.activeVisit(dao.listActiveVisitCandidates()) != null ||
+            if (CheckInPolicy.activeVisit(dao.listActiveVisitCandidates())?.eventUuid != state.activeEvent ||
                 (dao.latestVisitTime() ?: 0L) >= enteredAt) return
-            val candidates = ids.filter { id -> dao.activeGeofenceConfig(id)?.awaitsArrivalAt(enteredAt) == true }
+            val candidates = ids.filter { id ->
+                dao.activeGeofenceConfig(id)?.awaitsArrivalAt(enteredAt) == true &&
+                    dao.lastGeofenceSignal(id) == PlaceGeofenceTransition.ENTER.name
+            }
             if (candidates.isEmpty()) return
             val sample = location()
             val now = clock()
-            if (sample == null || !arrivalVerificationIsDue(prefs, enteredAt, sample.capturedAt) ||
+            if (sample == null || !arrivalVerificationIsDue(prefs, enteredAt, sample.capturedAt, state) ||
                 now - sample.capturedAt !in 0L..MAX_ARRIVAL_FIX_AGE_MS) {
                 if (profile == DatabaseProfiles.activeProfileId(context)) candidates.forEach { id ->
                     GeofenceDiagnosticJournal.transition(context, profile, id, dao.getPlace(id)?.nickname,
@@ -419,13 +432,15 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                 return
             }
             process(context, candidates, PlaceGeofenceTransition.DWELL, sample.capturedAt, now, sample, profile,
-                arrivalEnteredAt = enteredAt, processingClock = clock)
-            ActiveDepartureRuntime.syncAfterGeofenceArrival(context, sample.capturedAt)
+                arrivalEnteredAt = enteredAt, processingClock = clock, arrivalState = state)
+            if (state.automatic) ActiveDepartureRuntime.syncAfterGeofenceArrival(context, sample.capturedAt)
         }
 
-        private fun arrivalVerificationIsDue(prefs: GeofencePreferences, enteredAt: Long, now: Long): Boolean {
+        private fun arrivalVerificationIsDue(
+            prefs: GeofencePreferences, enteredAt: Long, now: Long, state: ArrivalState,
+        ): Boolean {
             val dwellMs = prefs.dwellMinutes * 60_000L
-            return prefs.enabled && prefs.automaticVisits && enteredAt > prefs.enabledSince &&
+            return prefs.enabled && prefs.automaticVisits == state.automatic && enteredAt > prefs.enabledSince &&
                 now - enteredAt in dwellMs..(dwellMs + MAX_ARRIVAL_VERIFICATION_DELAY_MS)
         }
 
@@ -436,6 +451,8 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
             detected: Long, received: Long, sample: LocationSample?, profile: String,
             adaptiveEventUuid: String? = null, arrivalEnteredAt: Long? = null,
             processingClock: () -> Long = { received },
+            arrivalState: ArrivalState = ArrivalState(),
+            deferNativeDwell: ((List<String>, Long, Long, ArrivalState) -> Unit)? = null,
         ): Map<String, PlaceGeofenceResult> =
             DatabaseMutationCoordinator.mutex.withLock {
                 val now = processingClock()
@@ -451,7 +468,7 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                     }
                     return@withLock emptyMap()
                 }
-                if (arrivalEnteredAt != null && !arrivalVerificationIsDue(prefs, arrivalEnteredAt, now))
+                if (arrivalEnteredAt != null && !arrivalVerificationIsDue(prefs, arrivalEnteredAt, now, arrivalState))
                     return@withLock emptyMap()
                 if (arrivalEnteredAt != null && now - detected !in 0L..MAX_ARRIVAL_FIX_AGE_MS)
                     return@withLock emptyMap()
@@ -472,9 +489,12 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                 var cancelReason = "SUPERSEDED"
                 val outcomes = linkedMapOf<String, String>()
                 val diagnosticPlaces = linkedMapOf<String, PlaceEntity>()
+                val dwellMs = prefs.dwellMinutes * 60_000L
+                val delayed = mutableMapOf<Pair<Long, ArrivalState>, MutableList<String>>()
                 val results = db.withTransaction {
                     val active = CheckInPolicy.activeVisit(dao.listActiveVisitCandidates())
-                    if (arrivalEnteredAt != null && (active != null || (dao.latestVisitTime() ?: 0L) >= arrivalEnteredAt))
+                    if (arrivalEnteredAt != null && (active?.eventUuid != arrivalState.activeEvent ||
+                        (dao.latestVisitTime() ?: 0L) >= arrivalEnteredAt))
                         return@withTransaction emptyMap()
                     var pending = dao.pendingGeofencePrompt()
                     if (adaptivePlaceId != null) {
@@ -513,11 +533,13 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                     for (id in orderedIds) {
                         val config = configs[id]
                         val place = places[id]
+                        val entered = config?.lastEnterAt
                         results[id] = when {
                             config?.enabled != true || place == null || place.archived -> PlaceGeofenceResult.PlaceMissing
                             place.lat == null || place.lon == null || !OsmAndMapPlan.valid(place.lat!!, place.lon!!) ->
                                 PlaceGeofenceResult.CoordinatesMissing
-                            arrivalEnteredAt != null && !config.awaitsArrivalAt(arrivalEnteredAt) ->
+                            arrivalEnteredAt != null && (!config.awaitsArrivalAt(arrivalEnteredAt) ||
+                                dao.lastGeofenceSignal(id) != PlaceGeofenceTransition.ENTER.name) ->
                                 PlaceGeofenceResult.DuplicateTransition
                             arrivalEnteredAt != null && !GeofenceLearning.confident(place, sample) -> {
                                 outcomes[id] = "ARRIVAL_VERIFICATION_OUTSIDE_OR_UNCERTAIN"
@@ -530,6 +552,18 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                                 if (active == null && sample.accuracyM?.let { it in 0.001..100.0 } == true &&
                                     reliableExit(place, sample)) recordSignal(dao, config, transition, detected)
                                 outcomes[id] = "DWELL_OUTSIDE_OR_INVALID_FIX"
+                                PlaceGeofenceResult.Success
+                            }
+                            // A native DWELL can be delivered before the configured stay.
+                            // Compare delivery with ENTER, since both can share one fix.
+                            // Preserve ENTER for a fresh check and for a possible EXIT.
+                            deferNativeDwell != null && transition == PlaceGeofenceTransition.DWELL &&
+                                entered != null && entered > prefs.enabledSince && detected >= entered &&
+                                config.awaitsArrivalAt(entered) && received - entered < dwellMs &&
+                                dao.lastGeofenceSignal(id) == PlaceGeofenceTransition.ENTER.name -> {
+                                val state = ArrivalState(automatic, active?.eventUuid)
+                                delayed.getOrPut(entered to state) { mutableListOf() }.add(id)
+                                outcomes[id] = "DWELL_BEFORE_THRESHOLD"
                                 PlaceGeofenceResult.Success
                             }
                             !recordSignal(dao, config, transition, detected) -> PlaceGeofenceResult.DuplicateTransition
@@ -783,6 +817,10 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
                             else -> "NATIVE"
                         }, sample?.accuracyM, distance, processed = now)
                 }
+                for ((key, candidates) in delayed) {
+                    val (entered, state) = key
+                    deferNativeDwell?.invoke(candidates, entered, entered + dwellMs, state)
+                }
                 results
             }
 
@@ -902,7 +940,8 @@ class PlaceGeofenceArrivalWorker(context: Context, params: WorkerParameters) : C
         val ids = inputData.getStringArray("places") ?: return@withContext Result.failure()
         val enteredAt = inputData.getLong("entered_at", 0L)
         PlaceGeofenceReceiver.verifyArrival(applicationContext, ids.toList(), profile, enteredAt,
-            FusedLocationCapsule(applicationContext)::freshPreciseLocation)
+            FusedLocationCapsule(applicationContext)::freshPreciseLocation,
+            state = ArrivalState(inputData.getBoolean("expected_automatic", true), inputData.getString("expected_visit")))
         Result.success()
     }
 }

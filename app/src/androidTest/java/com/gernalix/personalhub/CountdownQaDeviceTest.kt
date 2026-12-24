@@ -29,9 +29,10 @@ abstract class CountdownQaScenario {
         initializeHubContextRuntime(context)
         val tags = HubContextRuntime.tags()
         val title = "QA Countdown ${System.currentTimeMillis()}"
-        val countdownTag = runBlocking { tags.getOrCreate(HubTagNamespaces.COUNTDOWN, title) }
-        val sinceTag = runBlocking { tags.getOrCreate(HubTagNamespaces.SINCE_WHEN, title) }
-        val timerTag = runBlocking { tags.getOrCreate(HubTagNamespaces.TIMER_NOW, title) }
+        val tagName = "Shared tag for $title"
+        val countdownTag = runBlocking { tags.getOrCreate(HubTagNamespaces.COUNTDOWN, tagName) }
+        val sinceTag = runBlocking { tags.getOrCreate(HubTagNamespaces.SINCE_WHEN, tagName) }
+        val timerTag = runBlocking { tags.getOrCreate(HubTagNamespaces.TIMER_NOW, tagName) }
         var saved: SinceWhenCounterEntity? = null
         try {
             compose.setContent { PersonalHubTheme {
@@ -49,7 +50,14 @@ abstract class CountdownQaScenario {
             assertTrue(saved.initialTimestamp > System.currentTimeMillis())
             val ref = HubEntityRef("since_when", "counter", saved.canonicalId)
             assertEquals(setOf(countdownTag.id), runBlocking { tags.tags(ref).map { it.id }.toSet() })
-            compose.onNode(hasText("−", substring = true)).assertIsDisplayed()
+            // Room commits before the collecting screen has replaced its editor.
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("sincewhen-save").fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodesWithTag("sincewhen-edit-${saved.id}", useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("−", substring = true).fetchSemanticsNodes().size == 1
+            }
+            compose.onNode(hasText("−", substring = true)).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("sincewhen-edit-${saved.id}", useUnmergedTree = true).performScrollTo().performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("sincewhen-description").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("sincewhen-description").performTextReplacement("Edited in Countdown")
@@ -62,7 +70,14 @@ abstract class CountdownQaScenario {
             compose.onNodeWithTag("history-module-filter").assertDoesNotExist()
             compose.waitUntil(10_000) { compose.onAllNodesWithText(title, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("module-content-tab").performClick()
-            compose.onNodeWithText(title).assertIsDisplayed()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("sincewhen-edit-${saved.id}", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithText(title, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         } finally {
             runBlocking {
                 (saved ?: db.sinceWhenCounterDao().all().firstOrNull { it.title == title })?.let {

@@ -40,6 +40,7 @@ class CompleteRestoreUiDeviceTest {
     @Before fun fixture() {
         check(context.packageName == QA_APP && Build.HARDWARE in setOf("ranchu", "goldfish"))
         assertTrue(context.applicationContext is PersonalHubApplication)
+        check(DatabaseStartupGate.status(context).ready)
         context.getSharedPreferences("personalhub_transfer", 0).edit().remove("tree_uri").commit()
         if (!prefs.contains("source")) {
             val other = DatabaseProfiles.list(context).firstOrNull { it.id == prefs.getString("other", null) }
@@ -71,8 +72,16 @@ class CompleteRestoreUiDeviceTest {
         val monitor = instrumentation.addMonitor(filter,
             Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(fixtureUri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)), true)
         try {
-            compose.onNodeWithText(context.getString(R.string.backup_restore_complete)).performScrollTo().performClick()
-            compose.onNodeWithText(context.getString(R.string.backup_restore_confirm)).assertIsDisplayed()
+            val entry = context.getString(R.string.backup_restore_complete)
+            val summary = context.getString(R.string.backup_restore_confirm)
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithText(entry).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNodeWithText(entry).performScrollTo().performClick()
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithText(summary).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNodeWithText(summary).assertIsDisplayed()
             assertTrue(monitor.hits > 0)
         } finally { instrumentation.removeMonitor(monitor) }
     }
@@ -112,8 +121,18 @@ class CompleteRestoreUiDeviceTest {
         assertEquals("after", DatabasePreferences(context, "qa_restore_ui_data").getString("value", null))
         check(prefs.edit().putBoolean("left_before_replacement", true).putInt("old_pid", Process.myPid()).commit())
         instrumentation.sendStatus(2, Bundle().apply { putBoolean("qa_left_before_replacement", true); putInt("qa_old_pid", Process.myPid()) })
-        context.contentResolver.call(fixtureUri, "release", null, null)
-        CountDownLatch(1).await(30, TimeUnit.SECONDS)
+        checkNotNull(context.contentResolver.call(fixtureUri, "release", null, null))
+        // Database validation and recovery-image creation run on the app's
+        // worker after the Activity is gone. Keep this old PID alive until
+        // production ends it. These progress reports never count as a pass.
+        val waiting = CountDownLatch(1)
+        repeat(3) { step ->
+            waiting.await(30, TimeUnit.SECONDS)
+            instrumentation.sendStatus(2, Bundle().apply {
+                putInt("qa_restore_wait_seconds", 30 * (step + 1))
+                putBoolean("qa_restore_journal", BundleRestoreCoordinator.hasPending(context))
+            })
+        }
         fail("Production restart did not terminate the old process")
     }
 }
@@ -135,8 +154,8 @@ class CompleteRestoreUiReadbackDeviceTest {
         assertTrue(context.applicationContext is PersonalHubApplication)
         assertTrue(prefs.getBoolean("left_before_replacement", false))
         assertNotEquals(prefs.getInt("old_pid", -1), Process.myPid())
-        assertFalse(BundleRestoreCoordinator.hasPending(context))
         assertTrue(DatabaseStartupGate.status(context).ready)
+        assertFalse(BundleRestoreCoordinator.hasPending(context))
         assertEquals("before", DatabasePreferences(context, "qa_restore_ui_data").getString("value", null))
         assertTrue(DatabasePreferences(context, "home_layout").getBoolean("compact", false))
         assertEquals(setOf("personal", prefs.getString("other", null)), DatabaseProfiles.list(context).map { it.id }.toSet())
@@ -152,8 +171,8 @@ class CompleteRestoreUiReadbackDeviceTest {
         assertTrue(prefs.getBoolean("external_restore_prepared", false))
         val oldPid = requireNotNull(InstrumentationRegistry.getArguments().getString("expected_old_pid")).toInt()
         assertNotEquals(oldPid, Process.myPid())
-        assertFalse(BundleRestoreCoordinator.hasPending(context))
         assertTrue(DatabaseStartupGate.status(context).ready)
+        assertFalse(BundleRestoreCoordinator.hasPending(context))
         assertEquals("before", DatabasePreferences(context, "qa_restore_ui_data").getString("value", null))
         assertTrue(DatabasePreferences(context, "home_layout").getBoolean("compact", false))
         assertEquals(setOf("personal", prefs.getString("other", null)), DatabaseProfiles.list(context).map { it.id }.toSet())

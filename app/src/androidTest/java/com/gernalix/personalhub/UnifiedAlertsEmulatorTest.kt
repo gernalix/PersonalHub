@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
@@ -86,11 +87,8 @@ class UnifiedAlertsEmulatorTest {
         compose.onNodeWithTag("alerts-open-soldi").performClick()
         waitForTag("soldi-transaction-editor")
         compose.onNode(hasText(financeTitle) and hasSetTextAction()).assertExists()
+        // Soldi finishes on system Back. There may be no Compose root during the handoff.
         pressBack()
-        if (compose.onAllNodesWithTag("alerts-filter-shipments").fetchSemanticsNodes().isEmpty()) {
-            pressBack()
-        }
-
         waitForTag("alerts-filter-shipments")
         compose.onNodeWithTag("alerts-filter-shipments").performClick()
         waitForTag("alerts-open-shipments")
@@ -98,13 +96,20 @@ class UnifiedAlertsEmulatorTest {
         compose.onNodeWithTag("alerts-add").assertDoesNotExist()
         compose.onNodeWithTag("alerts-open-shipments").performClick()
         compose.waitUntil(25_000) {
-            compose.onAllNodesWithText("Nome spedizione").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Edit shipment").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
-        compose.onNode(hasText("Pacco dao", ignoreCase = true) and hasSetTextAction()).assertExists()
+        compose.onNode(hasText("Edit shipment") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntil(25_000) {
+            compose.onAllNodesWithText("Shipment name").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+        compose.onNode(hasText("dao parcel", ignoreCase = true) and hasSetTextAction()).assertExists()
+        // The shipment editor first returns to the list. Only that screen owns the second Back.
         pressBack()
-        if (compose.onAllNodesWithTag("unified-alert-center").fetchSemanticsNodes().isEmpty()) {
-            pressBack()
+        compose.waitUntil(25_000) {
+            compose.onAllNodesWithText("New shipment").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
+        compose.onNode(hasText("New shipment") and hasClickAction()).assertExists()
+        pressBack()
         waitForTag("unified-alert-center")
         compose.onNodeWithTag("alerts-up").performClick()
         waitForTag("home-search")
@@ -114,6 +119,6 @@ class UnifiedAlertsEmulatorTest {
         .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
 
     private fun waitForTag(tag: String) = compose.waitUntil(25_000) {
-        runCatching { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
     }
 }

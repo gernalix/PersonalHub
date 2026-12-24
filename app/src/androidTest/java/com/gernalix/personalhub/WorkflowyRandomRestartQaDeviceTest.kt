@@ -33,7 +33,8 @@ import org.junit.runner.RunWith
 /** Run prepare, kill the background .qa process, wait for its alarm, then run verify. */
 @RunWith(AndroidJUnit4::class)
 class WorkflowyRandomRestartQaDeviceTest {
-    private val url = "https://workflowy.com/#/59d823cea257"
+    private val url get() = if (WorkflowyEmulatorFixture.offline(qaContext()))
+        WorkflowyEmulatorFixture.URL else "https://workflowy.com/#/59d823cea257"
     private val message = "QA-TIMER-RANDOM-RESTART"
     private val prefsName = "qa_workflowy_random_restart"
 
@@ -91,7 +92,7 @@ class WorkflowyRandomRestartQaDeviceTest {
             assertNotNull("Random alert notification row is missing", row)
             row!!.visibleBounds.let { device.click(it.centerX(), it.centerY()) }
             assertTrue("Random alert tap did not open Workflowy",
-                device.wait(Until.hasObject(By.pkg("com.workflowy.android")), 15_000))
+                WorkflowyEmulatorFixture.received(context, device, WorkflowyEmulatorFixture.offline(context)))
         } finally {
             cleanup(context)
             device.pressHome()

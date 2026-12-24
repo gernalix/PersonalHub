@@ -50,10 +50,14 @@ threshold defaults to five minutes. Android monitors at most 100 fences at once.
 active visit has priority. A moving selection uses nearby places and a boundary for
 renewal. Keep precise background location and the notification channel enabled.
 
-**Automatic visits** can record a reliable stay with a single match. **Undo** reverses
-that visit. **Recognize nearby public places** includes eligible destinations from the
-[offline catalog](../core/location/ADDRESSES.md) even on a first visit. Turning it off
-leaves personal rules intact.
+Geofences use the active saved places in the current profile. **Automatic visits**
+can record a reliable stay with a single match. **Undo** reverses that visit.
+
+When PH has recorded an entry and the location service reports a stay too soon,
+PH waits for the configured duration before asking or checking in. The existing
+arrival worker requires a fresh position inside the place. An exit, a new entry,
+a change of profile or a different active visit invalidates the pending check.
+Switching on automatic visits cannot turn a pending question into a check-in.
 
 When several destinations match, **Are you at one of these places?** opens the list
 of eligible candidates. History can affect their order. Selecting a place records
@@ -63,6 +67,12 @@ Cancelling the draft returns to the candidates. **None of these** declines the s
 without creating a visit. The question expires after 30 minutes. Declined candidates
 have a 10-minute cooldown. A later visit, incompatible settings or a changed profile
 can invalidate an earlier notification.
+
+## Answering a Random Timer
+
+Tap the Random Timer notification or **Answer** to enter minutes in Timer’s result dialog. This opens over the current screen and leaves an unfinished edit in another module intact. Tapping the question title focuses the minutes field. **Save** shows the result. Only **OK** marks the run answered. **Cancel** or Back dismisses it without recording a guess.
+
+An explicit tap targets the original profile, full session ID and deadline, even when a newer session has finished. The app checks the active notification and requires the same completed, unanswered session before opening and again before committing. A dismissed automatic question can still be opened from its active notification. Opening Timer normally still considers only the most recent visible completion. Random alerts with a user-defined message keep their own routing.
 
 ## Notification links
 

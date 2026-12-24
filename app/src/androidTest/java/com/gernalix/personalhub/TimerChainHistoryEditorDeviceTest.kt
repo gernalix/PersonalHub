@@ -3,12 +3,12 @@ package com.gernalix.personalhub
 import android.content.Intent
 import android.os.Build
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -57,9 +57,89 @@ class TimerChainHistoryEditorDeviceTest {
             check(it.moveToFirst()); JSONObject(it.getString(0)).getJSONArray("chains").getJSONObject(0)
         }
         fun awaitTag(tag: String) = compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
-        fun click(tag: String) = compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick) { it() }
+        fun click(tag: String) = compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+        fun editName(value: String) {
+            val field = compose.onNodeWithTag("timer-chain-name")
+            // Exercise the real field's SetText handler. A separate focus request
+            // would start an asynchronous keyboard session just before the dialog
+            // closes, racing Android's transfer of focus back to Timer.
+            field.performSemanticsAction(SemanticsActions.SetText) {
+                check(it(androidx.compose.ui.text.AnnotatedString(value)))
+            }
+            field.assertTextContains(value)
+        }
+        fun windowFailure(state: String, timeout: ComposeTimeoutException): Nothing {
+            val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+            // Expose only categories. Never print window titles or the Android dump.
+            val focus = device.executeShellCommand("dumpsys window displays")
+                .lineSequence().firstOrNull { "mCurrentFocus=" in it }.orEmpty()
+            val owner = when {
+                "Application Not Responding" in focus || "Not Responding" in focus -> "stall"
+                "App Error" in focus -> "crash"
+                "permissioncontroller" in focus -> "permission"
+                "systemui" in focus || "NotificationShade" in focus -> "system"
+                "launcher" in focus -> "launcher"
+                context.packageName in focus -> "app"
+                focus.isBlank() || "mCurrentFocus=null" in focus -> "none"
+                else -> "other"
+            }
+            val dialogs = compose.onAllNodes(isDialog()).fetchSemanticsNodes(atLeastOneRootRequired = false).size
+            throw AssertionError("Chain window wait=$state owner=$owner dialogs=$dialogs", timeout)
+        }
+        // Compose publishes semantics before Android grants focus to a newly
+        // attached dialog. Wait for the actual editor before editing or closing it.
+        fun awaitEditorWindow() {
+            var state = "missing"
+            try {
+                compose.waitUntil(20_000) {
+                    val node = compose.onAllNodesWithTag("timer-chain-editor")
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).singleOrNull() ?: return@waitUntil false
+                    instrumentation.runOnMainSync {
+                        val view = (node.root as? ViewRootForTest)?.view
+                        state = when {
+                            view == null || !view.isShown -> "detached"
+                            !view.hasWindowFocus() -> "dialog"
+                            else -> "ready"
+                        }
+                    }
+                    state == "ready"
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                windowFailure(state, timeout)
+            }
+        }
+        fun returnToHistory() {
+            var state = "editor"
+            var hidingIme = false
+            try {
+                compose.waitUntil(15_000) {
+                    if (compose.onAllNodesWithTag("timer-chain-editor")
+                            .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()) return@waitUntil false
+                    instrumentation.runOnMainSync {
+                        val timer = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                            .filterIsInstance<com.example.multitimetracker.MainActivity>().singleOrNull()
+                        val view = timer?.window?.decorView
+                        val ime = androidx.core.view.WindowInsetsCompat.Type.ime()
+                        state = when {
+                            timer == null || view == null -> "activity"
+                            !view.hasWindowFocus() -> "focus"
+                            androidx.core.view.ViewCompat.getRootWindowInsets(view)?.isVisible(ime) == true -> {
+                                if (!hidingIme) androidx.core.view.WindowCompat.getInsetsController(timer.window, view).hide(ime)
+                                hidingIme = true
+                                "ime"
+                            }
+                            else -> "ready"
+                        }
+                    }
+                    state == "ready"
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                windowFailure(state, timeout)
+            }
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        }
         try {
             ActivityScenario.launch<com.example.multitimetracker.MainActivity>(Intent(context, com.example.multitimetracker.MainActivity::class.java)).use { scenario ->
                 lateinit var vm: MainViewModel
@@ -84,25 +164,26 @@ class TimerChainHistoryEditorDeviceTest {
                     awaitTag(row)
                     // Exercise the row body, not the separate Open/Undo/Details buttons.
                     compose.onNodeWithTag(row).performTouchInput { click(Offset(24f, center.y)) }
-                    awaitTag("timer-chain-editor")
+                    awaitEditorWindow()
+                    compose.onNodeWithTag("timer-chain-editor").assertIsDisplayed()
                     compose.onNodeWithTag("timer-chain-name").assertTextContains(expectedName)
                     compose.onNodeWithText("Keep this step", substring = true).assertExists()
                 }
                 openFromBody(chain.name)
-                compose.onNodeWithTag("timer-chain-name").performTextReplacement("Unsaved draft")
+                editName("Unsaved draft")
                 click("timer-chain-cancel")
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("timer-chain-editor").fetchSemanticsNodes().isEmpty() }
                 assertEquals(original, currentChain().toString())
                 assertEquals(originalRevision, SnapshotFieldRevisions.read(sql, "chains"))
-                Espresso.pressBack()
+                returnToHistory()
                 openFromBody(chain.name)
                 val saved = "Saved chain editor"
-                compose.onNodeWithTag("timer-chain-name").performTextReplacement(saved)
+                editName(saved)
                 click("timer-chain-save")
                 compose.waitUntil(10_000) { currentChain().getString("name") == saved }
                 assertNotEquals(originalRevision, SnapshotFieldRevisions.read(sql, "chains"))
                 assertEquals(JSONObject(original).getJSONArray("steps").toString(), currentChain().getJSONArray("steps").toString())
-                Espresso.pressBack()
+                returnToHistory()
                 openFromBody(saved)
                 click("timer-chain-cancel")
                 assertEquals(saved, currentChain().getString("name"))

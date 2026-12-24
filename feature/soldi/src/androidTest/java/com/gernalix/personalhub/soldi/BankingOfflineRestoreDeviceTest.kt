@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -58,7 +59,10 @@ class BankingOfflineRestoreDeviceTest {
             assertNotNull(store.readCache())
             assertFalse(store.configuration().configured)
             compose.setContent { SoldiTheme { BankingScreen() } }
-            compose.onNodeWithText("Revolut 1").assertIsDisplayed()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText(accountLabel("Revolut", "EUR")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onAllNodesWithText(accountLabel("Revolut", "EUR"))[0].assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.banking_offline_cache)).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.banking_refresh)).assertIsNotEnabled()
             compose.onNodeWithText(context.getString(R.string.banking_token)).assertDoesNotExist()

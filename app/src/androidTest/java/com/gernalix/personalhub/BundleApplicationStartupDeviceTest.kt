@@ -64,9 +64,9 @@ class BundleApplicationStartupDeviceTest {
     @Test fun phaseBActualApplicationRecoversBeforeModulesAndRebackup() {
         check(marker.contains("pid")) { "Run phaseA in a prior process first" }
         assertNotEquals(marker.getInt("pid", -1), Process.myPid())
-        // Application.onCreate has already run before this test, with its real owner ordering.
-        assertFalse(BundleRestoreCoordinator.hasPending(context))
+        // Application.onCreate schedules preparation asynchronously. Join it before inspecting the journal.
         assertTrue(DatabaseStartupGate.status(context).ready)
+        assertFalse(BundleRestoreCoordinator.hasPending(context))
         assertEquals(marker.getString("profile", null), DatabaseProfiles.activeProfileId(context))
         assertEquals(setOf(marker.getString("profile", null), marker.getString("other", null)),
             DatabaseProfiles.list(context).map { it.id }.toSet())

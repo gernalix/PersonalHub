@@ -154,11 +154,19 @@ android {
             }
             applicationIdSuffix = qaSuffix
             // QA supports 32-bit devices, the physical Pixel arm64, and the x86_64 emulator.
-            // QA remains independently debuggable/unminified, even while the final
-            // debug opt-in is enabled in the same Gradle invocation.
-            isDebuggable = true
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Ordinary QA stays debuggable even when the final debug opt-in is set.
+            // Only the separate framework test can request a minified QA clone.
+            val frozen = providers.gradleProperty("personalhub.cloudQaR8").orNull == "true"
+            if (frozen) {
+                require(cloudQaX86 && qaSuffix == ".qa90" &&
+                    gradle.startParameter.taskNames == listOf(":app:assembleQa") &&
+                    providers.environmentVariable("GITHUB_REPOSITORY").orNull == "gernalix/PersonalHub" &&
+                    providers.environmentVariable("RUNNER_ENVIRONMENT").orNull == "github-hosted")
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
+            isDebuggable = !frozen
+            isMinifyEnabled = frozen
+            isShrinkResources = frozen
             ndk {
                 abiFilters += when {
                     cloudQaX86 -> listOf("x86_64")
@@ -184,6 +192,10 @@ android {
             matchingFallbacks += listOf("release")
             applicationIdSuffix = ".benchmarktarget"
             if (hasCanonicalSigning) signingConfig = signingConfigs.getByName("canonicalShared")
+            if (cloudQaSigning) {
+                signingConfig = signingConfigs.getByName("debug")
+                ndk { abiFilters += "x86_64" }
+            }
             isDebuggable = false
         }
     }
@@ -200,7 +212,17 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
     sourceSets {
-        named("androidTest") { kotlin.srcDir("src/reviewData/java") }
+        named("androidTest") {
+            kotlin.srcDir("src/reviewData/java")
+            if (providers.gradleProperty("personalhub.cloudQaLinks").orNull == "true") {
+                check(cloudQaSigning && providers.gradleProperty("personalhub.cloudQaX86").orNull == "true" &&
+                    System.getenv("RUNNER_ENVIRONMENT") == "github-hosted" &&
+                    System.getenv("GITHUB_REPOSITORY") == "gernalix/PersonalHub" &&
+                    System.getenv("PH_SUITE") == "workflowy")
+                manifest.srcFile("src/ciLinksTest/AndroidManifest.xml")
+                java.srcDir("src/ciLinksTest/java")
+            }
+        }
         named("qa") { kotlin.srcDir("src/reviewTags/java") }
         if (providers.gradleProperty("personalhub.previewB").orNull == "true") {
             named("previewB") {
@@ -356,6 +378,7 @@ dependencies {
     androidTestImplementation(project(":core:alerts"))
     androidTestImplementation(project(":core:location"))
     androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.google.play.services.location)
     androidTestImplementation(libs.androidx.documentfile)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)

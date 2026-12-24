@@ -1,6 +1,10 @@
 package com.gernalix.personalhub
 
 import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import com.gernalix.personalhub.core.database.DatabaseVault
+import com.gernalix.personalhub.core.database.FinanceAttachmentBackup
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -91,12 +95,16 @@ class FinancePersistenceDeviceTest {
         }
     }
 
-    @TableProbe("finance_accounts", "finance_products", "finance_titles", "finance_chains", "finance_transactions", "finance_tags", "finance_transaction_tags", "finance_attachments")
+    @TableProbe("finance_accounts", "finance_products", "finance_titles", "finance_chains", "finance_transactions", "finance_tags", "finance_transaction_tags", "finance_attachments", "finance_line_items")
     @Test fun transactionGraphPersistsAndEditsThroughCapsule() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName == "com.gernalix.personalhub.qa")
         val owner = PersonalHubDatabase.get(context)
-        val finance = FinanceCapsule(owner)
+        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val folder = requireNotNull(DatabaseVault.folder(context))
+        check(folder.contains("PersonalHubSoldiQA"))
+        val root = requireNotNull(DocumentFile.fromTreeUri(context, Uri.parse(folder)))
+        val finance = FinanceCapsule(context)
         val dao = owner.financeDao()
         val marker = "QA914263Finance${UUID.randomUUID()}"
         val accountId = UUID.randomUUID().toString()
@@ -119,8 +127,11 @@ class FinancePersistenceDeviceTest {
             ))
             assertEquals(1L, count("finance_products", "name", marker))
             assertEquals(1L, count("finance_chains", "name", marker))
-            assertEquals(1L, count("finance_tags", "name", marker))
-            assertEquals(1L, count("finance_transaction_tags", "transactionId", productTransaction))
+            // New saves use shared tags and leave both legacy tables alone.
+            assertEquals(1L, count("hub_tags", "name", marker))
+            assertEquals(listOf(marker), finance.tags(productTransaction))
+            assertEquals(0L, count("finance_tags", "name", marker))
+            assertEquals(0L, count("finance_transaction_tags", "transactionId", productTransaction))
             assertEquals("-10", dao.transaction(productTransaction)?.amount)
 
             titledTransaction = finance.saveTransaction(TransactionDraft(
@@ -133,9 +144,21 @@ class FinancePersistenceDeviceTest {
             ))
             assertEquals("-12", dao.transaction(productTransaction)?.amount)
             assertEquals(listOf("${marker}Edited"), finance.tags(productTransaction))
-            val attachment = finance.addAttachment(productTransaction, AttachmentDraft("image", "content://qa914263/$marker", marker))
-            attachmentId = attachment.id
-            assertEquals(1L, count("finance_attachments", "id", attachment.id))
+            val original = requireNotNull(root.createFile("image/png", "$marker.png"))
+            try {
+                requireNotNull(context.contentResolver.openOutputStream(original.uri)).use { output ->
+                    val bitmap = android.graphics.Bitmap.createBitmap(3, 3, android.graphics.Bitmap.Config.ARGB_8888)
+                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output))
+                    bitmap.recycle()
+                }
+                val attachment = finance.addAttachment(productTransaction,
+                    AttachmentDraft("PHOTO_URI", original.uri.toString(), marker, "image/png"))
+                attachmentId = attachment.id
+                assertEquals(1L, count("finance_attachments", "id", attachment.id))
+                check(FinanceAttachmentBackup.hasSaved(owner.openHelper.readableDatabase, attachment.id, attachment.uri))
+            } finally {
+                original.delete()
+            }
             assertNotNull(dao.transaction(titledTransaction))
         } finally {
             attachmentId?.let { finance.deleteAttachment(it) }

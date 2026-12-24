@@ -9,6 +9,8 @@ package com.example.multitimetracker.capsules.now.ui
 import androidx.compose.runtime.mutableIntStateOf
 import com.gernalix.personalhub.core.ui.HubFeedbackHost
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.multitimetracker.R
@@ -161,6 +169,8 @@ fun NowScreen(
     var elapsedModeSessionIds by remember { mutableStateOf(setOf<Long>()) }
     var randomMaxMinutes by rememberSaveable { mutableStateOf("60") }
     var randomResultRevision by rememberSaveable { mutableIntStateOf(0) }
+    // A notification can finish the same question while this screen is underneath.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { randomResultRevision += 1 }
     val randomDatabase = PersonalHubDatabase.get(context)
 
     fun openNewSessionDraft() {
@@ -564,26 +574,39 @@ private fun RandomTimerCard(
 }
 
 @Composable
-private fun RandomTimerResultDialog(
+internal fun RandomTimerResultDialog(
     session: SessionUi,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
+    focusMinutes: Boolean = false,
 ) {
     val context = LocalContext.current
+    val minutes = remember(session.id) { FocusRequester() }
     var guess by rememberSaveable(session.id) { mutableStateOf("") }
     var submitted by rememberSaveable(session.id) { mutableStateOf(false) }
     val target = if (submitted) RandomTimerStore.targetMinutes(context, session.id) else null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.random_timer_prompt_title)) },
+        title = {
+            val keyboard = LocalSoftwareKeyboardController.current
+            Text(stringResource(R.string.random_timer_prompt_title), Modifier.clickable {
+                minutes.requestFocus()
+                keyboard?.show()
+            })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = guess,
                     onValueChange = { guess = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.focusRequester(minutes),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     label = { Text(stringResource(R.string.random_timer_guess_minutes)) },
                     singleLine = true,
                 )
+                LaunchedEffect(session.id) {
+                    if (focusMinutes && !submitted) minutes.requestFocus()
+                }
                 if (submitted && target != null) {
                     val guessed = guess.toIntOrNull() ?: 0
                     val ratio = if (target > 0) guessed.toDouble() / target.toDouble() else 0.0

@@ -6,10 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gernalix.personalhub.contracts.database.HubContextType
 import com.gernalix.personalhub.contracts.database.HubContextTypeField
 import com.gernalix.personalhub.contracts.database.HubCreateRequest
-import com.gernalix.personalhub.contracts.database.HubEntityAdapter
-import com.gernalix.personalhub.contracts.database.HubEntityLifecycle
-import com.gernalix.personalhub.contracts.database.HubEntityRef
-import com.gernalix.personalhub.contracts.database.HubEntitySummary
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.hubcontext.HubAdapterRegistry
 import com.gernalix.personalhub.core.hubcontext.HubContextMemberDraft
@@ -45,25 +41,14 @@ class HubContextPersistenceDeviceTest {
         }
     }
 
-    private class QaAdapter : HubEntityAdapter {
-        override val moduleId = "qa914263"
-        override val entityKind = "fixture"
-        override val capabilities = setOf("fixture")
-        override suspend fun exists(canonicalId: String) = canonicalId.startsWith("QA914263")
-        override suspend fun lifecycle(canonicalId: String) = HubEntityLifecycle.ACTIVE
-        override suspend fun summaries(canonicalIds: Set<String>) = canonicalIds.associateWith { id ->
-            HubEntitySummary(HubEntityRef(moduleId, entityKind, id), id)
-        }
-        override suspend fun search(query: String, limit: Int) = emptyList<HubEntitySummary>()
-        override suspend fun openTarget(canonicalId: String) = null
-    }
-
     @TableProbe("hub_context_types", "hub_context_type_fields", "hub_entity_bindings", "hub_contexts", "hub_context_members")
     @Test fun contextTypeBindingsAndMembersPersistThroughRepository() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName == "com.gernalix.personalhub.qa")
         val owner = PersonalHubDatabase.get(context)
-        val repo = HubContextRepository(owner, HubAdapterRegistry(listOf(QaAdapter())))
+        val adapter = ResourceHubAdapter(context)
+        val repo = HubContextRepository(owner, HubAdapterRegistry(listOf(adapter)))
+        val resourceIds = mutableListOf<String>()
         val marker = "QA914263Context${UUID.randomUUID()}"
         val now = System.currentTimeMillis()
         var contextId: String? = null
@@ -73,25 +58,32 @@ class HubContextPersistenceDeviceTest {
         ).use { it.moveToFirst(); it.getLong(0) }
         try {
             repo.saveType(HubContextType(marker, marker, now, now), listOf(
-                HubContextTypeField(marker, "people", 0, "People", acceptedModuleId = "qa914263", acceptedEntityKind = "fixture", minCardinality = 2),
+                HubContextTypeField(marker, "people", 0, "People", acceptedModuleId = adapter.moduleId, acceptedEntityKind = adapter.entityKind, minCardinality = 2),
             ))
             assertEquals(1L, count("hub_context_type_fields", "context_type_id", marker))
-            val refs = (1..2).map { HubEntityRef("qa914263", "fixture", "$marker$it") }
+            // Bind persisted notes with real canonical IDs before saving members.
+            val refs = (1..2).map { index ->
+                requireNotNull(adapter.create(HubCreateRequest(
+                    suggestedLabel = marker, extras = mapOf("kind" to "note", "value" to "$marker$index"),
+                ))).ref.also { resourceIds += it.canonicalId }
+            }
             refs.forEach { bindingIds += repo.bind(it).id }
-            assertEquals(2L, count("hub_entity_bindings", "module_id", "qa914263"))
+            assertEquals(2, bindingIds.toSet().size)
+            refs.forEach { assertEquals(1L, count("hub_entity_bindings", "canonical_id", it.canonicalId)) }
             contextId = repo.createContext(bindingIds.map { HubContextMemberDraft(it, "people") }, marker, marker)
             assertEquals(marker, repo.context(contextId)?.context?.title)
             assertEquals(2L, count("hub_context_members", "context_id", contextId))
             repo.updateContext(contextId, bindingIds.map { HubContextMemberDraft(it, "people") }, marker, "${marker}Edited")
             assertEquals("${marker}Edited", repo.context(contextId)?.context?.title)
             repo.saveType(HubContextType(marker, "${marker}Edited", now, now), listOf(
-                HubContextTypeField(marker, "people", 0, "People updated", acceptedModuleId = "qa914263", acceptedEntityKind = "fixture", minCardinality = 2),
+                HubContextTypeField(marker, "people", 0, "People updated", acceptedModuleId = adapter.moduleId, acceptedEntityKind = adapter.entityKind, minCardinality = 2),
             ))
             assertEquals("People updated", repo.type(marker)?.second?.single()?.label)
         } finally {
             contextId?.let { repo.deleteContext(it) }
             repo.deleteType(marker)
             bindingIds.forEach { owner.hubContextDao().deleteBinding(it) }
+            resourceIds.forEach { adapter.delete(it) }
             assertNull(repo.type(marker))
             contextId?.let { assertEquals(0L, count("hub_contexts", "id", it)) }
         }

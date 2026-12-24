@@ -1,11 +1,13 @@
 package com.gernalix.personalhub
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.ExistingWorkPolicy
 import com.gernalix.personalhub.core.database.DatabaseVault
 import com.gernalix.personalhub.core.database.HubAutoExport
@@ -39,7 +41,7 @@ class AutoExportRuntimeCostQaTest {
         override fun cancelLegacyWork(context: Context) = Unit
         override fun enqueuePeriodicRecovery(context: Context) = Unit
         override fun enqueueAutoExport(context: Context, policy: ExistingWorkPolicy) {
-            check(policy == ExistingWorkPolicy.REPLACE)
+            check(policy == ExistingWorkPolicy.KEEP)
             enqueues.incrementAndGet()
         }
     }
@@ -81,8 +83,13 @@ class AutoExportRuntimeCostQaTest {
             return Entry(next)
         }
 
+        var afterNextCopy: (() -> Unit)? = null
+
         override fun writeFrom(source: File, target: DatabaseVault.ExportFile) {
             source.copyTo(File(target.identity), overwrite = true)
+            val write = afterNextCopy
+            afterNextCopy = null
+            write?.invoke()
         }
 
         override fun openRead(source: DatabaseVault.ExportFile) = File(source.identity).inputStream()
@@ -92,6 +99,22 @@ class AutoExportRuntimeCostQaTest {
         }
 
         fun canonicalBytes(): Long = child(PersonalHubDatabase.DB_NAME).length()
+
+        fun readback(contact: Int, expectedBytes: Long, updatedAt: Long): Long {
+            val file = child(PersonalHubDatabase.DB_NAME)
+            return SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { copy ->
+                copy.rawQuery(
+                    "SELECT generation, (SELECT SUM(length(bytes)) FROM people_photos WHERE reference='audit-fixture'), " +
+                        "(SELECT updated_at FROM contacts WHERE id=?) FROM hub_generation WHERE id=1",
+                    arrayOf(contact.toString()),
+                ).use { row ->
+                    assertTrue(row.moveToFirst())
+                    assertEquals(expectedBytes, row.getLong(1))
+                    assertEquals(updatedAt, row.getLong(2))
+                    row.getLong(0)
+                }
+            }
+        }
     }
 
     private fun metric(json: JSONObject) {
@@ -151,6 +174,38 @@ class AutoExportRuntimeCostQaTest {
             val halfMibDigest = hashZeros(mebibyte / 2)
             var extraPhotos = 0
 
+            // A snapshot may legitimately precede a background commit while
+            // the file is being published. Verify every published version
+            // independently, including the payload and the last fixture edit.
+            fun verifiedExport(payload: Int, updatedAt: Long, laterEdit: Long? = null): Double {
+                val floor = DatabaseVault.currentGeneration(context)
+                val requests = scheduler.enqueues.get()
+                val started = SystemClock.elapsedRealtimeNanos()
+                assertTrue(DatabaseVault.exportNow(context))
+                val elapsed = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
+                val expectedBytes = payload.toLong() * mebibyte
+                val published = publisher.readback(fixture, expectedBytes, updatedAt)
+                assertEquals(published, DatabaseVault.exportedGeneration(context))
+                val current = DatabaseVault.currentGeneration(context)
+                assertTrue("Published generation outside capture window", published in floor..current)
+                if (laterEdit != null) assertTrue("Missing later commit", published < current)
+                if (published < current) {
+                    // Only a newer committed write with a queued request permits
+                    // one unmeasured follow-up. Never repeat a failed export.
+                    assertTrue("Unscheduled concurrent commit", scheduler.enqueues.get() > requests)
+                    assertTrue(HubAutoExport.dirty(context))
+                    InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply {
+                        putString("qa_export_concurrent_commit", "true")
+                    })
+                    assertTrue(DatabaseVault.exportNow(context))
+                    val latest = publisher.readback(fixture, expectedBytes, laterEdit ?: updatedAt)
+                    assertTrue(latest >= current)
+                    assertEquals(latest, DatabaseVault.exportedGeneration(context))
+                }
+                assertEquals(DatabaseVault.currentGeneration(context), DatabaseVault.exportedGeneration(context))
+                return elapsed
+            }
+
             // Real exportNow includes snapshot, validation, staged write, two
             // independent readbacks + full integrity/hash checks.
             for (payload in listOf(3, 16, 48)) {
@@ -173,10 +228,7 @@ class AutoExportRuntimeCostQaTest {
                     )
                     extraPhotos++
                 }
-                val started = SystemClock.elapsedRealtimeNanos()
-                assertTrue(DatabaseVault.exportNow(context))
-                val elapsedMs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
-                assertEquals(DatabaseVault.currentGeneration(context), DatabaseVault.exportedGeneration(context))
+                val elapsedMs = verifiedExport(payload, 1L)
                 val bytes = publisher.canonicalBytes()
                 assertTrue("export unexpectedly too small", bytes > payload.toLong() * mebibyte)
                 metric(JSONObject().put("case", "export")
@@ -196,10 +248,7 @@ class AutoExportRuntimeCostQaTest {
             val mutationMs = (SystemClock.elapsedRealtimeNanos() - mutationStarted) / 1_000_000.0
             val deltaRequests = scheduler.enqueues.get() - queuedBefore
             assertTrue("committed writes did not schedule export", deltaRequests >= 25)
-            val exportStarted = SystemClock.elapsedRealtimeNanos()
-            assertTrue(DatabaseVault.exportNow(context))
-            val exportMs = (SystemClock.elapsedRealtimeNanos() - exportStarted) / 1_000_000.0
-            assertEquals(DatabaseVault.currentGeneration(context), DatabaseVault.exportedGeneration(context))
+            val exportMs = verifiedExport(48, 34L)
             metric(JSONObject().put("case", "burst")
                 .put("mutations", 25)
                 .put("scheduled_work_replacements", deltaRequests)
@@ -207,6 +256,13 @@ class AutoExportRuntimeCostQaTest {
                 .put("post_burst_export_ms", exportMs)
                 .put("exported_bytes", publisher.canonicalBytes())
                 .put("final_generation", DatabaseVault.exportedGeneration(context)))
+
+            // Exercise the post-snapshot window deterministically, outside the
+            // timing samples. Only the next snapshot can include edit 35.
+            publisher.afterNextCopy = {
+                db.execSQL("UPDATE contacts SET updated_at=? WHERE id=?", arrayOf<Any>(35L, fixture))
+            }
+            verifiedExport(48, 34L, laterEdit = 35L)
         } finally {
             HubAutoExport.resetSchedulerForTests()
             DatabaseVault.setExportPublisherFactoryForTests(null)

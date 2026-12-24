@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.retain.retain
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,20 +62,20 @@ internal fun TransactionEditorV2(
 ) = key(state.session) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingAttachments by remember { mutableStateOf<List<AttachmentDraft>>(emptyList()) }
-    var linkText by remember { mutableStateOf("") }
-    var recurring by remember { mutableStateOf(false) }
-    var lastBusinessDay by remember { mutableStateOf(false) }
-    var recurrenceDayOverride by remember { mutableStateOf<Int?>(null) }
+    var pendingAttachments by retain { mutableStateOf<List<AttachmentDraft>>(emptyList()) }
+    var linkText by retain { mutableStateOf("") }
+    var recurring by retain { mutableStateOf(false) }
+    var lastBusinessDay by retain { mutableStateOf(false) }
+    var recurrenceDayOverride by retain { mutableStateOf<Int?>(null) }
     val recurrenceDay = recurrenceDayOverride ?: localDate(state.draft.occurredAt).dayOfMonth
-    var recurrenceReminderDays by remember { mutableStateOf<Int?>(null) }
+    var recurrenceReminderDays by retain { mutableStateOf<Int?>(null) }
     var facetPickerOpen by remember { mutableStateOf(false) }
-    var selectedFacets by remember { mutableStateOf<List<HubEntitySummary>>(emptyList()) }
-    val addedAt = remember { System.currentTimeMillis() }
-    var createSinceWhen by remember { mutableStateOf(false) }
-    var sinceWhenSourceId by remember { mutableStateOf("transaction_date") }
-    var ownedItemName by remember { mutableStateOf(state.draft.title) }
-    var photoTarget by remember { mutableStateOf<String?>(null) }
+    var selectedFacets by retain { mutableStateOf<List<HubEntitySummary>>(emptyList()) }
+    val addedAt = retain { System.currentTimeMillis() }
+    var createSinceWhen by retain { mutableStateOf(false) }
+    var sinceWhenSourceId by retain { mutableStateOf("transaction_date") }
+    var ownedItemName by retain { mutableStateOf(state.draft.title) }
+    var photoTarget by retain { mutableStateOf<String?>(null) }
     var previewPhoto by remember { mutableStateOf<HubPhoto?>(null) }
     val currentState by rememberUpdatedState(state)
     val retainedPhotos by produceState<Map<String, Boolean>>(emptyMap(), existingAttachments) {
@@ -85,7 +86,7 @@ internal fun TransactionEditorV2(
             }
         }
     }
-    val pickProductPhoto = rememberHubPhotoPicker(arrayOf("image/*"), onCancelled = { photoTarget = null }) { selected ->
+    val pickProductPhoto = rememberHubPhotoPicker(onCancelled = { photoTarget = null }) { selected ->
         val target = photoTarget
         val current = currentState
         if (target != null) onChange(current.copy(draft = current.draft.copy(lineItems = current.draft.lineItems.map { line ->
@@ -112,9 +113,9 @@ internal fun TransactionEditorV2(
         selectedFacets = resolved.distinctBy { it.ref }
     }
 
-    val pickDocument = rememberHubPhotoPicker(arrayOf("image/*", "application/pdf")) { selected ->
+    val pickPhoto = rememberHubPhotoPicker { selected ->
         pendingAttachments = pendingAttachments + AttachmentDraft(
-            kind = if (selected.mimeType?.startsWith("image/", ignoreCase = true) == true) "PHOTO_URI" else "URI",
+            kind = "PHOTO_URI",
             uri = selected.reference,
             title = selected.displayName,
             mimeType = selected.mimeType,
@@ -191,7 +192,7 @@ internal fun TransactionEditorV2(
                             OutlinedTextField(line.name, { change(line.copy(name = it, productId = null)) }, label = { Text("Prodotto ${index + 1}") }, modifier = Modifier.weight(1f))
                         }
                         Row {
-                            TextButton(onClick = { photoTarget = line.uuid; pickProductPhoto() }) { Text(if (photo == null) "Add Photos" else "Cambia foto") }
+                            TextButton(onClick = { photoTarget = line.uuid; pickProductPhoto() }) { Text(stringResource(if (photo == null) R.string.finance_add_photo else R.string.finance_change_photo)) }
                             if (photo != null) TextButton(onClick = { change(line.copy(photo = null, removePhoto = true)) }) { Text("Remove photo") }
                         }
                         if (existingPhoto != null && retainedPhotos[existingPhoto.id] == false) {
@@ -291,7 +292,7 @@ internal fun TransactionEditorV2(
                     pendingAttachments,
                     linkText,
                     { linkText = it },
-                    { pickDocument() },
+                    pickPhoto,
                     {
                         val link = linkText.trim()
                         if (link.isNotEmpty()) {
@@ -402,15 +403,15 @@ internal fun TransferEditorV2(
     val currentAccounts by rememberUpdatedState(accounts)
     var ocrBusy by remember { mutableStateOf(false) }
     var ocrError by remember { mutableStateOf<String?>(null) }
-    var pendingAttachments by remember { mutableStateOf<List<AttachmentDraft>>(emptyList()) }
-    var linkText by remember { mutableStateOf("") }
-    var recurring by remember { mutableStateOf(false) }
-    var lastBusinessDay by remember { mutableStateOf(false) }
-    var recurrenceDayOverride by remember { mutableStateOf<Int?>(null) }
+    var pendingAttachments by retain { mutableStateOf<List<AttachmentDraft>>(emptyList()) }
+    var linkText by retain { mutableStateOf("") }
+    var recurring by retain { mutableStateOf(false) }
+    var lastBusinessDay by retain { mutableStateOf(false) }
+    var recurrenceDayOverride by retain { mutableStateOf<Int?>(null) }
     val recurrenceDay = recurrenceDayOverride ?: localDate(state.occurredAt).dayOfMonth
-    var recurrenceReminderDays by remember { mutableStateOf<Int?>(null) }
+    var recurrenceReminderDays by retain { mutableStateOf<Int?>(null) }
     var facetPickerOpen by remember { mutableStateOf(false) }
-    var selectedFacets by remember { mutableStateOf<List<HubEntitySummary>>(emptyList()) }
+    var selectedFacets by retain { mutableStateOf<List<HubEntitySummary>>(emptyList()) }
     LaunchedEffect(Unit) {
         val entities = HubContextRuntime.summaries(state.contextRefs).values
         val tagValues = state.tags.split(',').map(String::trim).filter(String::isNotEmpty).mapNotNull { name ->
@@ -432,9 +433,9 @@ internal fun TransferEditorV2(
         }
     }
 
-    val pickDocument = rememberHubPhotoPicker(arrayOf("image/*", "application/pdf")) { selected ->
+    val pickPhoto = rememberHubPhotoPicker { selected ->
         pendingAttachments = pendingAttachments + AttachmentDraft(
-            if (selected.mimeType?.startsWith("image/", ignoreCase = true) == true) "PHOTO_URI" else "URI",
+            "PHOTO_URI",
             selected.reference,
             selected.displayName,
             selected.mimeType,
@@ -650,7 +651,7 @@ internal fun TransferEditorV2(
                     pendingAttachments,
                     linkText,
                     { linkText = it },
-                    { pickDocument() },
+                    pickPhoto,
                     {
                         val link = linkText.trim()
                         if (link.isNotEmpty()) { pendingAttachments = pendingAttachments + AttachmentDraft("PHOTO_URL", link, link); linkText = "" }
@@ -829,23 +830,23 @@ private fun AttachmentEditor(
     pending: List<AttachmentDraft>,
     linkText: String,
     onLinkText: (String) -> Unit,
-    onPickFile: () -> Unit,
+    onPickPhoto: () -> Unit,
     onAddLink: () -> Unit,
     onDeleteExisting: (FinanceAttachment) -> Unit,
     onDeletePending: (Int) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Photos and attachments", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.finance_photos), fontWeight = FontWeight.SemiBold)
             Text(
-                "The backup includes selected files. For photos added by URL, it keeps the link.",
+                stringResource(R.string.finance_photos_backup),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = onPickFile) { Text("Add photos or PDFs") }
+            TextButton(onClick = onPickPhoto) { Text(stringResource(R.string.finance_add_photo)) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(linkText, onLinkText, label = { Text("URL foto remota") }, modifier = Modifier.weight(1f), singleLine = true)
-                TextButton(onClick = onAddLink) { Text("+") }
+                OutlinedTextField(linkText, onLinkText, label = { Text(stringResource(R.string.finance_photo_url)) }, modifier = Modifier.weight(1f), singleLine = true)
+                TextButton(onClick = onAddLink, enabled = linkText.trim().startsWith("https://")) { Text("+") }
             }
             existing.forEach { attachment ->
                 AttachmentRow(

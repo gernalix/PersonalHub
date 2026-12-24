@@ -34,7 +34,7 @@ class HubResourceEditor(context: Context, private val database: PersonalHubDatab
             val valid = when (current.kind) {
                 HubResourceKinds.NOTE -> true
                 HubResourceKinds.WEB_URL -> uri?.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && !uri?.host.isNullOrBlank()
-                HubResourceKinds.ANDROID_URI -> !uri?.scheme.isNullOrBlank()
+                HubResourceKinds.ANDROID_URI -> isAppLinkScheme(uri?.scheme)
                 else -> false
             }
             if (!valid) return@withTransaction HubResourceEditResult.Invalid

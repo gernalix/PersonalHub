@@ -2,12 +2,9 @@ package com.gernalix.personalhub.core.hubcontext
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +29,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
 import com.gernalix.personalhub.core.ui.HubOutlinedTextField as OutlinedTextField
+import com.gernalix.personalhub.core.ui.photo.rememberHubPhotoPicker
 
 private fun Context.hasLocationPermission(): Boolean =
     checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -153,7 +151,7 @@ internal class HubComposerState(
                     ),
                     excludedRefs = excludedRefs,
                 )
-                page.results.map(HubSearchResult::summary) to page.incomplete
+                page.results.map(HubSearchResult::summary).filter(HubEntitySummary::canAddFromSearch) to page.incomplete
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -221,6 +219,7 @@ internal class HubComposerState(
             add(created)
             createDraft = ""
             resourceValue = ""
+            if (resourceKind == HubResourceKinds.SAF_DOCUMENT) resourceKind = HubResourceKinds.NOTE
             resourcePermission = false
             refresh()
         }
@@ -438,22 +437,15 @@ private fun facetIcon(ref: HubEntityRef): String = when (ref.moduleId) {
 
 @Composable
 internal fun HubContextComposerDialog(anchor: HubEntityRef, editingContextId: String?, onDismiss: () -> Unit, onSaved: () -> Unit, prefill: List<HubEntityRef> = listOf(anchor)) {
-    val context = LocalContext.current
     val state = rememberSaveable(anchor, editingContextId, saver = HubComposerState.Saver) { HubComposerState(anchor, editingContextId, initialScope = prefill) }
     val scope = rememberCoroutineScope()
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var templatesOpen by rememberSaveable { mutableStateOf(false) }
     var templateName by rememberSaveable { mutableStateOf("") }
-    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            val persisted = runCatching {
-                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                true
-            }.getOrDefault(false)
-            state.resourceKind = HubResourceKinds.SAF_DOCUMENT
-            state.resourceValue = it.toString()
-            state.resourcePermission = persisted
-        }
+    val selectPhoto = rememberHubPhotoPicker { photo ->
+        state.resourceKind = HubResourceKinds.SAF_DOCUMENT
+        state.resourceValue = photo.reference
+        state.resourcePermission = photo.persistedPermission
     }
     LaunchedEffect(state) { runCatching { state.initialize() }.onFailure { state.error = it.message } }
     if (templatesOpen) HubContextTypeEditorDialog({ templatesOpen = false; scope.launch { state.initialize() } })
@@ -516,11 +508,22 @@ internal fun HubContextComposerDialog(anchor: HubEntityRef, editingContextId: St
                                 HubResourceKinds.NOTE to R.string.hub_resource_kind_note,
                                 HubResourceKinds.WEB_URL to R.string.hub_resource_kind_web,
                                 HubResourceKinds.ANDROID_URI to R.string.hub_resource_kind_deep_link,
-                            ).forEach { (kind, label) -> FilterChip(state.resourceKind == kind, { state.resourceKind = kind; state.resourcePermission = false }, label = { Text(stringResource(label)) }) }
-                            TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.hub_resource_pick_document)) }
+                            ).forEach { (kind, label) ->
+                                FilterChip(state.resourceKind == kind, {
+                                    if (state.resourceKind == HubResourceKinds.SAF_DOCUMENT) state.resourceValue = ""
+                                    state.resourceKind = kind
+                                    state.resourcePermission = false
+                                }, label = { Text(stringResource(label)) })
+                            }
+                            TextButton(onClick = selectPhoto) { Text(stringResource(R.string.hub_resource_pick_photo)) }
                         }
                         OutlinedTextField(state.createDraft, { state.createDraft = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.hub_resource_title_optional)) })
-                        OutlinedTextField(state.resourceValue, { state.resourceValue = it; state.resourcePermission = false }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.hub_resource_value)) })
+                        if (state.resourceKind == HubResourceKinds.SAF_DOCUMENT) {
+                            Text(stringResource(R.string.hub_resource_photo_selected))
+                        } else {
+                            OutlinedTextField(state.resourceValue, { state.resourceValue = it }, Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.hub_resource_value)) })
+                        }
                         Button(onClick = { scope.launch { state.createCanonical() } }, enabled = state.resourceValue.isNotBlank()) { Text(stringResource(R.string.hub_create)) }
                     } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(state.createDraft, { state.createDraft = it }, Modifier.weight(1f), label = { Text(stringResource(R.string.hub_new_entity_name)) })

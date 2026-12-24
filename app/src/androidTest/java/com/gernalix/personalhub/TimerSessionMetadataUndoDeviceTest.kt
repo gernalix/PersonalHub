@@ -22,7 +22,13 @@ import com.example.multitimetracker.persistence.SnapshotStore
 import com.example.multitimetracker.persistence.UiPrefsStore
 import com.example.multitimetracker.util.CapsuleWriteApi
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
+import com.gernalix.personalhub.core.ui.HubFeedback
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -55,6 +61,15 @@ class TimerSessionMetadataUndoDeviceTest {
         UiPrefsStore.setIgnoreShortSessions(context, false)
         val core = DefaultSessionCore(context)
         val scenario = ActivityScenario.launch<com.example.multitimetracker.MainActivity>(Intent(context, com.example.multitimetracker.MainActivity::class.java))
+        // Each edit commits once. A repeated notice for the same edit could
+        // replace an Undo action between locating its button and clicking it.
+        val offers = CopyOnWriteArrayList<String>()
+        val outcomes = CopyOnWriteArrayList<String>()
+        val observer = CoroutineScope(Dispatchers.Unconfined).launch(start = CoroutineStart.UNDISPATCHED) {
+            HubFeedback.events.collect { event ->
+                if (event.undo != null) offers.add(event.message) else outcomes.add(event.message)
+            }
+        }
         try {
             lateinit var vm: MainViewModel
             scenario.onActivity { vm = ViewModelProvider(it)[MainViewModel::class.java] }
@@ -66,7 +81,29 @@ class TimerSessionMetadataUndoDeviceTest {
                 compose.mainClock.advanceTimeByFrame()
                 ready() && compose.onAllNodes(button(title)).fetchSemanticsNodes().size == 1
             }
-            fun clickUndo(title: String) = compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            fun singleOffer(title: String) {
+                check(offers.count { it == title } == 1) { "Repeated Timer Undo offer" }
+            }
+            fun clickUndo(title: String) {
+                singleOffer(title)
+                compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+                compose.mainClock.autoAdvance = true
+            }
+            // The feedback can render before Android publishes the alarm change.
+            fun awaitAlarm(deadline: Long?) {
+                compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == deadline }
+                assertEquals(deadline, alarm.nextAlarmClock?.triggerTime)
+            }
+            fun verifyUndo(expected: SessionUi) {
+                compose.waitUntil(30_000) { core.readSessionById(expected.id) == expected }
+                compose.waitUntil(15_000) {
+                    ready() && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == expected
+                }
+                awaitAlarm(expected.expectedEndMs)
+                assertEquals(expected, core.readSessionById(expected.id))
+                assertEquals(expected, vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.single())
+                compose.mainClock.autoAdvance = false
+            }
             fun editedTransaction() = sql.query("SELECT transaction_id FROM mutation_events WHERE actor_source='timer_session_transition' AND event_type='timer.session.edited' ORDER BY rowid DESC LIMIT 1")
                 .use { check(it.moveToFirst()); it.getString(0) }
             compose.waitUntil(20_000) { ready() }
@@ -77,24 +114,25 @@ class TimerSessionMetadataUndoDeviceTest {
             val original = requireNotNull(core.readSessionById(firstId.get()))
             scenario.onActivity { vm.nowCapsule.updateSession(original.id, "Named", setOf(1)) }
             waitUndo("Updated session “Named”")
-            assertEquals(original.startMs + 600_000, alarm.nextAlarmClock?.triggerTime)
+            assertEquals("", original.title)
+            assertNull(original.expectedEndMs)
+            awaitAlarm(original.startMs + 600_000)
             clickUndo("Updated session “Named”")
-            compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
-                core.readSessionById(original.id) == original && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull()?.title == "" && alarm.nextAlarmClock == null
-            }
+            verifyUndo(original)
+            singleOffer("Updated session “Named”")
             scenario.onActivity { vm.nowCapsule.updateSession(original.id, "Renamed", setOf(1)) }
             waitUndo("Updated session “Renamed”")
             val beforeRetag = requireNotNull(core.readSessionById(original.id))
-            val deadline = alarm.nextAlarmClock?.triggerTime
+            assertEquals("Renamed", beforeRetag.title)
+            assertEquals(original.startMs + 600_000, beforeRetag.expectedEndMs)
+            awaitAlarm(beforeRetag.expectedEndMs)
             scenario.onActivity { vm.nowCapsule.updateSession(original.id, "Final", setOf(2)) }
             waitUndo("Updated session “Final”")
-            assertEquals(original.startMs + 1_200_000, alarm.nextAlarmClock?.triggerTime)
+            awaitAlarm(original.startMs + 1_200_000)
             clickUndo("Updated session “Final”")
-            compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
-                core.readSessionById(original.id) == beforeRetag && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull()?.title == "Renamed" && alarm.nextAlarmClock?.triggerTime == deadline
-            }
+            verifyUndo(beforeRetag)
+            singleOffer("Updated session “Renamed”")
+            singleOffer("Updated session “Final”")
             seed(listOf(TimeFenceRule(10, "First naming alert", TimeFenceTrigger.ON_START,
                 scope = TimeFenceScope.ONE_TIME, matchMode = TimeFenceMatchMode.OR, tagIds = emptySet())))
             scenario.onActivity { vm.reloadFromSnapshot(context) }
@@ -132,16 +170,29 @@ class TimerSessionMetadataUndoDeviceTest {
             waitUndo("Completed timed session “Silent expired”")
             assertNotNull(core.readSessionById(silentId.get())?.endMs)
             assertTrue(notifications.activeNotifications.none { it.id == silentId.get().toInt() })
+            val silentTransaction = editedTransaction()
+            check(TimerHistoryUndo.available(sql, silentTransaction)) { "Silent inverse already unavailable" }
+            val failed = context.getString(com.gernalix.personalhub.core.ui.R.string.feedback_undo_failed)
             clickUndo("Completed timed session “Silent expired”")
-            compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
-                core.readSessionById(silentId.get()) == beforeSilent && alarm.nextAlarmClock?.triggerTime == beforeSilent.expectedEndMs
+            compose.waitUntil(45_000) {
+                singleOffer("Completed timed session “Silent expired”")
+                check(failed !in outcomes) { "Timer inverse rejected" }
+                core.readSessionById(silentId.get()) == beforeSilent
             }
+            assertFalse(TimerHistoryUndo.available(sql, silentTransaction))
+            compose.waitUntil(30_000) {
+                alarm.nextAlarmClock?.triggerTime == beforeSilent.expectedEndMs
+            }
+            assertEquals(beforeSilent, core.readSessionById(silentId.get()))
             File(context.filesDir, "timer-session-metadata-proof.json").writeText(JSONObject().put("status", "PASS")
                 .put("foreground_metadata_undo_clicks", 3).put("first_naming_restored_blank_same_session", true)
                 .put("retag_restored_original_tag_and_deadline", true).put("matched_start_prompt_visible_and_not_reversible", true)
                 .put("expired_retag_closed_at_deadline", true).put("native_notification_observed", true)
                 .put("notification_api_acknowledgement_still_unconfirmed", true).put("silent_expiry_undo_restored_longer_running_timer", true).toString())
-        } finally { compose.mainClock.autoAdvance = true; scenario.close() }
+        } finally {
+            observer.cancel()
+            compose.mainClock.autoAdvance = true
+            scenario.close()
+        }
     }
 }

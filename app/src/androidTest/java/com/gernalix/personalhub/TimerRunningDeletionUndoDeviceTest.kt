@@ -59,8 +59,9 @@ class TimerRunningDeletionUndoDeviceTest {
             scenario.onActivity { vm.nowCapsule.createNewSession("Delete me", System.currentTimeMillis(), setOf(1)) { created.set(it.id) } }
             compose.waitUntil(15_000) { compose.mainClock.advanceTimeByFrame(); ready() && created.get() > 0 }
             val original = requireNotNull(core.readSessionById(created.get()))
-            val deadline = alarm.nextAlarmClock?.triggerTime
-            assertNotNull(deadline)
+            val deadline = requireNotNull(original.expectedEndMs)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == deadline }
+            assertEquals(deadline, requireNotNull(alarm.nextAlarmClock).triggerTime)
             val run = JSONObject().put("chainId", 7).put("stepIndex", 0).put("currentSessionId", original.id)
             sql.execSQL("UPDATE snapshot SET json=json_set(json,'$.activeChainRun',json(?)) WHERE id=1", arrayOf(run.toString()))
             scenario.onActivity { vm.reloadFromSnapshot(context) }
@@ -72,17 +73,23 @@ class TimerRunningDeletionUndoDeviceTest {
             assertNull(core.readSessionById(original.id))
             assertNull(SnapshotStore.load(context)?.activeChainRun)
             assertNull(vm.chainsCapsule.snapshot().activeChainRun)
+            compose.waitUntil(10_000) { alarm.nextAlarmClock == null }
             assertNull(alarm.nextAlarmClock)
             sql.query("SELECT count(*) FROM sessions").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
             assertTrue(vm.alertsCapsule.uiState.value.preFencePrompts.isEmpty())
-            compose.onNode(undo).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            compose.onNode(undo).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
+            compose.mainClock.autoAdvance = true
+            compose.waitUntil(30_000) { core.readSessionById(original.id) == original }
             compose.waitUntil(15_000) {
-                compose.mainClock.advanceTimeByFrame()
-                core.readSessionById(original.id) == original &&
-                    vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == original &&
-                    vm.chainsCapsule.snapshot().activeChainRun == ActiveChainRun(7, 0, original.id) &&
-                    SnapshotStore.load(context)?.activeChainRun == ActiveChainRun(7, 0, original.id) && alarm.nextAlarmClock?.triggerTime == deadline
+                ready() && vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.singleOrNull() == original &&
+                    vm.chainsCapsule.snapshot().activeChainRun == ActiveChainRun(7, 0, original.id)
             }
+            compose.waitUntil(15_000) { alarm.nextAlarmClock?.triggerTime == deadline }
+            assertEquals(original, core.readSessionById(original.id))
+            assertEquals(original, vm.sessionOwnerCapsule.runtimeStateValue().runningSessions.single())
+            assertEquals(ActiveChainRun(7, 0, original.id), vm.chainsCapsule.snapshot().activeChainRun)
+            assertEquals(ActiveChainRun(7, 0, original.id), SnapshotStore.load(context)?.activeChainRun)
+            assertEquals(deadline, requireNotNull(alarm.nextAlarmClock).triggerTime)
             sql.query("SELECT count(*) FROM mutation_events WHERE event_type='timer.effect.attempted'").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
             assertTrue(SnapshotStore.load(context)!!.timeFenceRules.single().isEnabled)
             File(context.filesDir, "timer-running-deletion-proof.json").writeText(JSONObject().put("status", "PASS")

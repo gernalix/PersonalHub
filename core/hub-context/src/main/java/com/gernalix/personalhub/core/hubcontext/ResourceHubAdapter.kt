@@ -4,7 +4,24 @@ import androidx.core.net.toUri
 import android.content.Context
 import com.gernalix.personalhub.contracts.database.*
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
+import com.gernalix.personalhub.core.ui.photo.selectedPhotoType
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal fun isAppLinkScheme(scheme: String?): Boolean =
+    !scheme.isNullOrBlank() && scheme.lowercase() !in setOf("content", "file", "data", "android.resource")
+
+/** Older document rows keep their identity and existing links. To attach a photo
+ * elsewhere, select it through the picker so the bytes and read grant are checked. */
+internal fun HubEntitySummary.canAddFromSearch(): Boolean {
+    if (ref.moduleId != "hub" || ref.entityKind != "resource") return true
+    return when (attributes["resource_kind"]) {
+        HubResourceKinds.SAF_DOCUMENT -> false
+        HubResourceKinds.ANDROID_URI -> isAppLinkScheme(attributes["value"]?.toUri()?.scheme)
+        else -> true
+    }
+}
 
 class ResourceHubAdapter internal constructor(
     private val context: Context,
@@ -68,8 +85,12 @@ class ResourceHubAdapter internal constructor(
         ) return null
         val uri = if (kind == HubResourceKinds.NOTE) null else runCatching { (value).toUri() }.getOrNull()
         if (kind == HubResourceKinds.WEB_URL && uri?.scheme !in setOf("http", "https")) return null
-        if (kind == HubResourceKinds.ANDROID_URI && uri?.scheme.isNullOrBlank()) return null
-        if (kind == HubResourceKinds.SAF_DOCUMENT && uri?.scheme != "content") return null
+        if (kind == HubResourceKinds.ANDROID_URI && !isAppLinkScheme(uri?.scheme)) return null
+        if (kind == HubResourceKinds.SAF_DOCUMENT) {
+            if (uri == null || uri.scheme != "content") return null
+            val photo = withContext(Dispatchers.IO) { selectedPhotoType(context.contentResolver, uri) }
+            if (photo == null) return null
+        }
         val now = System.currentTimeMillis()
         val resource = HubResource(
             UUID.randomUUID().toString(),

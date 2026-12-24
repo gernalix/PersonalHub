@@ -72,10 +72,13 @@ class BankingRenderDeviceTest {
                 )
             }
         }
-        compose.onNodeWithText("Revolut 1").assertIsDisplayed()
-        compose.onAllNodesWithText("100 EUR", substring = true).assertCountEquals(2)
-        compose.onNodeWithText("Lunar 1").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("750 DKK", substring = true).assertCountEquals(4)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(accountLabel("Revolut", "EUR")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText(accountLabel("Revolut", "EUR"))[0].assertIsDisplayed()
+        compose.onAllNodesWithText("100 ${currencyLabel("EUR")}", substring = true).assertCountEquals(2)
+        compose.onAllNodesWithText(accountLabel("Lunar", "DKK"))[0].performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("750 ${currencyLabel("DKK")}", substring = true).assertCountEquals(4)
         compose.onNodeWithText("Difference").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Synthetic shop").assertCountEquals(2)
         val screenshot = File(requireNotNull(compose.activity.getExternalFilesDir(null)), "banking-reconciliation.png")

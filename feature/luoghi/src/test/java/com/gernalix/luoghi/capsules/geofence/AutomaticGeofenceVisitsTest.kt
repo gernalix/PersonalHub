@@ -334,6 +334,93 @@ class AutomaticGeofenceVisitsTest {
         assertNull(dao.pendingGeofencePrompt())
     }
 
+    private suspend fun earlyNativeDwell(automatic: Boolean, waitForNative: Boolean = true): ArrivalState {
+        place("A")
+        check(context.getSharedPreferences("places_geofence_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("automatic_visits", automatic).putInt("dwell_minutes", 1).commit())
+        var captured: ArrivalState? = null
+        suspend fun deliver(type: PlaceGeofenceTransition, fixOffset: Long, deliveryOffset: Long) {
+            val received = start + deliveryOffset
+            PlaceGeofenceReceiver.handleDeliveredTransitions(context, listOf("A"), type, received,
+                center.copy(capturedAt = start + fixOffset), profile, defer = { ids, enteredAt, due, state ->
+                    assertNull(captured)
+                    assertEquals(listOf("A"), ids)
+                    assertEquals(start, enteredAt)
+                    assertEquals(start + 60_000L, due)
+                    assertEquals(automatic, state.automatic)
+                    captured = state
+                }) { received }
+        }
+        deliver(PlaceGeofenceTransition.ENTER, 0L, 500L)
+        deliver(PlaceGeofenceTransition.DWELL, 35_000L, 35_170L)
+        assertTrue("An early DWELL cannot create a visit", dao.listEvents().isEmpty())
+        assertNull("An early DWELL cannot offer a check-in", dao.pendingGeofencePrompt())
+        assertEquals(start, dao.activeGeofenceConfig("A")?.lastEnterAt)
+        assertTrue(manager.activeNotifications.isEmpty())
+        val state = requireNotNull(captured)
+        if (!waitForNative) return state
+        // A genuine on-time notification may reuse the ENTER fix.
+        deliver(PlaceGeofenceTransition.DWELL, 0L, 60_000L)
+        if (automatic) {
+            assertEquals("A", dao.listEvents().single().placeId)
+            assertNull(dao.pendingGeofencePrompt())
+        } else {
+            assertEquals("A", dao.pendingGeofencePrompt()?.placeUuid)
+            assertTrue(dao.listEvents().isEmpty())
+        }
+        verifyAfterDwell(state) { error("On-time DWELL already consumed the entry") }
+        return state
+    }
+
+    private suspend fun verifyAfterDwell(state: ArrivalState, offset: Long = 60_000L, fix: suspend () -> LocationSample?) {
+        PlaceGeofenceReceiver.verifyArrival(context, listOf("A"), profile, start, fix, { start + offset }, state)
+    }
+
+    @Test fun earlyNativeDwellCannotPromptBeforeTheConfiguredMinute() = runBlocking {
+        earlyNativeDwell(automatic = false)
+        Unit
+    }
+
+    @Test fun earlyNativeDwellCannotRecordABriefPassAsAVisit() = runBlocking {
+        earlyNativeDwell(automatic = true)
+        Unit
+    }
+
+    @Test fun delayedConfirmationNeedsAFreshFixAndIsOfferedOnlyOnce() = runBlocking {
+        val state = earlyNativeDwell(automatic = false, waitForNative = false)
+        verifyAfterDwell(state, 59_999L) { error("Too soon") }
+        verifyAfterDwell(state) { center.copy(capturedAt = start + 35_000L) }
+        assertNull(dao.pendingGeofencePrompt())
+        verifyAfterDwell(state) { center.copy(capturedAt = start + 60_000L) }
+        val offer = requireNotNull(dao.pendingGeofencePrompt())
+        assertEquals("A", offer.placeUuid)
+        assertTrue(dao.listEvents().isEmpty())
+        verifyAfterDwell(state) { error("Already offered") }
+        assertEquals(offer.id, dao.pendingGeofencePrompt()?.id)
+    }
+
+    @Test fun earlyNativeDwellCannotSurviveExitOrAChangedMode() = runBlocking {
+        val state = earlyNativeDwell(automatic = false, waitForNative = false)
+        val prefs = context.getSharedPreferences("places_geofence_settings", Context.MODE_PRIVATE)
+        check(prefs.edit().putBoolean("automatic_visits", true).commit())
+        verifyAfterDwell(state) { error("The question must never become an automatic check-in") }
+        check(prefs.edit().putBoolean("automatic_visits", false).commit())
+        signal(listOf("A"), PlaceGeofenceTransition.EXIT, start + 49_000, outside)
+        verifyAfterDwell(state) { error("Already left") }
+        assertNull(dao.pendingGeofencePrompt())
+        assertTrue(dao.listEvents().isEmpty())
+    }
+
+    @Test fun earlyAutomaticArrivalRevalidatesTheVisitWhenTheFixReturns() = runBlocking {
+        val state = earlyNativeDwell(automatic = true, waitForNative = false)
+        verifyAfterDwell(state) {
+            signal(listOf("A"), PlaceGeofenceTransition.EXIT, start + 59_000L, outside)
+            center.copy(capturedAt = start + 60_000L)
+        }
+        assertTrue(dao.listEvents().isEmpty())
+        assertNull(dao.pendingGeofencePrompt())
+    }
+
     @Test fun nativeDeliveryAndAppQueueTimeBothCountAgainstAutomaticArrivalFreshness() = runBlocking {
         place("A")
         val received = start + 90_000L

@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The isolated, offline test APK handles the browser fallback. No domain
+         association, account, network access or third-party package identity. -->
+    <application>
+        <activity android:name="com.gernalix.personalhub.OfflineLinkReceipt"
+            android:exported="true" android:noHistory="true" android:label="PH link test">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

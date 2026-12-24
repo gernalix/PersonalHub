@@ -9,44 +9,50 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The legacy Timer queue is still app-owned in Room; exercise its actual worker writer. */
+/** Existing Timer queues are retained by Room. No remote sync service is installed. */
 @RunWith(AndroidJUnit4::class)
 class LegacyTimerSyncPersistenceDeviceTest {
     @TableProbe("sync_meta", "sync_queue", "sync_shadow")
-    @Test fun timerSyncQueueRefreshPersistsRevisionQueueAndShadow() {
+    @Test fun legacyTimerRevisionQueueAndShadowSurviveReopen() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName == "com.gernalix.personalhub.qa")
-        val db = PersonalHubDatabase.get(context).openHelper.writableDatabase
-        val marker = "QA914263Sync${UUID.randomUUID()}"
-        val priorRevision = db.query("SELECT long_value FROM sync_meta WHERE `key`='revision'").use {
-            if (it.moveToFirst()) it.getLong(0) else null
-        }
-        val queueClass = Class.forName("com.example.multitimetracker.capsules.remotesync.RemoteSyncQueueSqlite")
-        val entityClass = Class.forName("com.example.multitimetracker.capsules.remotesync.RemoteEntity")
-        val queue = queueClass.getConstructor(Context::class.java, String::class.java).newInstance(context, "personalhub.db")
-        val payload = "{\"sync_id\":\"$marker\",\"deleted_at_ms\":null}"
-        val entity = entityClass.getConstructor(String::class.java, String::class.java, String::class.java)
-            .newInstance(marker, payload, marker)
-        fun count(table: String) = db.query("SELECT count(*) FROM $table WHERE sync_id=?", arrayOf(marker)).use {
-            it.moveToFirst(); it.getLong(0)
-        }
+        val name = "qa-timer-legacy-${UUID.randomUUID()}.db"
+        val marker = UUID.randomUUID().toString()
+        val payload = """{"sync_id":"$marker","deleted_at_ms":null}"""
         try {
-            queueClass.getMethod("refresh", List::class.java, Long::class.javaPrimitiveType).invoke(queue, listOf(entity), System.currentTimeMillis())
-            assertEquals(1L, count("sync_queue"))
-            assertEquals(1L, count("sync_shadow"))
-            db.query("SELECT long_value FROM sync_meta WHERE `key`='revision'").use {
-                assertEquals(true, it.moveToFirst())
-                assertEquals((priorRevision ?: 0L) + 1L, it.getLong(0))
+            repeat(2) { pass ->
+                val owner = PersonalHubDatabase.openTemporary(context, name)
+                try {
+                    val db = owner.openHelper.writableDatabase
+                    if (pass == 0) {
+                        db.beginTransaction()
+                        try {
+                            db.execSQL("INSERT OR REPLACE INTO sync_meta(`key`,long_value) VALUES('revision',7)")
+                            db.execSQL("INSERT INTO sync_queue(sync_id,row_json,revision,created_at_ms) VALUES(?,?,7,1)",
+                                arrayOf(marker, payload))
+                            db.execSQL("INSERT INTO sync_shadow(sync_id,fingerprint,row_json) VALUES(?,?,?)",
+                                arrayOf(marker, marker, payload))
+                            db.setTransactionSuccessful()
+                        } finally { db.endTransaction() }
+                    }
+                    db.query("SELECT long_value FROM sync_meta WHERE `key`='revision'").use {
+                        assertEquals(1, it.count)
+                        check(it.moveToFirst())
+                        assertEquals(7L, it.getLong(0))
+                    }
+                    db.query("SELECT q.revision,q.attempt_count,q.row_json,s.row_json,s.fingerprint " +
+                        "FROM sync_queue q JOIN sync_shadow s ON s.sync_id=q.sync_id WHERE q.sync_id=?",
+                        arrayOf(marker)).use {
+                        assertEquals(1, it.count)
+                        check(it.moveToFirst())
+                        assertEquals(7L, it.getLong(0))
+                        assertEquals(0, it.getInt(1))
+                        assertEquals(payload, it.getString(2))
+                        assertEquals(payload, it.getString(3))
+                        assertEquals(marker, it.getString(4))
+                    }
+                } finally { owner.close() }
             }
-            queueClass.getMethod("refresh", List::class.java, Long::class.javaPrimitiveType).invoke(queue, listOf(entity), System.currentTimeMillis())
-            assertEquals(1L, count("sync_queue"))
-        } finally {
-            db.execSQL("DELETE FROM sync_queue WHERE sync_id=?", arrayOf(marker))
-            db.execSQL("DELETE FROM sync_shadow WHERE sync_id=?", arrayOf(marker))
-            if (priorRevision == null) db.execSQL("DELETE FROM sync_meta WHERE `key`='revision'")
-            else db.execSQL("UPDATE sync_meta SET long_value=? WHERE `key`='revision'", arrayOf(priorRevision))
-            assertEquals(0L, count("sync_queue"))
-            assertEquals(0L, count("sync_shadow"))
-        }
+        } finally { context.deleteDatabase(name) }
     }
 }
