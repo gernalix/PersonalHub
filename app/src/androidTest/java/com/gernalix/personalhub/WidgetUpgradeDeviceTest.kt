@@ -168,11 +168,19 @@ class WidgetUpgradeDeviceTest {
         assertNoActions()
         // Keep T exactly as the old launcher received it. Its sibling and the other
         // providers must also work if the launcher loses its cached views and click targets.
-        for ((widget, view) in views.filterKeys { it != first }) {
-            // These cached views must survive the old process and reach package replacement.
+        // A listening host may miss a transient callback while the old app refreshes.
+        // Read back the system's cached RemoteViews through fresh host views, as
+        // a launcher reconnecting after process death would do.
+        host.stopListening()
+        for (widget in widgets.filter { it != first }) {
             manager.updateAppWidget(widget.id, blankViews(widget))
-            awaitView("blank ${widget.key}") {
-                view.findViewById<TextView>(widget.label)?.text?.isEmpty() == true
+        }
+        val cached = boundViews()
+        awaitConfigured(cached.filterKeys { it == first })
+        for ((widget, view) in cached.filterKeys { it != first }) {
+            awaitView("blank cached ${widget.key}") {
+                view.findViewById<TextView>(widget.label)?.text?.isEmpty() == true &&
+                    view.findViewById<View>(widget.root)?.hasOnClickListeners() == false
             }
         }
         checkpoint("Kept T intact and invalidated the remaining cached views")
