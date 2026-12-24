@@ -128,8 +128,8 @@ safety:
     Android database. Use generated fixtures for verification.
   - Preserve existing device data; APK installation does not migrate the database.
   - Keep feature implementation private behind capsule APIs and shared contracts.
-  - No final APK is requested by capsule metadata maintenance; preserve NV and all
-    device/notification/release gates.
+  - Increase NV by one per new version integrated into main, even without an APK.
+    Preserve the verified version across builds and keep all delivery gates.
   risky_operations:
   - Schema-incompatible installation requires an externally validated database migration
     and rollback copy.
@@ -154,7 +154,7 @@ references:
   megavault: ~/MegaVault/megavault.sqlite
   c2: https://github.com/gernalix/codex-roadmap/blob/main/docs/project-capsule/README.md
 freshness:
-  reviewed_commit: b9b6fcd059052bb844f156d07aa134574870a2dd
+  reviewed_commit: 04ee8b7a327a85f85a8d92af209f9ce072b55dea
   watch_paths:
   - app
   - contracts
