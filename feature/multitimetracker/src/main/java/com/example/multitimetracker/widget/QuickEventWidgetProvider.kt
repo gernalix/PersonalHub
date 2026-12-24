@@ -2,28 +2,19 @@ package com.example.multitimetracker.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
+import com.example.multitimetracker.MainActivity
 import com.example.multitimetracker.R
 import com.example.multitimetracker.core.quickevent.DefaultQuickEventCore
 import com.example.multitimetracker.core.quickevent.QuickEventTarget
+import com.gernalix.personalhub.core.database.ProfileWidgetProvider
 
-class QuickEventWidgetProvider : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in setOf(AppWidgetManager.ACTION_APPWIDGET_UPDATE, AppWidgetManager.ACTION_APPWIDGET_DELETED)) {
-            val pendingResult = goAsync()
-            Thread {
-                try {
-                    super.onReceive(context.applicationContext, intent)
-                } finally {
-                    pendingResult.finish()
-                }
-            }.start()
-            return
-        }
-        super.onReceive(context, intent)
+class QuickEventWidgetProvider : ProfileWidgetProvider() {
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        QuickEventWidgetPrefs.restore(context, oldWidgetIds, newWidgetIds)
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -35,6 +26,9 @@ class QuickEventWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        internal const val ACTION_EVENTS_CHANGED = "com.example.multitimetracker.ACTION_EVENTS_CHANGED"
+
+        @Synchronized
         fun updateWidgets(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
             appWidgetIds.forEach { appWidgetId ->
                 manager.updateAppWidget(appWidgetId, buildViews(context, appWidgetId))
@@ -43,10 +37,26 @@ class QuickEventWidgetProvider : AppWidgetProvider() {
 
         fun updateOne(context: Context, appWidgetId: Int) {
             val manager = AppWidgetManager.getInstance(context)
-            manager.updateAppWidget(appWidgetId, buildViews(context.applicationContext, appWidgetId))
+            updateWidgets(context.applicationContext, manager, intArrayOf(appWidgetId))
         }
 
-        private fun buildViews(context: Context, appWidgetId: Int): RemoteViews {
+        private fun buildViews(context: Context, appWidgetId: Int): RemoteViews = try {
+            configuredViews(context, appWidgetId)
+        } catch (failure: Exception) {
+            Log.w("QuickEventWidget", "Widget needs recovery: ${failure.javaClass.simpleName}")
+            // A transient failure must never replace a saved target with a new selection.
+            RemoteViews(context.packageName, R.layout.widget_quick_event).apply {
+                val label = context.getString(R.string.widget_quick_event_refresh)
+                setTextViewText(R.id.widgetQuickEventLabel, label)
+                setContentDescription(R.id.widgetQuickEventLabel, label)
+                setOnClickPendingIntent(R.id.widgetQuickEventRoot, PendingIntent.getActivity(
+                    context, appWidgetId, Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ))
+            }
+        }
+
+        private fun configuredViews(context: Context, appWidgetId: Int): RemoteViews {
             val target = QuickEventWidgetPrefs.read(context, appWidgetId)
             val resolvedLabel = target?.let { labelFor(context, it) }
             val unavailable = target != null && resolvedLabel == null

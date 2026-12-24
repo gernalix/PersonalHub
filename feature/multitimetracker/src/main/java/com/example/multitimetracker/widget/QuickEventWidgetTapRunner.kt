@@ -6,6 +6,7 @@ import com.example.multitimetracker.core.quickevent.QuickEventExecutionResult
 import com.example.multitimetracker.core.quickevent.QuickEventExecutor
 import com.example.multitimetracker.core.quickevent.QuickEventTarget
 import com.gernalix.personalhub.core.database.DatabaseGate
+import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import org.json.JSONObject
 
 sealed class QuickEventWidgetTapResult {
@@ -26,6 +27,8 @@ class QuickEventWidgetTapRunner(
             // A widget binding and the mutations it authorizes belong to the same active database.
             val target = QuickEventWidgetPrefs.read(context, appWidgetId)
                 ?: return@access QuickEventWidgetTapResult.NotConfigured
+            // A nested write could still be rolled back after we returned a success toast.
+            check(!PersonalHubDatabase.get(context).openHelper.writableDatabase.inTransaction())
             run(target)
         }
     } catch (_: Exception) {

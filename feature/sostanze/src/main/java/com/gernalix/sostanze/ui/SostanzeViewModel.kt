@@ -85,7 +85,6 @@ data class SostanzeUiState(
     val doseStates: List<DoseButtonState> = emptyList(),
     val stockRows: List<StockUi> = emptyList(),
     val prescriptions: List<PrescriptionUi> = emptyList(),
-    val history: List<HistoryUi> = emptyList(),
     val macros: List<MacroUi> = emptyList(),
     val interactionRules: List<InteractionRuleEntity> = emptyList(),
     val interactionTargets: List<InteractionTargetEntity> = emptyList(),
@@ -133,8 +132,7 @@ class SostanzeViewModel(application: Application) : AndroidViewModel(application
         val targetsByRule = snapshot.interactionTargets.groupBy { it.ruleId }
         val rules = snapshot.interactionRules.map { it.toPlan(targetsByRule[it.id].orEmpty()) }
         val zone = ZoneId.systemDefault()
-        // The recent list is for browsing. Dose state must also include older intakes
-        // within the active interval, even when those rows no longer fit the list.
+        // Dose state uses the complete active interval regardless of history pagination.
         val intakes = repository.intakesForDoseState(now, zone, SostanzeEngine.interactionLookbackMs(rules))
         val doseStates = plans
             .map { plan -> SostanzeEngine.doseState(plan, intakes, rules, plans, now, zone) }
@@ -163,15 +161,6 @@ class SostanzeViewModel(application: Application) : AndroidViewModel(application
                 costAmount = detail.costAmount,
             )
         }
-        val history = snapshot.intakes
-            .sortedByDescending { it.timestampMs }
-            .mapNotNull { intake ->
-                val substance = substanceById[intake.substanceId] ?: return@mapNotNull null
-                HistoryUi(
-                    intake = intake,
-                    substanceName = substance.name,
-                )
-            }
         val macros = snapshot.macros.map { macro ->
             MacroUi(
                 macro = macro,
@@ -185,7 +174,6 @@ class SostanzeViewModel(application: Application) : AndroidViewModel(application
             doseStates = doseStates,
             stockRows = stockRows,
             prescriptions = prescriptions,
-            history = history,
             macros = macros,
             interactionRules = snapshot.interactionRules,
             interactionTargets = snapshot.interactionTargets,
@@ -463,9 +451,7 @@ class SostanzeViewModel(application: Application) : AndroidViewModel(application
             forever = true,
         )
 
-    fun historyFor(substanceId: Long, state: SostanzeUiState = uiState.value): List<HistoryUi> {
-        return state.history.filter { it.substanceId == substanceId }.sortedByDescending { it.timestampMs }
-    }
+    internal fun observeIntakes(substanceId: Long, limit: Int) = repository.observeIntakes(substanceId, limit)
 
     private fun sectionOrder(section: DoseSection): Int = when (section) {
         DoseSection.DUE_TODAY -> 0

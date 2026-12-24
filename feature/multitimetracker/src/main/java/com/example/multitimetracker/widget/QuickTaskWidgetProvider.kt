@@ -3,13 +3,13 @@ package com.example.multitimetracker.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import com.example.multitimetracker.R
+import com.gernalix.personalhub.core.database.ProfileWidgetProvider
 
-class QuickSessionWidgetProvider : AppWidgetProvider() {
+class QuickSessionWidgetProvider : ProfileWidgetProvider() {
 
     companion object {
         // Dynamic receiver inside the app uses this to refresh UI when the widget writes a new snapshot.
@@ -29,6 +29,7 @@ class QuickSessionWidgetProvider : AppWidgetProvider() {
             )
         }
 
+        @Synchronized
         private fun updateAllWidgets(
             context: Context,
             appWidgetManager: AppWidgetManager,
@@ -37,6 +38,7 @@ class QuickSessionWidgetProvider : AppWidgetProvider() {
             appWidgetIds.forEach { appWidgetId ->
                 QuickSessionWidgetPrefs.register(context, appWidgetId)
                 val rv = RemoteViews(context.packageName, R.layout.widget_quick_task)
+                rv.setTextViewText(R.id.widgetLabel, context.getString(R.string.widget_quick_task_symbol))
                 rv.setOnClickPendingIntent(R.id.widgetRoot, buildClickIntent(context, appWidgetId))
                 appWidgetManager.updateAppWidget(appWidgetId, rv)
             }
@@ -44,15 +46,8 @@ class QuickSessionWidgetProvider : AppWidgetProvider() {
 
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in setOf(AppWidgetManager.ACTION_APPWIDGET_UPDATE, AppWidgetManager.ACTION_APPWIDGET_DELETED)) {
-            val pending = goAsync()
-            Thread {
-                try { super.onReceive(context.applicationContext, intent) } finally { pending.finish() }
-            }.start()
-        } else {
-            super.onReceive(context, intent)
-        }
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        QuickSessionWidgetPrefs.restore(context, oldWidgetIds, newWidgetIds)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -66,6 +61,4 @@ class QuickSessionWidgetProvider : AppWidgetProvider() {
     ) {
         updateAllWidgets(context, appWidgetManager, appWidgetIds)
     }
-
-    // No onReceive logic needed: click is handled by QuickSessionWidgetClickActivity.
 }

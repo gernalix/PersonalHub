@@ -1,6 +1,7 @@
 package com.gernalix.personalhub.core.database
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.gernalix.personalhub.core.database.capsules.backup.ProfileBackupSnapshot
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +35,24 @@ class WidgetBackupBindings(context: Context, kind: String) {
     }
 
     fun delete(ids: IntArray) = recordLauncherChange(ids, intArrayOf())
+
+    /** Legacy target keys still use the launcher's original IDs, even for an unopened profile. */
+    fun deleteWithLegacyTargets(ids: IntArray, legacy: SharedPreferences, targetPrefix: String) = DatabaseGate.access {
+        // For a restore 1 -> 2, 2 -> 3, deleting 2 must only erase the source of 1 -> 2.
+        // Replay the same journal before recording the deletion, using each old ID as its value.
+        val original = legacy.all.keys.mapNotNull { name ->
+            if (!name.startsWith(targetPrefix)) return@mapNotNull null
+            name.removePrefix(targetPrefix).toIntOrNull()?.let { key(it) to it.toString() }
+        }.toMap()
+        val sources = replayChanges(original, launcherChanges())
+        delete(ids)
+        val editor = legacy.edit()
+        ids.forEach { id ->
+            val source = sources[key(id)] as? String ?: return@forEach
+            editor.remove("$targetPrefix$source").remove("profile_$source")
+        }
+        check(editor.commit())
+    }
 
     fun remap(oldIds: IntArray, newIds: IntArray) {
         if (oldIds.size == newIds.size && !oldIds.contentEquals(newIds)) recordLauncherChange(oldIds, newIds)

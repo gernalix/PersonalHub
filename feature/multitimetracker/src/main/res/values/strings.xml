@@ -377,6 +377,8 @@
     <string name="widget_quick_event_empty">No event buttons are available.</string>
     <string name="widget_quick_event_no_results">No matching event buttons.</string>
     <string name="widget_quick_event_configure">Choose event</string>
+    <string name="widget_quick_event_refresh">Open PersonalHub to refresh</string>
+    <string name="widget_quick_event_unconfirmed">Could not confirm the event. Check Events before trying again.</string>
     <string name="widget_quick_event_unavailable">Event unavailable. Reconfigure widget.</string>
     <string name="widget_quick_event_untitled">Untitled event</string>
     <string name="diagnostics_compare_tag_totals">Diagnostics: compare tag totals</string>

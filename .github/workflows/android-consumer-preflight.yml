@@ -55,6 +55,14 @@ jobs:
           if [[ -n "$FORBID" ]]; then
             /usr/bin/python3 tools/android_consumer_preflight.py gate --forbid="$FORBID"
           fi
+      - name: Check widget lifecycle and persistence consumers
+        run: |
+          /usr/bin/python3 tools/android_consumer_preflight.py scan \
+            --symbol=ProfileWidgetProvider --symbol=refreshBoundWidgets --symbol=restoreWidgets --symbol=deleteWithLegacyTargets \
+            --symbol=SubstancesWidgetsRuntime --symbol=QuickEventWidgetTapRunner --symbol=writeQuickEventEntries \
+            --symbol=SostanzeSnapshot --symbol=SostanzeUiState --symbol=observeIntakes --symbol=recordWidgetIntake
+          /usr/bin/python3 tools/android_consumer_preflight.py gate \
+            --forbid=SubstancesWidgetsRuntime.install --forbid=historyFor
       - name: Guard against retired Places import and catalog consumers
         run: |
           /usr/bin/python3 tools/android_consumer_preflight.py scan \

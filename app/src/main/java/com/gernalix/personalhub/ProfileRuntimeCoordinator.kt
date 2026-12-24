@@ -23,7 +23,7 @@ object ProfileRuntimeCoordinator {
     suspend fun restoreActiveProfile(context: Context) {
         val alertsRestored = AlertRuntime.restore(context)
         PlacesProfileRuntime.restoreActiveProfile(context)
-        com.gernalix.sostanze.hub.SubstancesWidgetsRuntime.restoreActiveProfile(context)
+        WidgetRuntime.restoreActiveProfile(context)
         com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings.refreshEnabled(context)
         WorkflowyShareActivity.syncEnabled(context)
         com.gernalix.personalhub.workflowydays.WorkflowyDaysSync.ensureScheduled(context)

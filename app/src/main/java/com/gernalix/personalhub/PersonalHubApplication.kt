@@ -132,7 +132,7 @@ class PersonalHubApplication : Application(), Configuration.Provider {
         traceStartup("PH.hubRuntimeInit") { initializeHubContextRuntime(this) }
         AppUpdateTracker.install(this)
         HubActivityFeedback.install(this)
-        com.gernalix.sostanze.hub.SubstancesWidgetsRuntime.install(this)
+        WidgetRuntime.install(this)
         com.gernalix.sostanze.hub.SubstancesBackupSettings.installNotificationUpdates(this)
         com.gernalix.personalhub.core.ui.ModuleNavigationUi.destinations =
             com.gernalix.personalhub.capsules.shortcuts.HubModule.entries.map { module ->

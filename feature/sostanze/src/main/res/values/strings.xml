@@ -33,6 +33,7 @@
     <string name="history_for">History: %1$s</string>
     <string name="manage_intakes">Manage intakes</string>
     <string name="manage_intakes_for">Manage intakes: %1$s</string>
+    <string name="load_more_intakes">Load older intakes</string>
     <string name="close">Close</string>
     <string name="daily_consumption">Average use: %1$s %2$s/day</string>
     <string name="covered_days">Covered days: %1$s</string>
@@ -108,7 +109,7 @@
     <string name="widget_substances_configure">Choose substance</string>
     <string name="widget_substances_unavailable">Substance unavailable. Reconfigure widget.</string>
     <string name="widget_substances_untitled">Untitled substance</string>
-    <string name="widget_substances_write_failed">Could not save intake.</string>
+    <string name="widget_substances_write_failed">Could not confirm the intake. Check History before trying again.</string>
     <string name="widget_substances_configure_failed">Could not configure the widget. Try again.</string>
     <string name="widget_substances_refresh" translatable="false">Open PersonalHub to refresh</string>
     <string name="export_status_failed">Export failed: %1$s</string>

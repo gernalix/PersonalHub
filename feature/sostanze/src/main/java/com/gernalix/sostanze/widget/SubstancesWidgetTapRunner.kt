@@ -3,6 +3,7 @@ package com.gernalix.sostanze.widget
 import android.util.Log
 import com.gernalix.sostanze.data.IntakeOutcome
 import com.gernalix.sostanze.data.SostanzeRepository
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 sealed class SubstancesWidgetTapResult {
@@ -17,11 +18,13 @@ class SubstancesWidgetTapRunner(
 ) {
     suspend fun run(substanceId: Long): SubstancesWidgetTapResult {
         val result = try {
-            val substance = repository.substanceById(substanceId)
-                ?.takeIf { !it.archived }
-                ?: return SubstancesWidgetTapResult.Unavailable
-            when (val outcome = repository.recordIntake(substanceId)) {
-                is IntakeOutcome.Recorded -> SubstancesWidgetTapResult.Recorded(substance.name, outcome.id)
+            val tapId = UUID.randomUUID().toString()
+            when (val outcome = repository.recordWidgetIntake(substanceId, tapId)) {
+                is IntakeOutcome.Recorded -> {
+                    // Resolve feedback only from a new read after the outer transaction committed.
+                    val title = checkNotNull(repository.widgetIntakeTitle(outcome.id, substanceId, tapId))
+                    SubstancesWidgetTapResult.Recorded(title, outcome.id)
+                }
                 IntakeOutcome.Archived,
                 IntakeOutcome.NotFound -> SubstancesWidgetTapResult.Unavailable
                 else -> SubstancesWidgetTapResult.Failed

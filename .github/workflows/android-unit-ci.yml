@@ -68,6 +68,20 @@ jobs:
           from pathlib import Path
 
           total = failed = skipped = 0
+          # A skip, an excluded suite or a missing report must not count as widget coverage.
+          widget_checks = {
+              "com.example.multitimetracker.widget.QuickEventWidgetTapRunnerTest#legacyWidgetOnlyShowsAddedForACommittedEventThatSurvivesReopening",
+              "com.example.multitimetracker.core.quickevent.QuickEventExecutorTest#hidingTheFirstEntryDuringTheSecondInsertRollsBackBoth",
+              "com.example.multitimetracker.widget.QuickSessionRunnerTest#positiveIdWithoutASessionDoesNotEmitSuccessFeedback",
+              "com.example.multitimetracker.widget.TimerWidgetRecoveryTest#sessionOwnerSurvivesUpdateDuplicateRestoreAndDelayedProfileMigration",
+              "com.example.multitimetracker.widget.TimerWidgetRecoveryTest#deletingARestoredWidgetKeepsAnUnopenedProfilesLegacyMacro",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#ignoredIntakeCannotConsumeStockOrReportSuccess",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#missingHistoryRollsBackTheDoseStockAndPrescriptionBeforeFeedback",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#nestedWidgetTapCannotPromiseAnUncommittedIntake",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#widgetIntakeRemainsVisibleBeyondFiveHundredUnrelatedIntakes",
+              "com.gernalix.sostanze.widget.SubstancesWidgetRecoveryTest#deletingOneOverlappingIdPreservesTheOtherProfilesOriginalSubstance",
+          }
+          pending = widget_checks.copy()
           reports = list(Path(".").glob("**/build/test-results/testDebugUnitTest/TEST-*.xml"))
           for report in reports:
               for case in ET.parse(report).iter("testcase"):
@@ -76,13 +90,20 @@ jobs:
                       failed += 1
                   elif case.find("skipped") is not None:
                       skipped += 1
+                  else:
+                      pending.discard(f"{case.get('classname')}#{case.get('name')}")
           passed = total - failed - skipped
           counts = f"{len(reports)} reports, {passed} passed, {failed} failed, {skipped} skipped"
           print(f"Android unit tests: {counts}")
+          widget_counts = f"{len(widget_checks - pending)} of {len(widget_checks)} required widget regressions passed"
+          print(widget_counts)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               print("### JVM and Robolectric\n", file=summary)
               print(counts, file=summary)
+              print("\n" + widget_counts, file=summary)
               print("\nOnly tests with a generated report are counted. A failed build can leave partial results.", file=summary)
+          if pending:
+              raise SystemExit("Missing successful widget checks: " + ", ".join(sorted(pending)))
           if failed or not passed:
               raise SystemExit("Failed tests or no passing Android tests")
           PY

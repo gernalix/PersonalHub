@@ -49,6 +49,24 @@ class ActionsPolicyTests(unittest.TestCase):
         self.assertEqual((['managed-cli'],), child.call_args.args)
         self.assertEqual({'GH_PROMPT_DISABLED': '1'}, child.call_args.kwargs['env'])
 
+    def test_both_in_place_widget_upgrade_paths_are_required(self):
+        import yaml
+        self.name = "android-instrumentation-ci"
+        path = f".github/workflows/{self.name}.yml"
+        jobs = yaml.load((checks.ROOT / path).read_text(), Loader=yaml.BaseLoader)["jobs"]
+        run = dict(self.run, path=path)
+        expected = ["instrumentation", "widget-upgrade", "widget-retained"]
+        complete = [dict(self.jobs[0], name=name) for name in expected]
+        self.jobs = complete
+        self.assertEqual(0, self.verify(run))
+        for route in expected[1:]:
+            with self.subTest(route=route):
+                self.assertEqual(route, jobs[route]["env"]["WIDGET_ROUTE"])
+                self.jobs = [job for job in complete if job["name"] != route]
+                self.assertEqual(1, self.verify(run))
+                self.jobs = [dict(job, conclusion="skipped") if job["name"] == route else job for job in complete]
+                self.assertEqual(1, self.verify(run))
+
     def test_exact_attempt_only(self):
         self.assertEqual(0, self.verify(self.run))
         self.assertEqual(1, self.verify())

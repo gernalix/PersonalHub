@@ -4,6 +4,8 @@ import android.content.Context
 import com.gernalix.personalhub.core.database.capsules.backup.ProfileBackupSnapshot
 import com.example.multitimetracker.perf.StartupPerfTrace
 import com.example.multitimetracker.persistence.LegacyTagSessionRepair
+import com.example.multitimetracker.widget.QuickEventWidgetProvider
+import com.example.multitimetracker.widget.QuickSessionWidgetProvider
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -16,6 +18,11 @@ object TimerStartupApi {
     fun awaitFirstUsableScreen(): Boolean = firstUsableScreen.await(15, TimeUnit.SECONDS)
 
     fun signalFirstUsableScreen() = firstUsableScreen.countDown()
+
+    fun restoreWidgets(context: Context) {
+        QuickEventWidgetProvider().refreshBoundWidgets(context)
+        QuickSessionWidgetProvider().refreshBoundWidgets(context)
+    }
 
     fun migrateBackupSettings(context: Context) {
         com.example.multitimetracker.RandomTimerStore.migrateForBackup(context)

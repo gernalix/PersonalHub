@@ -129,6 +129,14 @@ original launcher ID on the same installation. A new installation must configure
 launcher IDs. Credentials, Android grants, the WorkManager database, diagnostics and derived
 caches remain device-local. Workflowy integration configuration stays outside this backup.
 
+An in-place update must preserve every existing home-screen widget. Keep the provider component
+names and the installation and profile binding keys stable. `ProfileWidgetProvider` refreshes
+the launcher's existing IDs on package replacement and boot. It processes launcher ID remaps
+before updating the new IDs. `WidgetRuntime` retries on foreground and profile handoff. Refresh
+must never execute an action. Each widget confirms a tap only after it can read the matching
+committed data. The [upgrade check](../README.md#widget-upgrades) exercises the installed
+providers across consecutive versions.
+
 Import copies the selection to staging and verifies the SQLite header/version, complete table/column/PK/FK schema, required indexes, allowed dirty triggers, quick check, foreign key check and photo SHA-256. The writer gate drains active transactions, checkpoints WAL, saves a durable pre-import copy, closes Room, replaces the file by atomic rename, clears old sidecars and verifies reopening. A journal permits automatic rollback after interruption. A separate foreground relay process restarts the application graph after success. Old writers remain suspended until that restart.
 
 The pending journal points to the only rollback copy that must survive an interrupted import. Startup recovery uses it before deleting the journal, then removes it and any older unreferenced `personalhub-pre-import-*.db` files. A completed import likewise removes its verified, now-unused copy. Cleanup never removes a copy while a valid pending journal names it.

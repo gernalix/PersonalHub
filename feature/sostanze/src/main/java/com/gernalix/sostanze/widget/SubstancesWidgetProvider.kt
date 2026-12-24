@@ -2,42 +2,15 @@ package com.gernalix.sostanze.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import android.content.ComponentName
 import android.widget.RemoteViews
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
+import com.gernalix.personalhub.core.database.ProfileWidgetProvider
 import com.gernalix.sostanze.R
 import kotlinx.coroutines.runBlocking
 
-class SubstancesWidgetProvider : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in setOf(
-                AppWidgetManager.ACTION_APPWIDGET_UPDATE,
-                AppWidgetManager.ACTION_APPWIDGET_RESTORED,
-                AppWidgetManager.ACTION_APPWIDGET_DELETED,
-                Intent.ACTION_BOOT_COMPLETED,
-                Intent.ACTION_MY_PACKAGE_REPLACED,
-            )) {
-            val pendingResult = goAsync()
-            Thread {
-                try {
-                    if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-                        intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-                        updateAll(context.applicationContext)
-                    } else {
-                        super.onReceive(context.applicationContext, intent)
-                    }
-                } finally {
-                    pendingResult.finish()
-                }
-            }.start()
-            return
-        }
-        super.onReceive(context, intent)
-    }
-
+class SubstancesWidgetProvider : ProfileWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         updateWidgets(context.applicationContext, manager, appWidgetIds)
     }
@@ -53,9 +26,7 @@ class SubstancesWidgetProvider : AppWidgetProvider() {
 
     companion object {
         fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, SubstancesWidgetProvider::class.java))
-            updateWidgets(context.applicationContext, manager, ids)
+            SubstancesWidgetProvider().refreshBoundWidgets(context)
         }
 
         @Synchronized

@@ -28,7 +28,7 @@ All code verification runs on [GitHub Actions](https://github.com/gernalix/Perso
 | [Public dependency graph](.github/workflows/dependency-graph.yml) | Gradle classpaths and proposed public constraints, each bound to its commit and input digest |
 | [Perfetto](.github/workflows/perfetto.yml) | Trace processor and Python packages using a synthetic trace |
 | [Android tests and lint](.github/workflows/android-unit-ci.yml) | JVM and Robolectric tests across the app and libraries, a summary of passes, failures and skips, the full Gradle check and Android lint |
-| [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | QA packages on a disposable Android 15 emulator, including search, history, widgets and persistence |
+| [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | Search, history, persistence and [widget upgrades](#widget-upgrades) from the previous and oldest public releases on Android 15 |
 | [Unsigned Play checks](.github/workflows/play-store-preflight.yml) | Listing assets, Play lint, merged manifest, unsigned bundle and native-library alignment |
 
 The workflow tags resolve to the exact commit SHAs in [actions.lock](.github/workflows/actions.lock). To update a dependency, review its release, run `gh actions-lock`, inspect the resolved commits and require the hosted source and workflow checks. The repository also restricts allowed actions to reviewed SHAs. The Python wheel lists under `.github/ci/` target CPython 3.12 on Ubuntu x86-64. Review the versions and SHA-256 hashes before updating them.
@@ -40,6 +40,36 @@ Before integrating, read the results from a clean checkout with Git and GitHub C
 For targeted Kotlin API reviews, the tooling workflow accepts optional public `symbol` and `forbid` literals. The hosted tooling suite checks the project capsule against a synthetic registry and exercises the PH delivery command with a mock transport. Private provider software and real delivery stay outside CI.
 
 Device-specific behavior still needs separate verification on the intended hardware. Distribution signing, personal backups and delivery remain private.
+
+## Widget upgrades
+
+Every push to `main` or `task/**` runs two required jobs on separate Android 15 emulators.
+The [build script](tools/build_ci_widget_upgrade.sh) follows first-parent changes to `NV.txt`.
+It checks the package IDs and version codes and fails on missing history or a gap at the latest release.
+
+| Job | Installations on the same emulator |
+| --- | --- |
+| `widget-upgrade` | Previous release → candidate |
+| `widget-retained` | Oldest public release → previous release → candidate |
+
+With just two releases in Git, the second path uses the published current release as its intermediate step.
+The job summary identifies every source commit. A release supplies its own widget setup test. Older snapshots
+that predate the test receive only its first released instrumentation source, leaving the app code unchanged.
+
+[The device test](app/src/androidTest/java/com/gernalix/personalhub/WidgetUpgradeDeviceTest.kt) binds two
+Substances actions, a Timer event, a macro and a Quick session to an Android widget host. It uses the old
+app's configuration screens and keeps the substance `T` widget intact. It clears the other cached labels
+and click targets to exercise recovery. Each [in-place upgrade](tools/run_ci_instrumentation.sh) preserves
+app data and widget IDs. No widget is added or configured again. A new provider requires a new fixture.
+
+Before launching the new app's UI, the test checks the original bindings, labels and click targets.
+It then taps the widgets. A refused intake or a missing History event must produce a failure message
+and leave stock unchanged. A successful `T added` must match one 2 mg intake on screen in History,
+Substances History and Manage intakes. The test rechecks saved data and all three views after restarting
+the process and verifies that foreground recovery repairs blank widgets without repeating their actions.
+
+The [unit workflow](.github/workflows/android-unit-ci.yml) also requires passing reports for the widget
+regressions covering feedback, rollback and profile ownership. A skipped or missing case blocks integration.
 
 ## Source history
 

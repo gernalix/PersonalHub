@@ -11,6 +11,147 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CiAppInstrumentationTests(unittest.TestCase):
+    def test_widget_baseline_is_the_previous_release_not_its_last_development_commit(self):
+        source = (ROOT / "tools/build_ci_widget_upgrade.sh").read_text()
+        select = re.search(r"(?ms)^widget_releases\(\) \{\n.*?^\}", source)[0]
+        with tempfile.TemporaryDirectory() as work:
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=work, text=True, timeout=10).strip()
+
+            def commit(version):
+                Path(work, "NV.txt").write_text(f"{version}\n")
+                git("add", "NV.txt")
+                git("commit", "-qm", "Synthetic release", "--allow-empty")
+                return git("rev-parse", "HEAD")
+
+            def baseline(route="widget-upgrade"):
+                return subprocess.run(["bash", "-c", "set -euo pipefail\n" + select + "\nwidget_releases " + route],
+                                      cwd=work, capture_output=True, text=True, timeout=10)
+
+            git("init", "--quiet")
+            git("config", "user.name", "Fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            first = commit(42)
+            self.assertNotEqual(0, baseline().returncode)
+            commit(42)
+            second = commit(43)
+            commit(43)
+            self.assertEqual(first, baseline().stdout.strip())
+            self.assertEqual([first, second], baseline("widget-retained").stdout.split())
+            third = commit(44)
+            self.assertEqual(second, baseline().stdout.strip())
+            self.assertEqual([first, second], baseline("widget-retained").stdout.split())
+            commit(45)
+            self.assertEqual(third, baseline().stdout.strip())
+            self.assertEqual([first, third], baseline("widget-retained").stdout.split())
+            self.assertNotEqual(0, baseline("unknown").returncode)
+            commit(47)
+            self.assertNotEqual(0, baseline().returncode)
+            self.assertNotEqual(0, baseline("widget-retained").returncode)
+            commit(46)
+            self.assertNotEqual(0, baseline().returncode)
+
+    def test_widget_setup_is_frozen_at_first_release_and_missing_later_fixtures_fail(self):
+        source = (ROOT / "tools/build_ci_widget_upgrade.sh").read_text()
+        supply = re.search(r"(?ms)^supply_early_fixture\(\) \{\n.*?^\}", source)[0]
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            old = root / "old"
+            old.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=work, text=True, timeout=10).strip()
+
+            def release(nv, fixture):
+                (root / "NV.txt").write_text(str(nv))
+                if fixture:
+                    (root / "test.kt").write_text(fixture)
+                else:
+                    (root / "test.kt").unlink(missing_ok=True)
+                git("add", "NV.txt")
+                if fixture:
+                    git("add", "test.kt")
+                git("commit", "-qam", "Synthetic release")
+                return git("rev-parse", "HEAD")
+
+            def prepare(baseline):
+                return subprocess.run(["bash", "-c", "set -euo pipefail\n" + supply +
+                                       '\nsupply_early_fixture "$1" old test.kt', "bash", baseline],
+                                      cwd=work, capture_output=True, text=True, timeout=10)
+
+            git("init", "--quiet")
+            git("config", "user.name", "Fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            early = release(41, None)
+            release(42, "first")
+            missing = release(43, None)
+            release(44, "current")
+            self.assertEqual(0, prepare(early).returncode)
+            self.assertEqual("first", (old / "test.kt").read_text())
+            (old / "test.kt").write_text("original")
+            self.assertEqual(0, prepare(early).returncode)
+            self.assertEqual("original", (old / "test.kt").read_text())
+            (old / "test.kt").unlink()
+            self.assertNotEqual(0, prepare(missing).returncode)
+
+    def test_widget_upgrade_is_in_place_and_stops_before_readback_on_failure(self):
+        source = (ROOT / "tools/run_ci_instrumentation.sh").read_text()
+        function = re.search(r"(?ms)^run_widget_upgrade\(\) \{\n.*?^\}", source)[0]
+        script = """set -euo pipefail
+adb() {
+    if [[ "$3" == shell && "$4" == pm ]]; then printf '%s' "$present"; else echo "adb $*"; fi
+}
+wait_for_broadcast_idle() { echo "idle $1"; }
+prepare_qa_compilation() { true; }
+assert_clean_boot() { true; }
+run_app_test() { echo "$*"; [[ "$1" != *"#$fail_at" ]]; }
+""" + function + "\nrun_widget_upgrade\n"
+        with tempfile.TemporaryDirectory() as work:
+            (Path(work) / "widget-previous").mkdir()
+            (Path(work) / "widget-previous/NV.txt").write_text("48\n")
+            for hosted, serial, present, fail_at, route in [
+                ("github-hosted", "emulator-test", "", "none", "widget-upgrade"),
+                ("github-hosted", "emulator-test", "", "none", "widget-retained"),
+                ("github-hosted", "emulator-test", "", "bindOnPreviousVersion", "widget-retained"),
+                ("github-hosted", "emulator-test", "", "existingWidgetsWorkAfterUpgrade", "widget-upgrade"),
+                ("self-hosted", "emulator-test", "", "none", "widget-upgrade"),
+                ("github-hosted", "physical", "", "none", "widget-upgrade"),
+                ("github-hosted", "emulator-test", "package:com.gernalix.personalhub.qa", "none", "widget-upgrade"),
+            ]:
+                with self.subTest(serial=serial, host=hosted, present=present, fail=fail_at):
+                    result = subprocess.run(
+                        ["bash", "-c", script], cwd=work, timeout=10, text=True, capture_output=True,
+                        env=dict(os.environ, GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT=hosted, serial=serial, WIDGET_ROUTE=route,
+                                 RUNNER_TEMP=work, GITHUB_STEP_SUMMARY=work + "/summary", present=present, fail_at=fail_at),
+                    )
+                    if hosted != "github-hosted" or serial == "physical" or present:
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertEqual("", result.stdout)
+                        continue
+                    self.assertNotIn("uninstall", result.stdout)
+                    self.assertNotIn("pm clear", result.stdout)
+                    self.assertIn("install " + work + "/widget-previous/app/build/outputs/apk/qa/app-qa.apk", result.stdout)
+                    if fail_at == "bindOnPreviousVersion":
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertNotIn("install -r", result.stdout)
+                        continue
+                    order = ["#bindOnPreviousVersion"]
+                    if route == "widget-retained":
+                        order.extend(["install -r " + work + "/widget-through/app/build/outputs/apk/qa/app-qa.apk",
+                                      "idle widget_intermediate_upgrade"])
+                    else:
+                        self.assertNotIn("widget-through", result.stdout)
+                    order.extend(["install -r app/build/outputs/apk/qa/app-qa.apk", "idle widget_upgrade",
+                                  "#existingWidgetsWorkAfterUpgrade -e widgetSource 48"])
+                    if fail_at == "none":
+                        self.assertEqual(0, result.returncode, result.stderr)
+                        order.extend(["force-stop com.gernalix.personalhub.qa", "#actionsSurviveProcessRestart"])
+                    else:
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertNotIn("force-stop", result.stdout)
+                    indexes = [result.stdout.index(part) for part in order]
+                    self.assertEqual(sorted(indexes), indexes)
+
     def test_selected_app_methods_exist_in_android_test_sources(self):
         source = (ROOT / "tools/run_ci_instrumentation.sh").read_text()
         selected = set(re.findall(r"'(\w+)#(\w+)'", source))
@@ -312,6 +453,12 @@ run_app_test() { echo "test $runner $1"; }
         result = self.run_ci_function()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("PASS Fixture#case", result.stdout)
+
+    def test_skipped_or_ignored_case_is_not_evidence(self):
+        for marker in ("INSTRUMENTATION_STATUS_CODE: -3", "INSTRUMENTATION_STATUS_CODE: -4"):
+            result = self.run_ci_function(marker)
+            self.assertNotEqual(0, result.returncode)
+            self.assertNotIn("PASS Fixture#case", result.stdout)
 
     def test_cleanup_failure_after_ok_cannot_pass(self):
         result = self.run_ci_function("DELETE_FAILED_INTERNAL_ERROR")

@@ -8,10 +8,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.RadioButton
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.gernalix.personalhub.core.database.DatabaseStartupGate
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
-import com.gernalix.sostanze.data.IntakeOutcome
+import com.gernalix.sostanze.data.IntakeEventEntity
+import com.gernalix.sostanze.data.PrescriptionEntity
 import com.gernalix.sostanze.data.SostanzeRepository
 import com.gernalix.sostanze.data.SubstanceEntity
 import com.gernalix.sostanze.data.SubstanceSaveOutcome
@@ -19,7 +21,12 @@ import com.gernalix.sostanze.data.SubstanceTypes
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,6 +123,74 @@ class SubstancesWidgetTest {
         assertEquals(SubstancesWidgetTapResult.Unavailable, result)
         assertEquals(0, db.dao().recentIntakes().count { it.substanceId == id })
         assertEquals(0, exportRequests)
+    }
+
+    @Test fun ignoredIntakeCannotConsumeStockOrReportSuccess() = database { db, repository ->
+        val id = save(repository, "Widget ignored")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TEMP TRIGGER ignore_intake BEFORE INSERT ON intake_events BEGIN SELECT RAISE(IGNORE); END"
+        )
+        var exports = 0
+        val result = SubstancesWidgetTapRunner(repository) { exports++ }.run(id)
+        assertEquals(SubstancesWidgetTapResult.Failed, result)
+        assertTrue(db.dao().intakePage(id, 1, 0).isEmpty())
+        assertEquals(10.0, db.dao().substanceById(id)!!.stockCurrent, 0.0)
+        assertEquals(0, exports)
+    }
+
+    @Test fun missingHistoryRollsBackTheDoseStockAndPrescriptionBeforeFeedback() = database { db, repository ->
+        val id = save(repository, "T")
+        val prescription = db.dao().insertPrescription(PrescriptionEntity(
+            substanceId = id, prescriptionEpochDay = LocalDate.now().toEpochDay(),
+            quantityPrescribed = 3.0, refillEveryMonths = 1, remainingDoses = 3, doseMg = 2.0,
+        ))
+        var exports = 0
+        val runner = SubstancesWidgetTapRunner(repository) { exports++ }
+        val first = runner.run(id) as SubstancesWidgetTapResult.Recorded
+        val adjustments = db.dao().observeStockAdjustments().first()
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TEMP TRIGGER ignore_history BEFORE INSERT ON mutation_events " +
+            "WHEN NEW.event_type = 'substances.intake.created' BEGIN SELECT RAISE(IGNORE); END")
+        // An older T entry must never serve as confirmation for a later tap.
+        assertEquals(SubstancesWidgetTapResult.Failed, runner.run(id))
+        assertEquals(first.intakeId, db.dao().intakePage(id, 2, 0).single().id)
+        assertEquals(adjustments, db.dao().observeStockAdjustments().first())
+        assertEquals(8.0, db.dao().substanceById(id)!!.stockCurrent, 0.0)
+        assertEquals(2, db.dao().prescriptionById(prescription)!!.remainingDoses)
+        assertEquals(1, exports)
+    }
+
+    @Test fun nestedWidgetTapCannotPromiseAnUncommittedIntake() = database { db, repository ->
+        val id = save(repository, "T")
+        var exports = 0
+        db.withTransaction {
+            assertEquals(SubstancesWidgetTapResult.Failed, SubstancesWidgetTapRunner(repository) { exports++ }.run(id))
+        }
+        assertTrue(db.dao().intakePage(id, 1, 0).isEmpty())
+        assertEquals(10.0, db.dao().substanceById(id)!!.stockCurrent, 0.0)
+        assertEquals(0, exports)
+    }
+
+    @Test fun widgetIntakeRemainsVisibleBeyondFiveHundredUnrelatedIntakes() = database { db, repository ->
+        val id = save(repository, "T")
+        val other = save(repository, "Other")
+        val runner = SubstancesWidgetTapRunner(repository) {}
+        val first = runner.run(id) as SubstancesWidgetTapResult.Recorded
+        val now = System.currentTimeMillis()
+        db.dao().insertIntakes(List(501) { index ->
+            val at = now + 86_400_000 + index
+            IntakeEventEntity(substanceId = other, timestampMs = at, timestampUtc = at, dose = 1.0, doseUnit = "mg")
+        })
+        assertTrue(db.dao().observeRecentIntakes().first().none { it.substanceId == id })
+        val pages = withTimeout(15_000) {
+            repository.observeIntakes(id, 2).onEach { rows ->
+                if (rows.size == 1) assertTrue(runner.run(id) is SubstancesWidgetTapResult.Recorded)
+            }.take(2).toList()
+        }
+        assertEquals(first.intakeId, pages.first().single().id)
+        assertEquals(listOf(id, id), pages.last().map { it.substanceId })
+        assertEquals(first.intakeId, pages.last().last().id)
+        assertEquals(pages.last().first(), repository.observeIntakes(id, 1).first().single())
     }
 
     @Test fun backupSchedulingFailureStillReportsTheCommittedIntake() = database { db, repository ->
