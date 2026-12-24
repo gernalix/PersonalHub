@@ -13,6 +13,18 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class WorkflowyProjectionTransportTest {
+    @Test fun moveChangesPriorityEvenIfInsertionOrderInRestIsUnchanged() {
+        val api = WorkflowyProjectionTransport(ApplicationProvider.getApplicationContext<Context>())
+        val raw = """{"nodes":[
+          {"id":"00000000-0000-0000-0000-000000000003","name":"Third","priority":300},
+          {"id":"00000000-0000-0000-0000-000000000001","name":"First","priority":100,"completed":true},
+          {"id":"00000000-0000-0000-0000-000000000002","name":"Second","priority":200}
+        ]}"""
+        val nodes = api.orderedChildren(raw)
+        assertEquals(listOf("First", "Second", "Third"), nodes.map { it.name })
+        assertTrue(nodes.first().completed)
+    }
+
     @Test fun retryAfterUsesServerDeadlineWithoutRevealingResponseBody() {
         val at = Instant.parse("2026-12-24T11:00:00Z").toEpochMilli()
         assertEquals(at + 120_000L, workflowyRetryAt(429, "120", at))

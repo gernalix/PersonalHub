@@ -26,6 +26,7 @@ internal class WorkflowyTreeSync(
         val index = nodes.index
         val views = WorkflowyPlacements(nodes, calendarParent)
         val root = nodes.ensure("None", "root", "PersonalHub")
+        nodes.recoverArchive()
         val folders = collections.flatMap { (module, kinds) ->
             val section = nodes.ensure(root.id, "module/${module.tag}", module.label)
             kinds.map { (kind, title) ->

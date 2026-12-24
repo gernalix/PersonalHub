@@ -144,9 +144,9 @@ internal class WorkflowyPresentation(
             }
             for (field in entry.details) {
                 val row = when {
-                    field.url == null -> plain(field.text)
+                    field.url == null -> WorkflowyLabels.note(field.text.replace(Regex("[\\r\\n\\t]+"), " "), zone, ::escape, ::link)
                     field.key == "address" && field.url.startsWith("geo:") -> parts(plain(field.text), link(field.url, "Map"))
-                    WorkflowyLabels.webHost(field.url) != null -> link(field.url, field.text)
+                    WorkflowyLabels.webHost(field.url) != null -> link(field.url, field.text.ifBlank { "Link" })
                     else -> plain(field.text)
                 }
                 if (row.isNotBlank()) add(VisiblePart("data/${field.key}", row, field.group))

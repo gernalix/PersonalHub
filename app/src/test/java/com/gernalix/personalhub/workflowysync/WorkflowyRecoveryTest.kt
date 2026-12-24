@@ -90,6 +90,35 @@ class WorkflowyRecoveryTest {
         tree.noChanges(person, event)
     }
 
+    @Test fun reinstallAfterV2MovesUsesTheExistingArchiveAndCalendarLocations() {
+        val tree = FakeTree()
+        val old = seedV2(tree)
+        tree.move(old.getValue("manual"), "unrelated", 0)
+        val before = tree.sync(person, event)
+        val previous = tree.nodes.toMap()
+        val writes = tree.writes
+        assertEquals(1, tree.originals().count { it.completed && it.name == "Archive" })
+        tree.journal = MemoryJournal()
+        assertEquals(before, tree.sync(person, event))
+        assertEquals(previous, tree.nodes)
+        assertEquals(writes, tree.writes)
+        assertEquals(old["location"], tree.timeline(date).single().id)
+        tree.noChanges(person, event)
+    }
+
+    @Test fun databaseLossImmediatelyAfterCreatingAnOriginalKeepsItsId() {
+        val tree = FakeTree()
+        tree.sync()
+        tree.failAt = tree.writes + 1
+        assertTrue(runCatching { tree.sync(person) }.isFailure)
+        val original = tree.originals().single { it.note == appLink("profile", person.ref) }
+        tree.journal = MemoryJournal()
+        assertEquals(original.id, tree.sync(person).getValue(person.key))
+        assertTrue(tree.nodes.getValue(original.id).note.isEmpty())
+        assertEquals(1, tree.children(original.id).count { it.name == appLink("profile", person.ref) })
+        tree.noChanges(person)
+    }
+
     @Test fun removedOrCorruptIndexPageStopsBeforeNewOrigins() {
         val tree = FakeTree()
         val old = seedV2(tree)

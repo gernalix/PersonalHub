@@ -174,7 +174,7 @@ fun HubContextLinks(anchor: HubEntityRef, modifier: Modifier = Modifier) {
                                 text = { Text(stringResource(R.string.hub_workflowy_synced_entry)) },
                                 onClick = {
                                     workflowyMenuOpen = false
-                                    WorkflowyHubBridge.open(context, url)
+                                    scope.launch { WorkflowyNavigation.open(context, anchor, url) }
                                 },
                             )
                         }

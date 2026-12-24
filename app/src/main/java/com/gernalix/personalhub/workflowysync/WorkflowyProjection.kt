@@ -102,7 +102,9 @@ internal object WorkflowyProjection {
         val key = "field/${f.text("id")}"
         val host = WorkflowyLabels.webHost(value)
         if (host != null) {
-            val label = custom.ifBlank { if (WorkflowyLinkPolicy.normalize(value) != null) "Linked note" else host }
+            val label = WorkflowyLabels.text(custom, zone).ifBlank {
+                if (WorkflowyLinkPolicy.normalize(value) != null) "Linked note" else WorkflowyLabels.text(host, zone)
+            }
             return@mapNotNull SyncField(key, label, "Contact details", value)
         }
         val visible = WorkflowyLabels.text(value, zone).ifBlank { return@mapNotNull null }
@@ -118,7 +120,8 @@ internal object WorkflowyProjection {
                 else -> type.replace('_', ' ').lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
             }
         }
-        SyncField(key, if (label.isBlank()) visible else "$label · $visible",
+        val content = if (value.contains("https://", true) || value.contains("http://", true)) value else visible
+        SyncField(key, if (label.isBlank()) content else "$label · $content",
             if (type == "note") null else "Contact details")
     }.distinctBy { it.text to it.url }
 

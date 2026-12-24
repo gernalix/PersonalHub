@@ -70,6 +70,19 @@ class WorkflowyPresentationTest {
         assertEquals("24 Dec 2026 11:50", WorkflowyLabels.text("2026-12-24T11:50:11Z", ZoneOffset.UTC))
     }
 
+    @Test fun proseKeepsWorkingLinksWithoutExposingPathsQueriesOrStorageKeys() {
+        val url = "https://example.org/thread?id=1234&document=abcdef"
+        val fields = listOf("rowid: 42", "contact_id · 9876", "Notes · Read $url before lunch", "Notes · $url",
+            "Notes · https://private:password@example.org/", "Notes · https://workflowy.com/#/000000000001")
+        val row = person.copy(details = fields.mapIndexed { i, text -> SyncField(i.toString(), text) })
+        val link = "<a href=\"https://example.org/thread?id=1234&amp;document=abcdef\">example.org</a>"
+        val output = WorkflowyPresentation(zone, "owner", emptyMap(), emptyMap()).render(row, emptyMap())
+        assertEquals(listOf("Notes · Read $link before lunch", "Notes · $link",
+            "Notes · <a href=\"https://workflowy.com/#/000000000001\">Linked note</a>",
+            appLink("owner", row.ref)), output.parts.map { it.title })
+        assertEquals("Project 12", WorkflowyLabels.text("Project 12 id=F5-485", zone))
+    }
+
     @Test fun aLocalizedNativeDateDoesNotTriggerAWrite() {
         val tree = FakeTree()
         val ids = tree.sync(person, event)

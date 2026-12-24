@@ -36,6 +36,21 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
     private val orders = sortedSetOf<String>()
     private val archiveKey = "retired"
     private val existingArchive get() = index.get(syncHash(archiveKey))?.id
+    // A restore can predate the final V2 moves. Only attach an archive under
+    // this profile's root if it contains an original from the saved index.
+    fun recoverArchive() {
+        if (existingArchive != null || !index.recovering && !inspect) return
+        val candidates = children(index.rootId).filter {
+            it.completed && it.name == "Archive" && it.mirrorOrigin == null &&
+                index.forId(it.id) == null && children(it.id).any { item ->
+                    item.mirrorOrigin == null && index.forId(item.id) != null
+                }
+        }
+        check(candidates.size <= 1) { MANUAL_CHANGE }
+        val old = candidates.singleOrNull() ?: return
+        index.put(Record(syncHash(archiveKey), old.id, index.rootId, state = "C"))
+    }
+
     private fun archive(): String {
         val archive = ensure(index.rootId, archiveKey, "Archive")
         if (!archive.completed) {
@@ -151,7 +166,9 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
 
     fun origin(parent: String, entry: SyncEntry, initial: String): WorkflowyProjectionNode {
         val hash = syncHash(entry.key)
-        val node = find(parent, hash) ?: creates.create(parent, hash, "P", initial)
+        // A useful return link also covers loss of the local database between
+        // the first POST and creation of the final nested shortcut.
+        val node = find(parent, hash) ?: creates.create(parent, hash, "P", initial, appLink(scope, entry.ref))
         val record = adopt(parent, hash, node)
         if (record.parent != parent) index.put(record.copy(parent = parent))
         return node
@@ -168,7 +185,8 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
                 continue
             }
             if (!index.recovering && !missing && !inspect) continue
-            val refs = children(node.id).filter { it.mirrorOrigin == null }.mapNotNull { recoverRef(it.name, scope) }
+            val refs = (children(node.id).filter { it.mirrorOrigin == null }.mapNotNull { recoverRef(it.name, scope) } +
+                listOfNotNull(recoverRef(node.note, scope))).distinct()
                 .filter { it.moduleId == module.host && it.entityKind == kind }
             check(refs.size <= 1) { MANUAL_CHANGE }
             val ref = refs.singleOrNull() ?: continue
@@ -187,6 +205,13 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
     fun retainedNote(node: WorkflowyProjectionNode, record: Record, expected: String): String {
         if (node.note.startsWith(marker(record.key))) {
             return node.note.substringAfter('\n', "")
+        }
+        if (record.state == "P" && record.digest.isEmpty() && titleHash(node.name) in setOf(record.titleHash, record.previousTitle)) {
+            val ref = recoverRef(node.note, scope)
+            val module = SyncModule.entries.singleOrNull { it.host == ref?.moduleId }
+            if (ref != null && module != null &&
+                syncHash("${module.tag}/${ref.entityKind}/${ref.canonicalId}") == record.key
+            ) return ""
         }
         val title = titleHash(node.name)
         if (record.titleHash.isNotBlank()) {

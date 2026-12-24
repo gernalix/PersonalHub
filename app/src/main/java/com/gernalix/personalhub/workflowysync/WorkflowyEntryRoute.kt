@@ -20,7 +20,6 @@ import com.gernalix.personalhub.contracts.database.HubDeepLinkContract
 import com.gernalix.personalhub.contracts.database.HubEntityRef
 import com.gernalix.personalhub.core.database.DatabaseGate
 import com.gernalix.personalhub.core.database.DatabaseProfiles
-import com.gernalix.personalhub.core.hubcontext.WorkflowyHubBridge
 import com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings
 import com.gernalix.personalhub.core.hubcontext.WorkflowyNavigation
 import com.gernalix.personalhub.core.ui.HubLoadingPane
@@ -33,6 +32,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val home = HubEntityRef("hub", "workflowy", "home")
@@ -130,6 +130,7 @@ internal fun WorkflowyEntryRoute(uri: Uri, target: HubDeepLinkContract.EntityTar
 @Composable
 private fun OutlineScreen(outline: Outline, onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     val visible = remember(outline, query) {
         outline.rows.filter { row -> listOfNotNull(row.text, row.entry.module.label, row.date).any { it.contains(query.trim(), true) } }
@@ -163,7 +164,7 @@ private fun OutlineScreen(outline: Outline, onBack: () -> Unit) {
                                 Text(stringResource(R.string.workflowy_view_entry))
                             }
                             row.url?.let { url ->
-                                OutlinedButton(onClick = { WorkflowyHubBridge.open(context, url) }) {
+                                OutlinedButton(onClick = { scope.launch { WorkflowyNavigation.open(context, row.entry.ref, url) } }) {
                                     Text(stringResource(R.string.workflowy_open_original))
                                 }
                             }

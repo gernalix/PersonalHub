@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -21,12 +22,26 @@ import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.core.database.capsules.identity.CanonicalIdentityCapsule
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Read-only shortcuts to synced originals. Independent of user-created Hub resources:
  * the normal detach/delete menu must never be able to delete a projection node. */
 object WorkflowyNavigation {
     private const val NAMESPACE = "workflowy_export_links"
+
+    /** A sheet can stay open across an account change. Never follow a stale shortcut. */
+    suspend fun open(context: Context, ref: HubEntityRef, expected: String) {
+        val profile = DatabaseProfiles.activeProfileId(context)
+        val generation = WorkflowyIntegrationSettings.credentialGeneration(context)
+        val current = withContext(Dispatchers.IO) { links(context, listOf(ref))[ref] }
+        if (current != expected) return
+        DatabaseProfiles.runIfActiveProfile(context, profile) {
+            if (generation == WorkflowyIntegrationSettings.credentialGeneration(context) &&
+                WorkflowyIntegrationSettings.isEnabled(context)
+            ) WorkflowyHubBridge.open(context, expected)
+        }
+    }
 
     private fun digest(value: String): String = android.util.Base64.encodeToString(
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)),
@@ -79,6 +94,7 @@ object WorkflowyNavigation {
 @Composable
 fun WorkflowyEntryButton(ref: HubEntityRef) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var enabled by remember(context) { mutableStateOf(false) }
     var url by remember(ref) { mutableStateOf<String?>(null) }
     DisposableEffect(context) {
@@ -89,7 +105,7 @@ fun WorkflowyEntryButton(ref: HubEntityRef) {
         url = if (enabled) withContext(Dispatchers.IO) { WorkflowyNavigation.links(context, listOf(ref))[ref] } else null
     }
     if (enabled) url?.let { destination ->
-        TextButton(onClick = { WorkflowyHubBridge.open(context, destination) }) {
+        TextButton(onClick = { scope.launch { WorkflowyNavigation.open(context, ref, destination) } }) {
             Text(stringResource(R.string.hub_workflowy_title))
         }
     }

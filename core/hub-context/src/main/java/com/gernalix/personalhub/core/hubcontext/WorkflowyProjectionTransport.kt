@@ -53,8 +53,15 @@ class WorkflowyProjectionTransport(private val context: Context) {
         } catch (e: WorkflowyHttpError) {
             if (e.code == 404 && parent.length == 10) return emptyList() else throw e
         }
+        return orderedChildren(raw)
+    }
+
+    /** The REST array may keep insertion order after a native move. Workflowy
+     * displays siblings by priority, including completed locations. */
+    internal fun orderedChildren(raw: String): List<WorkflowyProjectionNode> {
         val array = JSONObject(raw).getJSONArray("nodes")
-        return (0 until array.length()).map { node(array.getJSONObject(it)) }
+        return (0 until array.length()).map { array.getJSONObject(it) }
+            .sortedBy { it.optDouble("priority", 0.0) }.map(::node)
     }
     fun create(parent: String, name: String, note: String): WorkflowyProjectionNode {
         require(parent == "None" || WorkflowyLinkPolicy.isFullId(parent) || Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(parent))
