@@ -1,5 +1,5 @@
 <resources>
-    <string name="workflowy_integration_enable">Integra Workflowy</string>
+    <string name="workflowy_integration_enable">Integrate Workflowy</string>
     <string name="workflowy_integration_title">Workflowy</string>
     <string name="workflowy_integration_settings">Workflowy settings</string>
     <string name="workflowy_integration_description">When disabled, PersonalHub hides Workflowy actions, links, settings, sharing and background sync without deleting existing links.</string>
@@ -8,20 +8,28 @@
     <string name="workflowy_api_key_saved">API key saved securely on this device.</string>
     <string name="workflowy_api_key_missing">No API key saved. Existing-node linking still works; direct note creation requires a key.</string>
     <string name="workflowy_target">New-note destination</string>
-    <string name="workflowy_target_hint">Use today, a Workflowy shortcut, or another supported parent_id.</string>
+    <string name="workflowy_target_hint">Choose today, a Workflowy shortcut or an existing node.</string>
     <string name="workflowy_settings_save">Save</string>
     <string name="workflowy_settings_clear_key">Remove API key</string>
     <string name="workflowy_settings_saved">Workflowy settings saved.</string>
     <string name="workflowy_settings_error">Could not save these Workflowy settings.</string>
     <string name="workflowy_share_title">Link Workflowy node</string>
     <string name="workflowy_share_invalid">No valid Workflowy node link was shared.</string>
-    <string name="workflowy_share_disabled">Enable “Integra Workflowy” in PersonalHub settings first.</string>
+    <string name="workflowy_share_disabled">Enable “Integrate Workflowy” in PersonalHub settings first.</string>
     <string name="workflowy_export_title">Automatic PersonalHub export</string>
     <string name="workflowy_export_description">One-way sync to your private Workflowy account: all People and saved Places, and dated People, Timer, Places, Finance and Sex entries from the selected day. Includes sensitive contact, financial and sexual information. Calendar mirrors show the same entries without duplicating them.</string>
     <string name="workflowy_export_since">First event date (YYYY-MM-DD)</string>
     <string name="workflowy_export_start">Start automatic export</string>
     <string name="workflowy_export_stop">Stop automatic export</string>
     <string name="workflowy_export_syncing">Sync in progress…</string>
+    <string name="workflowy_export_progress">Sync in progress · %1$d of %2$d entries processed</string>
+    <string name="workflowy_browse">Browse synced entries</string>
+    <string name="workflowy_verify_export">Check links and sync now</string>
+    <string name="workflowy_find_entry">Search by name, module or date</string>
+    <string name="workflowy_no_entries">No matching entries</string>
+    <string name="workflowy_view_entry">View entry</string>
+    <string name="workflowy_open_original">Open in Workflowy</string>
+    <string name="workflowy_resume">Next retry after %1$s</string>
     <string name="workflowy_export_last_success">Last sync: Success · %1$s · %2$d entries</string>
     <string name="workflowy_export_last_error">Last sync: Error · %1$s</string>
     <string name="workflowy_export_previous_success">Last successful sync: %1$s · %2$d entries</string>

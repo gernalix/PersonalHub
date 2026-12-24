@@ -16,6 +16,9 @@ internal data class WorkflowyExportStatus(
     val lastErrorAt: Long? = null,
     val lastErrorMessage: String? = null,
     val syncing: Boolean = false,
+    val completedEntries: Int = 0,
+    val totalEntries: Int = 0,
+    val retryAt: Long? = null,
 )
 
 internal fun formatWorkflowySyncTime(timestampMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
@@ -41,6 +44,7 @@ internal class WorkflowyExportStatusStore(private val preferences: SharedPrefere
             lastSuccessEntries = value("success_entries") as? Int,
             lastErrorAt = value("error_at") as? Long,
             lastErrorMessage = value("error_message") as? String,
+            retryAt = value("retry_at") as? Long,
         )
     }
 
@@ -50,21 +54,26 @@ internal class WorkflowyExportStatusStore(private val preferences: SharedPrefere
             .putLong(key(profileId, "attempt_at"), at)
             .putLong(key(profileId, "success_at"), at)
             .putInt(key(profileId, "success_entries"), entries)
+            .remove(key(profileId, "retry_at"))
             .commit()
 
     // Only the runtime's fixed, allowlisted diagnostics may be passed here.
-    fun failure(profileId: String, at: Long, safeMessage: String) {
+    fun failure(profileId: String, at: Long, safeMessage: String, retryAt: Long? = null) {
         preferences.edit()
             .putString(key(profileId, "outcome"), "error")
             .putLong(key(profileId, "attempt_at"), at)
             .putLong(key(profileId, "error_at"), at)
             .putString(key(profileId, "error_message"), safeMessage)
+            .apply {
+                if (retryAt != null) putLong(key(profileId, "retry_at"), retryAt)
+                else remove(key(profileId, "retry_at"))
+            }
             .commit()
     }
 
     fun clear(profileId: String) {
         val edit = preferences.edit().remove(profileId)
-        listOf("outcome", "attempt_at", "success_at", "success_entries", "error_at", "error_message")
+        listOf("outcome", "attempt_at", "success_at", "success_entries", "error_at", "error_message", "retry_at")
             .forEach { edit.remove(key(profileId, it)) }
         edit.apply()
     }

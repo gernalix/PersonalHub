@@ -152,6 +152,7 @@ private fun EventActionRow(
             HubValueText(label, hubField("visit.event", R.string.links_event, label, event.eventType),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
             Text(localizedDateTime(event.timestamp), style = MaterialTheme.typography.bodyMedium)
+            WorkflowyEntryButton(com.gernalix.personalhub.contracts.database.HubEntityRef("places", "visit", event.eventUuid))
             event.notes?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

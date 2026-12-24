@@ -1,196 +1,174 @@
 package com.gernalix.personalhub.workflowysync
 
-import com.gernalix.personalhub.core.hubcontext.WorkflowyProjectionNode
+import com.gernalix.personalhub.core.hubcontext.WorkflowyLinkPolicy
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
-import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class WorkflowyTreeSyncTest {
-    private val zone=ZoneId.of("Europe/Copenhagen")
-    private val person=SyncEntry(SyncModule.PEOPLE,"person","p","Synthetic person",tags=listOf("friend"))
-    private val event=SyncEntry(SyncModule.FINANCE,"transaction","tx","Synthetic transaction",Instant.parse("2026-12-23T09:00:00Z").toEpochMilli(),listOf("Amount: 12 DKK"),related=listOf(person.key))
-    private class FakeTree : ProjectionTree {
-        val nodes=linkedMapOf<String,WorkflowyProjectionNode>()
-        val parents=linkedMapOf<String,String>()
-        var writes=0
-        var failAfterMirror=false
-        var failAfterContentUpdate=false
-        var failAfterIndexCreate=false
-        override fun children(parent: String)=nodes.values.filter { parents[it.id]==parent }.map { n ->
-            n.mirrorOrigin?.let { origin -> nodes.getValue(origin).let { n.copy(name=it.name,note=it.note) } } ?: n
-        }
-        private fun id()="00000000-0000-0000-0000-%012x".format(nodes.size + writes + 1)
-        override fun create(parent: String,name: String,note: String): WorkflowyProjectionNode {
-            writes++
-            val node=WorkflowyProjectionNode(id(),name,note,null)
-            nodes[node.id]=node; parents[node.id]=parent
-            if (failAfterIndexCreate && note.contains("|page|")) { failAfterIndexCreate=false; error("simulated lost index page response") }
-            return node
-        }
-        override fun update(id: String,name: String,note: String) {
-            writes++; nodes[id]=nodes.getValue(id).copy(name=name,note=note)
-            if (failAfterContentUpdate && name.contains("Synthetic transaction")) { failAfterContentUpdate=false; error("simulated lost content update response") }
-        }
-        override fun mirror(origin: String,parent: String) {
-            writes++; val node=nodes.getValue(origin).copy(id=id(),mirrorOrigin=origin)
-            nodes[node.id]=node; parents[node.id]=parent
-            if (failAfterMirror) { failAfterMirror=false; error("simulated lost response") }
-        }
-        override fun removeMirror(id: String) { check(nodes.getValue(id).mirrorOrigin!=null); writes++; nodes.remove(id); parents.remove(id) }
-        fun origins()=nodes.values.filter { it.mirrorOrigin==null }
-        fun mirrors()=nodes.values.filter { it.mirrorOrigin!=null }
-        fun originNamed(text: String)=origins().single { it.name.contains(text) }
-        fun calendarDay(mirror: WorkflowyProjectionNode): String {
-            val module=parents.getValue(mirror.id); val root=parents.getValue(module); return parents.getValue(root)
-        }
-    }
+    private val firstDay = "2026-12-23"
+    private val nextDay = "2026-12-24"
+
     @Test fun initialTreeAndCalendarMirrorAreIdempotent() {
-        val tree=FakeTree()
-        fun sync()=WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        sync()
-        val root=tree.children("None").single { it.name=="PersonalHub #ph" }
-        assertEquals(setOf("People","Timer","Places","Finance","Sex"),tree.children(root.id).map { it.name }.toSet())
-        val original=tree.originNamed("Synthetic transaction")
-        val p=tree.originNamed("Synthetic person")
-        assertTrue(original.note.contains(p.id.takeLast(12)))
-        assertTrue(original.name.contains("<time startYear=\"2026\" startMonth=\"12\" startDay=\"23\" startHour=\"10\" startMinute=\"0\">"))
-        assertTrue(original.note.contains("<a href="))
-        assertFalse(original.note.contains("PH_SYNC_V1|"))
-        assertFalse(original.note.contains("PH_SYNC_INDEX_V2|"))
-        assertTrue(root.note.isEmpty())
-        assertTrue(tree.children(root.id).all { it.note.isEmpty() })
-        assertTrue(p.name.contains("#friend"))
-        assertEquals(original.id,tree.mirrors().single().mirrorOrigin)
-        assertEquals("2026-12-23",tree.calendarDay(tree.mirrors().single()))
-        val writes=tree.writes
-        sync(); assertEquals(writes,tree.writes)
-    }
-    @Test fun existingCalendarDayNodeIsUsedRatherThanCreatingParallelDay() {
-        val tree=FakeTree()
-        val day=tree.create("existing-calendar","Existing day","")
-        WorkflowyTreeSync(tree,"profile",zone) { day.id }.reconcile(listOf(person,event))
-        assertEquals(day.id,tree.calendarDay(tree.mirrors().single()))
-        assertTrue(tree.children("2026-12-23").isEmpty())
-    }
-    @Test fun retryAfterLostMirrorResponseDoesNotDuplicate() {
-        val tree=FakeTree().apply { failAfterMirror=true }
-        assertTrue(runCatching { WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event)) }.isFailure)
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        assertEquals(1,tree.mirrors().size)
-        assertEquals(1,tree.origins().count { it.name.contains("Synthetic transaction") })
-    }
-    @Test fun v1OriginsAndCalendarMirrorKeepIdsWithNoVisibleMetadata() {
-        val tree=FakeTree()
-        fun marker(key: String) = "PH_SYNC_V1|${syncHash("profile")}|${syncHash(key)}|"
-        fun container(parent: String,key: String,name: String,note: String="") =
-            tree.create(parent,name,marker(key)+"container"+note)
-        val root=container("None","root","PersonalHub #ph","\nUser note")
-        val people=container(root.id,"module/people","People")
-        val directory=container(people.id,"group/people/person","Directory")
-        val p=tree.create(directory.id,"Synthetic person #ph #people",marker(person.key)+"day=|hash="+syncHash("old")+"|synced")
-        val finance=container(root.id,"module/finance","Finance")
-        val transactions=container(finance.id,"group/finance/transaction","Transactions")
-        val e=tree.create(transactions.id,"10:00:00 · Synthetic transaction",marker(event.key)+"day=2026-12-23|hash="+syncHash("old")+"|synced\nAmount: 12 DKK")
-        val day=container("2026-12-23","calendar/2026-12-23","PersonalHub #ph")
-        val dayFinance=container(day.id,"calendar/2026-12-23/finance","Finance")
-        tree.mirror(e.id,dayFinance.id)
-        val mirror=tree.mirrors().single().id
-        val child=tree.create(e.id,"User child","Keep")
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        assertEquals(root.id,tree.children("None").single { it.name=="PersonalHub #ph" }.id)
-        assertEquals("User note",tree.nodes.getValue(root.id).note)
-        assertEquals(p.id,tree.originNamed("Synthetic person").id)
-        assertEquals(e.id,tree.originNamed("Synthetic transaction").id)
-        assertEquals(mirror,tree.mirrors().single().id)
-        assertEquals("Keep",tree.nodes.getValue(child.id).note)
-        for (id in listOf(root.id,people.id,directory.id,p.id,finance.id,transactions.id,e.id,day.id,dayFinance.id)) {
-            assertFalse(tree.nodes.getValue(id).note.contains("PH_SYNC_V1|"))
-            assertFalse(tree.nodes.getValue(id).note.contains("PH_SYNC_INDEX_V2|"))
+        val tree = FakeTree()
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val ids = WorkflowyTreeSync(tree, "profile", zone).reconcile(listOf(person, event)) { done, total ->
+            progress.add(done to total)
         }
-        val count=tree.nodes.size
-        val writes=tree.writes
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        assertEquals(count,tree.nodes.size)
-        assertEquals(writes,tree.writes)
+        assertEquals(listOf(0 to 2, 1 to 2, 2 to 2), progress)
+        val root = tree.roots().single()
+        assertEquals(setOf("People","Timer","Places","Finance","Sex"), tree.children(root.id).map { it.name }.toSet())
+        assertEquals(homeLink("profile"), root.note)
+        val original = ids.getValue(event.key)
+        val owner = ids.getValue(person.key)
+        assertTrue(tree.title(owner).contains("#friend"))
+        assertTrue(tree.title(original).startsWith("<b>10:00</b> · Synthetic transaction"))
+        assertTrue(tree.children(original).any { it.name.contains(WorkflowyLinkPolicy.deepLink(owner)) })
+        assertTrue(tree.children(original).any { it.name.startsWith("<time ") && it.name.contains("View day") })
+        assertTrue(tree.children(original).any { it.name == appLink("profile", event.ref) })
+        assertTrue(tree.originals().none { it.name.contains("#ph") || "PH_SYNC_" in it.note })
+        assertEquals(2, tree.mirrors().size)
+        assertTrue(tree.mirrors().all { it.mirrorOrigin == original })
+        assertEquals(original, tree.timeline(firstDay).single().mirrorOrigin)
+        val transactions = tree.children(owner).single { it.name == "Transactions" }
+        assertEquals(original, tree.children(transactions.id).single().mirrorOrigin)
+        tree.noChanges(person, event)
+        tree.reads.clear()
+        tree.sync(person, event)
+        assertFalse(tree.reads.contains(original))
+        assertFalse(tree.reads.contains(transactions.id))
     }
 
-    @Test fun separateProfilesRetainSeparateRootsAfterV2Migration() {
-        val tree=FakeTree()
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        val first=tree.children("None").single { it.name=="PersonalHub #ph" }.id
-        WorkflowyTreeSync(tree,"second",zone).reconcile(listOf(person.copy(title="Second synthetic person")))
-        val roots=tree.children("None").filter { it.name=="PersonalHub #ph" }
-        assertEquals(2,roots.size)
-        assertTrue(roots.any { it.id==first })
-        val writes=tree.writes
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        WorkflowyTreeSync(tree,"second",zone).reconcile(listOf(person.copy(title="Second synthetic person")))
-        assertEquals(writes,tree.writes)
+    @Test fun indexedAndNativeDaysAreReusedAndLinked() {
+        for (indexed in listOf(false, true)) {
+            val tree = FakeTree()
+            val day = tree.nativeDay(firstDay)
+            val root = tree.create(day, "My notes", "Keep")
+            val ids = WorkflowyTreeSync(tree, "profile", zone) { if (indexed) day else it }.reconcile(listOf(person, event))
+            assertEquals(root.id, tree.children(day).first().id)
+            assertEquals(day, tree.parents[tree.calendar(firstDay)])
+            assertTrue(tree.children(firstDay).isEmpty())
+            assertTrue(tree.children(ids.getValue(event.key)).any { it.name.contains(WorkflowyLinkPolicy.deepLink(day)) })
+            tree.noChanges(person, event)
+        }
     }
 
-    @Test fun lostIndexCreateResponseRecoversWithoutDuplicateOrigin() {
-        val tree=FakeTree().apply { failAfterIndexCreate=true }
-        assertTrue(runCatching { WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event)) }.isFailure)
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        assertEquals(1,tree.origins().count { it.name.contains("Synthetic transaction") })
-        assertEquals(1,tree.mirrors().size)
-        assertEquals(1,tree.children("None").count { it.name=="PersonalHub #ph" })
+    @Test fun renameHomonymsAndChangingBothTargetsKeepStableOriginalsAndRetireOldLocations() {
+        val tree = FakeTree()
+        val other = person.copy(id = "other")
+        val bill = event.copy(related = listOf(person.key, place.key))
+        val ids = tree.sync(person, other, place, bill, initiative)
+        val owner = ids.getValue(person.key)
+        val target = ids.getValue(place.key)
+        val link = WorkflowyLinkPolicy.deepLink(owner)
+        val original = ids.getValue(initiative.key)
+        val title = tree.title(original)
+        assertEquals("<b>02:51</b> · I contacted <a href=\"$link\">Synthetic person</a>", title)
+        assertTrue(tree.children(ids.getValue(other.key)).none { it.name == "Initiatives" })
+        val renamed = person.copy(title = "Other & name")
+        val cafe = place.copy(title = "Another cafe")
+        val newIds = tree.sync(renamed, other, cafe, bill, initiative)
+        assertEquals(ids, newIds)
+        assertTrue(tree.title(original).contains("$link\">Other &amp; name"))
+        val lines = tree.children(ids.getValue(bill.key))
+        assertTrue(lines.any { it.name.contains("Another cafe") && it.name.contains(target.takeLast(12)) && it.name.contains("Other &amp; name") })
+        val changed = bill.copy(related = listOf(other.key))
+        tree.sync(renamed, other, cafe, changed, initiative)
+        assertTrue(tree.children(owner).none { it.name == "Transactions" })
+        assertTrue(tree.children(target).none { it.name == "Transactions" })
+        val section = tree.children(ids.getValue(other.key)).single { it.name == "Transactions" }
+        assertEquals(ids.getValue(bill.key), tree.children(section.id).single().mirrorOrigin)
+        assertEquals(2, tree.mirrors().count { it.mirrorOrigin == ids.getValue(bill.key) })
+        tree.noChanges(renamed, other, cafe, changed, initiative)
     }
 
-    @Test fun lostContentResponseAndDateChangeRemoveAllOldMirrors() {
-        val tree=FakeTree().apply { failAfterContentUpdate=true }
-        assertTrue(runCatching { WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event)) }.isFailure)
-        val origin=tree.originNamed("Synthetic transaction").id
-        val moved=event.copy(timestamp=Instant.parse("2026-12-24T11:00:00Z").toEpochMilli())
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,moved))
-        assertEquals(origin,tree.originNamed("Synthetic transaction").id)
-        assertEquals("2026-12-24",tree.calendarDay(tree.mirrors().single()))
+    @Test fun crossModuleCalendarUsesInstantsAndMovesTheSameLocationsAfterRetroactiveEdits() {
+        val tree = FakeTree()
+        val visit = SyncEntry(SyncModule.PLACES, "visit", "v", "CHECK_IN", event.timestamp!! - 1, related = listOf(place.key))
+        val same = initiative.copy(timestamp = event.timestamp)
+        val ids = tree.sync(person, place, same, event, visit)
+        val original = ids.getValue(visit.key)
+        val first = tree.timeline(firstDay)
+        assertEquals(listOf(original, ids[event.key], ids[same.key]), first.map { it.mirrorOrigin })
+        val revised = visit.copy(timestamp = event.timestamp + 100)
+        tree.sync(person, place, same, event, revised)
+        assertEquals(first.map { it.id }.drop(1) + first.first().id, tree.timeline(firstDay).map { it.id })
+        val moved = revised.copy(timestamp = Instant.parse("2026-12-24T11:00:00Z").toEpochMilli())
+        tree.sync(person, place, same, event, moved)
+        assertEquals(first.first().id, tree.timeline(nextDay).single().id)
+        assertEquals(original, tree.timeline(nextDay).single().mirrorOrigin)
+        assertTrue(tree.timeline(firstDay).none { it.mirrorOrigin == original })
+        tree.noChanges(person, place, same, event, moved)
     }
 
-    @Test fun removedOrCorruptIndexPageStopsBeforeNewOrigins() {
-        val tree=FakeTree()
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        val page=tree.origins().first { it.note.contains("PH_SYNC_INDEX_V2|") && it.note.contains("|page|") }
-        tree.nodes.remove(page.id)
-        val writes=tree.writes
-        assertTrue(runCatching { WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event)) }.isFailure)
-        assertEquals(writes,tree.writes)
+    @Test fun endDatesExactClocksAndOpenSessionsDoNotInventEndOrCreateIntermediateDays() {
+        val tree = FakeTree()
+        val started = Instant.parse("2026-12-23T22:59:07Z").toEpochMilli()
+        val finished = Instant.parse("2026-12-24T01:15:12Z").toEpochMilli()
+        val session = SyncEntry(SyncModule.TIMER,"session","s","Reading",started,endTimestamp = finished)
+        val open = SyncEntry(SyncModule.TIMER,"session","open","Writing",started, expectedEnd = finished)
+        val ids = tree.sync(session, open)
+        val completed = ids.getValue(session.key)
+        assertEquals("<b>23 Dec 23:59 → 24 Dec 02:15</b> · Reading · 2h 16m", tree.title(completed))
+        val dates = tree.children(completed).filter { it.name.startsWith("<time ") }
+        assertEquals(2, dates.size)
+        assertTrue(dates.first().name.contains("23:59:07") && dates.last().name.contains("02:15:12"))
+        val active = ids.getValue(open.key)
+        assertTrue(tree.title(active).contains("In progress"))
+        assertFalse(tree.title(active).contains("02:15"))
+        assertTrue(tree.children(active).any { it.name.contains("Expected end · 24 Dec 02:15") })
+        assertEquals(1, tree.mirrors().count { it.mirrorOrigin == active })
+        assertEquals(setOf(firstDay, nextDay), session.days(zone))
+        assertEquals(2, tree.mirrors().count { it.mirrorOrigin == completed })
+        val long = session.copy(endTimestamp = finished + 86400000 * 5L)
+        assertEquals(setOf(firstDay, "2026-12-29"), long.days(zone))
+        tree.sync(long, open)
+        assertEquals(2, tree.mirrors().count { it.mirrorOrigin == completed })
+        tree.noChanges(long, open)
     }
 
-    @Test fun finishedSessionHasTwoNativeTimesAndOpenSessionDoesNotInventEnd() {
-        val tree=FakeTree()
-        val started=Instant.parse("2026-12-23T22:59:07Z").toEpochMilli()
-        val finished=Instant.parse("2026-12-24T01:15:12Z").toEpochMilli()
-        val session=SyncEntry(SyncModule.TIMER,"session","session","Synthetic session",started,endTimestamp=finished)
-        val open=SyncEntry(SyncModule.TIMER,"session","open","Unfinished session",started)
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(session,open))
-        val completed=tree.originNamed("Synthetic session")
-        assertEquals(2,Regex("<time ").findAll(completed.name).count())
-        assertTrue(completed.name.contains("startDay=\"23\" startHour=\"23\" startMinute=\"59\""))
-        assertTrue(completed.name.contains("startDay=\"24\" startHour=\"2\" startMinute=\"15\""))
-        assertTrue(completed.note.contains("Exact end:</b> 02:15:12"))
-        assertEquals(1,Regex("<time ").findAll(tree.originNamed("Unfinished session").name).count())
-        assertEquals(setOf("2026-12-23","2026-12-24"),tree.mirrors().filter { it.mirrorOrigin==completed.id }.map { tree.calendarDay(it) }.toSet())
-        assertEquals(1,tree.mirrors().count { it.mirrorOrigin==tree.originNamed("Unfinished session").id })
-    }
-
-    @Test fun changeDateMoveMirrorAndPreserveOriginOnRemoval() {
-        val tree=FakeTree()
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,event))
-        val id=tree.originNamed("Synthetic transaction").id
-        val moved=event.copy(timestamp=Instant.parse("2026-12-24T11:00:00Z").toEpochMilli(),title="Updated transaction")
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person,moved))
-        assertEquals(id,tree.originNamed("Updated transaction").id)
-        assertEquals("2026-12-24",tree.calendarDay(tree.mirrors().single()))
-        WorkflowyTreeSync(tree,"profile",zone).reconcile(listOf(person))
+    @Test fun removedRecordKeepsIdentityWithoutObsoleteMirrorsOrOldDetailsAndCanReturn() {
+        val tree = FakeTree()
+        val ids = tree.sync(person, event)
+        val id = ids.getValue(event.key)
+        tree.sync(person)
         assertTrue(tree.mirrors().isEmpty())
-        assertTrue(tree.nodes.getValue(id).name.startsWith("Removed from PH"))
-        assertFalse(tree.nodes.getValue(id).note.contains("12 DKK"))
+        assertEquals(REMOVED, tree.title(id))
+        assertTrue(tree.children(id).isEmpty())
+        assertTrue(tree.originals().none { "Test account" in it.name })
+        assertTrue(tree.nodes.getValue(tree.parents.getValue(id)).completed)
+        tree.noChanges(person)
+        assertEquals(ids, tree.sync(person, event))
+        assertEquals(2, tree.mirrors().size)
+        tree.noChanges(person, event)
+    }
+
+    @Test fun manualChildNoteMirrorAndUnrelatedSiblingSurviveChanges() {
+        val tree = FakeTree()
+        val ids = tree.sync(person, event)
+        val id = ids.getValue(event.key)
+        val child = tree.create(id, "User child", "Keep")
+        val section = tree.children(ids.getValue(person.key)).single { it.name == "Transactions" }
+        val added = tree.create(section.id, "Personal notes", "Keep too")
+        val manual = tree.mirror(id, "unrelated")
+        tree.update(id, tree.title(id), "Personal note")
+        tree.sync(person, event.copy(related = emptyList()))
+        assertEquals("Personal note", tree.nodes.getValue(id).note)
+        assertEquals(child, tree.nodes[child.id])
+        assertEquals(added, tree.nodes[added.id])
+        assertEquals(ids[person.key], tree.parents[section.id])
+        tree.sync(person)
+        assertEquals("unrelated", tree.parents[manual])
+        assertEquals(id, tree.parents[child.id])
+        assertEquals("Personal note", tree.nodes.getValue(id).note)
+        val p = ids.getValue(person.key)
+        tree.update(p, "Personal change", "")
+        assertEquals(MANUAL_CHANGE, runCatching { tree.sync(person) }.exceptionOrNull()?.message)
+        assertEquals("Personal change", tree.title(p))
     }
 }

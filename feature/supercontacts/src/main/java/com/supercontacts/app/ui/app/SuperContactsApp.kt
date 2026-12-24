@@ -3418,6 +3418,7 @@ private fun ContactInitiativeRow(
                     color = initiativeColor(initiative.initiativeType),
                     fontWeight = FontWeight.SemiBold,
                 )
+                WorkflowyEntryButton(HubEntityRef("people", "initiative", initiative.id.toString()))
             }
             TextButton(
                 onClick = onDeleteRequest,
@@ -3472,6 +3473,7 @@ private fun GlobalInitiativeRow(item: GlobalContactInitiative) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            WorkflowyEntryButton(HubEntityRef("people", "initiative", item.initiative.id.toString()))
         }
     }
 }
@@ -3498,6 +3500,7 @@ private fun InitiativeDayEventRow(item: GlobalContactInitiative) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                WorkflowyEntryButton(HubEntityRef("people", "initiative", item.initiative.id.toString()))
             }
             Text(
                 text = if (item.initiative.initiativeType == InitiativeType.SELF) {

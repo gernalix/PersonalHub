@@ -2,12 +2,11 @@ package com.gernalix.personalhub.workflowysync
 
 import com.gernalix.personalhub.core.hubcontext.WorkflowyProjectionNode
 
-/** The only place where machine metadata is visible. The PH content tree and
- * its calendar mirrors never need to display it. Pages are bounded; the
- * remote index survives app reinstall, database restore and credential changes. */
+/** Accept the existing V2 registry in place. All subsequent checkpoints live in
+ * the active PH database. Discovery after a clean reinstall uses real app links. */
 internal class WorkflowySyncIndex(
     private val tree: ProjectionTree,
-    scope: String,
+    private val scope: String,
     rootNodes: List<WorkflowyProjectionNode>,
     legacyRootMarker: String,
 ) {
@@ -20,143 +19,188 @@ internal class WorkflowySyncIndex(
         private const val INVALID = "Invalid Workflowy sync metadata; manual reconciliation required"
     }
 
-    /** P = pending, S = synced, R = removed, C = container.
+    /** A placement is a location of an origin, never an independent copy of its text.
+     * A blank ID is a durable create intent. We can discover the result of a lost
+     * response without ever adopting an unrelated user mirror. */
+    data class Placement(
+        val parent: String,
+        val id: String = "",
+        val calendar: Boolean = false,
+        val owned: Boolean = true,
+    ) {
+        fun encode() = listOf(parent, id, if (calendar) "d" else "r", if (owned) "1" else "0").joinToString(":")
+    }
+
+    /** P = pending, S = synced, R = removed, C = container, A = nested display field.
      * Pending days include EVERY location where a mirror may exist after a
      * lost HTTP response; they are reduced only after successful reconciliation. */
     data class Record(
         val key: String, val id: String, val parent: String,
         val days: Set<String> = emptySet(), val digest: String = "", val state: String = "P",
+        val titleHash: String = "", val previousTitle: String = "", val placements: List<Placement> = emptyList(),
     ) {
-        fun encode() = listOf(key, id, parent, days.sorted().joinToString("+"), digest, state).joinToString(",")
+        // Preserve the six V2 fields and extend only the private, local encoding.
+        fun encode(): String {
+            val base = listOf(key, id, parent, days.sorted().joinToString("+"), digest, state).joinToString(",")
+            return if (titleHash.isEmpty() && previousTitle.isEmpty() && placements.isEmpty() && state != "A") base
+            else base + ",$titleHash,$previousTitle," + placements.sortedBy { it.parent }.joinToString("+") { it.encode() }
+        }
     }
 
-    private data class Page(val bucket: String, val number: Int, var id: String?, val records: MutableMap<String,Record>, var dirty: Boolean=false)
-    private val prefix = "PH_SYNC_INDEX_V2|${syncHash(scope)}|"
-    private val pages = mutableListOf<Page>()
-    private val byKey = mutableMapOf<String,Page>()
-    private val byId = mutableMapOf<String,String>()
-    private val root: WorkflowyProjectionNode
-    private var registeredPages = emptySet<String>()
-    private var registeredRoot: String? = null
+    private val byKey = linkedMapOf<String, Record>()
+    private val byId = mutableMapOf<String, String>()
+    private val buckets = "0123456789abcdef"
+    private val dirty = mutableSetOf<Char>()
+    private val store = tree.journal
+    private val binding = syncHash(scope)
+    private val prefix = "PH_SYNC_INDEX_V2|$binding|"
+    private val header = "3|$binding|"
+    private var recovery = false
+    val recovering get() = recovery
 
     init {
-        val anchors=rootNodes.filter { it.mirrorOrigin==null && (it.note==prefix+"index" || it.note.startsWith(prefix+"index|")) }
-        check(anchors.size<=1) { INVALID }
-        // The root ID in each anchor is a small discovery record. Distinguish
-        // another profile's fully migrated tree from a genuinely missing index,
-        // without reading any other profile's content or its index pages.
-        val claimedByOtherProfiles=rootNodes.mapNotNull { node ->
-            if (node.mirrorOrigin!=null || node.note.startsWith(prefix)) null
-            else Regex("^PH_SYNC_INDEX_V2\\|[0-9a-f]{64}\\|index\\|([^|]+)\\|")
-                .find(node.note)?.groupValues?.get(1)?.takeIf(UUID::matches)
-        }.toSet()
-        fun unknownCleanRoot() = rootNodes.any { it.mirrorOrigin==null && it.name=="PersonalHub #ph" &&
-            !it.note.startsWith("PH_SYNC_V1|") && it.id !in claimedByOtherProfiles }
-        // Never start a second managed tree when this scope's index is missing.
-        // A visible V1 root proves that its origins can instead be adopted.
-        if (anchors.isEmpty() && rootNodes.none { it.mirrorOrigin==null && it.note.startsWith(legacyRootMarker) }) {
-            check(!unknownCleanRoot()) { INVALID }
-        }
-        root=anchors.singleOrNull() ?: tree.create("None",NAME,prefix+"index")
-        val manifest=root.note.removePrefix(prefix+"index").removePrefix("|")
-        if (manifest.isNotEmpty()) {
-            val fields=manifest.split("|",limit=2)
-            check(fields.size==2) { INVALID }
-            registeredRoot=fields[0].takeIf { it.isNotEmpty() }
-            registeredPages=fields[1].split(",").filter { it.isNotEmpty() }.toSet()
-        }
-        check((registeredRoot==null || UUID.matches(registeredRoot.orEmpty())) && registeredPages.all(UUID::matches)) { INVALID }
-        for (node in tree.children(root.id)) {
-            if (node.mirrorOrigin!=null) continue
-            if (!node.note.startsWith(prefix+"page|")) {
-                check(!node.name.startsWith("Index ")) { INVALID }
-                continue // user-authored non-index children are not owned by PH
+        val anchor = rootNodes.filter { it.mirrorOrigin == null &&
+            (it.note == prefix + "index" || it.note.startsWith(prefix + "index|")) }
+        check(anchor.size <= 1) { INVALID }
+        val roots = rootNodes.filter { it.mirrorOrigin == null && it.note.contains(homeLink(scope)) }
+        check(roots.size <= 1) { INVALID }
+        val local = store.read("header")
+        if (local != null) {
+            check(local == header + "ready" || local == header + "rebuild") { INVALID }
+            recovery = local.endsWith("rebuild")
+            for (bucket in buckets) {
+                val value = checkNotNull(store.read(bucket.toString())) { INVALID }
+                val payload = value.substringAfter('|', "")
+                check(value == checksum(bucket, payload)) { INVALID }
+                decode(payload, bucket, legacy = false)
             }
-            val parts=node.note.removePrefix(prefix+"page|").split("|",limit=4)
-            check(parts.size==4 && parts[0].matches(Regex("[0-9a-f]")) && parts[1].toIntOrNull()?.let { it>=0 }==true) { INVALID }
-            val number=parts[1].toInt()
-            check(pages.none { it.bucket==parts[0] && it.number==number }) { INVALID }
-            check(HASH.matches(parts[2]) && syncHash(parts[3])==parts[2]) { INVALID }
-            val page=Page(parts[0],number,node.id,linkedMapOf())
-            for (line in parts[3].split(";").filter { it.isNotEmpty() }) {
-                val fields=line.split(",")
-                check(fields.size==6) { INVALID }
-                val record=Record(fields[0],fields[1],fields[2],fields[3].split("+").filter { it.isNotEmpty() }.toSet(),fields[4],fields[5])
-                validate(record)
-                check(record.key.startsWith(page.bucket) && record.key !in byKey && record.id !in byId) { INVALID }
-                page.records[record.key]=record
-                byKey[record.key]=page
-                byId[record.id]=record.key
+        } else {
+            if (anchor.isNotEmpty()) loadLegacy(anchor.single())
+            if (roots.isNotEmpty()) {
+                recovery = true
+                val id = roots.single().id
+                val previous = get(syncHash("root"))
+                check(previous == null || previous.id == id) { INVALID }
+                put(Record(syncHash("root"), id, "None", state = "C"), durable = false)
             }
-            check(page.records.size<=PAGE_SIZE) { INVALID }
-            pages.add(page)
+            dirty.addAll(buckets.toList())
         }
-        val actual=pages.mapNotNull { it.id }.toSet()
-        check(actual.containsAll(registeredPages)) { INVALID }
-        val mappedRoot=get(syncHash("root"))
-        check(registeredRoot==null || (mappedRoot!=null && mappedRoot.id==registeredRoot && mappedRoot.state=="C" && mappedRoot.parent=="None")) { INVALID }
-        if (mappedRoot==null && rootNodes.none { it.mirrorOrigin==null && it.note.startsWith(legacyRootMarker) }) {
-            check(!unknownCleanRoot()) { INVALID }
+        val root = get(syncHash("root"))
+        if (root != null) {
+            check(root.state == "C" && root.parent == "None" &&
+                rootNodes.any { it.id == root.id && it.mirrorOrigin == null } &&
+                (roots.isEmpty() || roots.single().id == root.id)) { INVALID }
+        } else if (rootNodes.none { it.mirrorOrigin == null && it.note.startsWith(legacyRootMarker) }) {
+            val other = rootNodes.mapNotNull { n ->
+                if (n.mirrorOrigin != null || n.note.startsWith(prefix)) null
+                else Regex("""^PH_SYNC_INDEX_V2\|[0-9a-f]{64}\|index\|([^|]+)\|""")
+                    .find(n.note)?.groupValues?.get(1)?.takeIf(UUID::matches)
+            }.toSet()
+            check(rootNodes.none {
+                it.mirrorOrigin == null && it.name in setOf("PersonalHub", "PersonalHub #ph") &&
+                    it.id !in other && !it.note.startsWith("PH_SYNC_V1|") && !hasHomeLink(it.note)
+            }) { INVALID }
         }
-        // A crash after creating a page but before registering its ID is safe:
-        // the transient legacy markers have not been removed yet.
-        registerPages()
+        if (local == null) {
+            flush()
+            store.write("header", header + if (recovery) "rebuild" else "ready")
+        }
+    }
+
+    private fun loadLegacy(anchor: WorkflowyProjectionNode) {
+        val fields = anchor.note.removePrefix(prefix + "index").removePrefix("|").split('|')
+        check(fields.size == 2 || fields.singleOrNull() == "") { INVALID }
+        val registeredRoot = fields.first().takeIf(String::isNotEmpty)
+        val manifest = fields.getOrNull(1).orEmpty().split(',').filter(String::isNotEmpty).toSet()
+        check((registeredRoot == null || UUID.matches(registeredRoot)) && manifest.all(UUID::matches)) { INVALID }
+        val found = mutableSetOf<String>()
+        val pageKeys = mutableSetOf<String>()
+        for (page in tree.children(anchor.id)) {
+            if (page.mirrorOrigin != null) continue
+            if (!page.note.startsWith(prefix + "page|")) {
+                check(!page.name.startsWith("Index ")) { INVALID }
+                continue
+            }
+            val parts = page.note.removePrefix(prefix + "page|").split('|', limit = 4)
+            check(parts.size == 4 && parts[0].length == 1 && parts[0].single() in buckets &&
+                parts[1].toIntOrNull()?.let { it >= 0 } == true && pageKeys.add(parts[0] + ":" + parts[1]) &&
+                syncHash(parts[3]) == parts[2] && found.add(page.id)) { INVALID }
+            decode(parts[3], parts[0].single(), legacy = true)
+        }
+        check(found.containsAll(manifest)) { INVALID }
+        if (registeredRoot != null) check(get(syncHash("root"))?.id == registeredRoot) { INVALID }
+    }
+
+    private fun decode(payload: String, bucket: Char, legacy: Boolean) {
+        val lines = payload.split(';').filter(String::isNotEmpty)
+        check(!legacy || lines.size <= PAGE_SIZE) { INVALID }
+        for (line in lines) {
+            val f = line.split(',')
+            check(f.size == 6 || !legacy && f.size == 9) { INVALID }
+            val copies = f.getOrNull(8).orEmpty().split('+').filter(String::isNotEmpty).map {
+                val v = it.split(':')
+                check(v.size == 4 && v[2] in setOf("d", "r") && v[3] in setOf("0", "1")) { INVALID }
+                Placement(v[0], v[1], v[2] == "d", v[3] == "1")
+            }
+            val record = Record(f[0], f[1], f[2], f[3].split('+').filter(String::isNotEmpty).toSet(), f[4], f[5],
+                f.getOrNull(6).orEmpty(), f.getOrNull(7).orEmpty(), copies)
+            validate(record)
+            check(record.key.first() == bucket && record.key !in byKey && record.id !in byId) { INVALID }
+            byKey[record.key] = record
+            byId[record.id] = record.key
+        }
     }
 
     private fun validate(r: Record) {
         check(HASH.matches(r.key) && UUID.matches(r.id) &&
             (UUID.matches(r.parent) || DATE.matches(r.parent) || r.parent=="None") &&
             r.days.all(DATE::matches) && (r.digest.isEmpty() || HASH.matches(r.digest)) &&
-            r.state in setOf("C","P","S","R") &&
+            listOf(r.titleHash, r.previousTitle).all { it.isEmpty() || HASH.matches(it) } &&
+            r.placements.all { UUID.matches(it.parent) && (UUID.matches(it.id) || it.id.isEmpty() && it.owned && r.state=="P") } &&
+            r.placements.map { it.parent }.distinct().size == r.placements.size &&
+            (r.placements.isEmpty() || r.state in setOf("P","S")) &&
+            r.state in setOf("C","P","S","R","A") &&
             (r.state!="C" || (r.days.isEmpty() && r.digest.isEmpty())) &&
+            (r.state!="A" || (r.days.isEmpty() && r.titleHash.isNotEmpty())) &&
             (r.state!="S" || (r.days.size<=2 && r.digest.isNotEmpty())) &&
             (r.state!="R" || r.days.isEmpty())) { INVALID }
     }
-    fun get(key: String): Record? = byKey[key]?.records?.get(key)
-    fun inParent(parent: String): List<Record> = pages.flatMap { it.records.values }.filter { it.parent==parent }
+    fun get(key: String) = byKey[key]
+    fun forId(id: String): Record? = byId[id]?.let(::get)
+    fun inParent(parent: String) = byKey.values.filter { it.parent == parent }
+    fun records(): List<Record> = byKey.values.toList()
+    val rootId get() = checkNotNull(get(syncHash("root"))).id
 
-    /** Write the identity and recovery state BEFORE altering the content node.
-     * Final states can be coalesced because the durable pending state is sufficient for retry. */
-    fun put(r: Record, durable: Boolean=true) {
-        validate(r)
-        val old=get(r.key)
-        check(old==null || old.id==r.id) { INVALID }
-        check(byId[r.id]==null || byId[r.id]==r.key) { INVALID }
-        if (old==r) {
-            if (durable) byKey[r.key]?.let(::persist)
-            return
+    fun put(record: Record, durable: Boolean = true) {
+        validate(record)
+        val old = byKey[record.key]
+        check(old == null || old.id == record.id) { INVALID }
+        check(byId[record.id] == null || byId[record.id] == record.key) { INVALID }
+        val bucket = record.key.first()
+        if (record != old) {
+            byKey[record.key] = record
+            byId[record.id] = record.key
+            dirty.add(bucket)
         }
-        val bucket=r.key.take(1)
-        val page=byKey[r.key] ?: pages.firstOrNull { it.bucket==bucket && it.records.size<PAGE_SIZE }
-            ?: Page(bucket,(pages.filter { it.bucket==bucket }.maxOfOrNull { it.number } ?: -1)+1,null,linkedMapOf()).also { pages.add(it) }
-        page.records[r.key]=r
-        byKey[r.key]=page
-        byId[r.id]=r.key
-        page.dirty=true
-        if (durable) persist(page)
+        if (durable) persist(bucket)
     }
 
-    private fun persist(page: Page) {
-        if (!page.dirty) return
-        val payload=page.records.values.sortedBy { it.key }.joinToString(";") { it.encode() }
-        val note=prefix+"page|${page.bucket}|${page.number}|${syncHash(payload)}|"+payload
-        val name="Index ${page.bucket}-${page.number+1}"
-        val id=page.id
-        if (id==null) {
-            page.id=tree.create(root.id,name,note).id
-        } else tree.update(id,name,note)
-        registerPages()
-        page.dirty=false
+    private fun checksum(bucket: Char, payload: String) = syncHash("$header$bucket|$payload") + "|" + payload
+
+    private fun persist(bucket: Char) {
+        if (bucket !in dirty) return
+        val payload = byKey.values.filter { it.key.first() == bucket }.sortedBy { it.key }.joinToString(";") { it.encode() }
+        store.write(bucket.toString(), checksum(bucket, payload))
+        dirty.remove(bucket)
     }
 
-    private fun registerPages() {
-        val ids=pages.mapNotNull { it.id }.toSet()
-        val claimedRoot=get(syncHash("root"))?.id
-        if (ids==registeredPages && claimedRoot==registeredRoot) return
-        tree.update(root.id,NAME,prefix+"index|"+claimedRoot.orEmpty()+"|"+ids.sorted().joinToString(","))
-        registeredPages=ids
-        registeredRoot=claimedRoot
-    }
+    fun flush() = dirty.toList().forEach(::persist)
 
-    fun flush() = pages.forEach(::persist)
+    fun finish() {
+        flush()
+        if (recovery) {
+            store.write("header", header + "ready")
+            recovery = false
+        }
+    }
 }

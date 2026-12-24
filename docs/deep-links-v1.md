@@ -56,7 +56,7 @@ external intent resolver.
 
 ## Workflowy bridge
 
-Workflowy is an optional external knowledge surface, not a second PersonalHub database. The Home setting `Integra Workflowy` is the single feature gate across modules in the active profile and is off by default. When off, Workflowy-specific actions, linked-node affordances, settings, Android share target and Workflowy-days background work are hidden/disabled. Existing Hub Context links remain stored and reappear if the integration is enabled again.
+The Home setting `Integrate Workflowy` is the single feature gate across modules in the active profile and is off by default. When off, Workflowy-specific actions, linked-node affordances, settings, Android share target and Workflowy-days background work are hidden/disabled. Existing Hub Context links remain stored and reappear if the integration is enabled again.
 
 ### PersonalHub -> Workflowy
 
@@ -71,6 +71,10 @@ With an API key configured in the Workflowy settings, `+ Workflowy note` creates
 When the integration is enabled, PersonalHub exposes an Android `ACTION_SEND` text target. Sharing a Workflowy node link to PersonalHub creates a temporary Hub resource anchor and opens the canonical Hub Context composer, where the user selects the PersonalHub entity/entities to link. Cancelling removes the temporary resource; saving keeps the normal Hub Context relationship. The share component is disabled at Android package-manager level while the global integration gate is off.
 
 ### PersonalHub permalinks inside Workflowy
+
+Automatic export adds an optional `profile` query parameter to view links for People, Timer, Places, Finance and Sex. The value identifies the active profile by digest. It prevents accidental cross-profile navigation and grants no permissions. The app checks the exact URI, both opt-ins and the current profile. The `hub/workflowy/home` view opens the local search. Replacing `home` with a local calendar date opens that day. Initiatives and individual visit events have read-only detail views. Encounters open the existing record in their module. The other five kinds use their normal adapters.
+
+The Workflowy menu's `Open synced entry` action is separate from the manual Hub resource menu. A successful export publishes a profile-bound shortcut cache. A changed device credential invalidates it. The app reads V2 once and checkpoints creation, moves and mirror ownership under `workflowy.index.v3.*` in the profile database. If the mapping is absent, exact scoped return links allow recovery even for identical display names. An ambiguous identity stops reconciliation. The original V2 registry stays read-only until separate verification of all previous identities and recovery.
 
 The reverse permalink remains supported. Use the canonical PersonalHub URI in a Workflowy node, for example:
 

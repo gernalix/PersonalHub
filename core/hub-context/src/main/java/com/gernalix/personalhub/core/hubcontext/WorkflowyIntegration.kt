@@ -48,12 +48,17 @@ object WorkflowyIntegrationSettings {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_TARGET = "target"
     private const val KEY_HAS_API_KEY = "has_api_key"
+    private const val KEY_GENERATION = "credential_generation"
     private const val ALIAS = "personalhub.workflowy.api"
     private const val SECRET_FILE = "workflowy-api.enc"
     private val enabledObservers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
 
     private fun credentialMetadata(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** A random device-local generation, never a derivative of the secret. */
+    fun credentialGeneration(context: Context): String =
+        credentialMetadata(context).getString(KEY_GENERATION, null) ?: "original"
 
     private fun portableChoice(key: String, value: Any?) =
         (key == KEY_ENABLED && value is Boolean) || (key == KEY_TARGET && value is String)
@@ -100,6 +105,12 @@ object WorkflowyIntegrationSettings {
         require(normalizedKey.isNotBlank() && normalizedKey.none { it.isISOControl() }) {
             "Invalid Workflowy API key"
         }
+        if (existing != normalizedKey) {
+            credentialMetadata(context).edit(commit = true) {
+                putBoolean(KEY_HAS_API_KEY, false)
+                putString(KEY_GENERATION, java.util.UUID.randomUUID().toString())
+            }
+        }
         writeSecret(context, normalizedKey)
         prefs(context).edit().putString(KEY_TARGET, normalizedTarget).apply()
         credentialMetadata(context).edit { putBoolean(KEY_HAS_API_KEY, true) }
@@ -107,7 +118,10 @@ object WorkflowyIntegrationSettings {
 
     fun clearApiKey(context: Context) {
         secretFile(context).baseFile.delete()
-        credentialMetadata(context).edit { putBoolean(KEY_HAS_API_KEY, false)}
+        credentialMetadata(context).edit(commit = true) {
+            putBoolean(KEY_HAS_API_KEY, false)
+            putString(KEY_GENERATION, java.util.UUID.randomUUID().toString())
+        }
     }
 
     fun observeEnabled(context: Context, onChanged: (Boolean) -> Unit): () -> Unit {
@@ -252,18 +266,25 @@ object WorkflowyApiClient {
         val endpoint = "https://workflowy.com/api/v1/nodes" + (id?.let { "/$it" } ?: "") + suffix + query
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer " + token)
             if (body != null) {
+                val bytes = body.toByteArray(Charsets.UTF_8)
                 connection.doOutput = true
+                // A lost POST response is reconciled by the projection, never transparently replayed.
+                connection.setFixedLengthStreamingMode(bytes.size)
                 connection.setRequestProperty("Content-Type", "application/json")
-                connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
+                connection.outputStream.use { it.write(bytes) }
             }
             val code = connection.responseCode
-            if (code !in 200..299) throw WorkflowyHttpError(code)
+            if (code !in 200..299) {
+                val retryAt = workflowyRetryAt(code, connection.getHeaderField("Retry-After"), System.currentTimeMillis())
+                throw WorkflowyHttpError(code, retryAt)
+            }
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()

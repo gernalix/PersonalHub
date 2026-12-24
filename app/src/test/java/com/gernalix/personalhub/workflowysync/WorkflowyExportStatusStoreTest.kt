@@ -19,7 +19,7 @@ class WorkflowyExportStatusStoreTest {
         val store = WorkflowyExportStatusStore(prefs)
         assertNull(store.read("alpha").lastAttemptAt)
         assertTrue(store.success("alpha", 1_000L, 11))
-        store.failure("alpha", 2_000L, "Workflowy API returned HTTP 429")
+        store.failure("alpha", 2_000L, "Workflowy API returned HTTP 429", 3_000L)
         val failed = WorkflowyExportStatusStore(prefs).read("alpha")
         assertEquals(WorkflowySyncOutcome.ERROR, failed.latestOutcome)
         assertEquals(2_000L, failed.lastAttemptAt)
@@ -27,6 +27,7 @@ class WorkflowyExportStatusStoreTest {
         assertEquals(11, failed.lastSuccessEntries)
         assertEquals(2_000L, failed.lastErrorAt)
         assertEquals("Workflowy API returned HTTP 429", failed.lastErrorMessage)
+        assertEquals(3_000L, failed.retryAt)
         assertTrue(store.success("alpha", 3_000L, 12))
         val retried = store.read("alpha")
         assertEquals(WorkflowySyncOutcome.SUCCESS, retried.latestOutcome)
@@ -34,6 +35,7 @@ class WorkflowyExportStatusStoreTest {
         assertEquals(3_000L, retried.lastSuccessAt)
         assertEquals(12, retried.lastSuccessEntries)
         assertEquals(2_000L, retried.lastErrorAt)
+        assertNull(retried.retryAt)
     }
 
     @Test fun firstErrorAndCredentialResetStayWithinProfile() {

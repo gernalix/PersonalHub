@@ -3737,6 +3737,26 @@
       "json_path": "form.values.timer_session_id",
       "navigation": "extract_json_and_validate_identity",
       "description": "Riferimento logico a sessions.canonical_id."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace LIKE 'workflowy.index.v3.%'].json",
+      "json_path": "data",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Registro privato del profilo. Le pagine con checksum associano la chiave derivata da modulo, tipo e identità PH a originale, genitore e posizioni dei mirror Workflowy. Le righe di controllo distinguono scritture pendenti e confermate."
+    },
+    {
+      "source": "hub_preferences",
+      "columns": [
+        "json"
+      ],
+      "container": "hub_preferences[namespace='workflowy_export_links'].json",
+      "json_path": "*",
+      "navigation": "extract_json_and_validate_identity",
+      "description": "Cache dei collegamenti agli originali Workflowy. Ogni chiave, salvo binding, deriva dal permalink PH. Verificare profilo e generazione della credenziale del dispositivo prima di aprire un collegamento."
     }
   ],
   "reviewed_columns": {

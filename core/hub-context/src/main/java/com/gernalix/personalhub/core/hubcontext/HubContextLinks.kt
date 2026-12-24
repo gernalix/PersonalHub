@@ -45,6 +45,7 @@ fun HubContextLinks(anchor: HubEntityRef, modifier: Modifier = Modifier) {
     var workflowyUrl by rememberSaveable(anchor) { mutableStateOf("") }
     var workflowyError by rememberSaveable(anchor) { mutableStateOf<String?>(null) }
     var workflowyMenuOpen by remember { mutableStateOf(false) }
+    var syncedUrl by remember(anchor) { mutableStateOf<String?>(null) }
     var workflowyDeleteRef by remember { mutableStateOf<HubEntityRef?>(null) }
     var workflowyBusy by remember(anchor) { mutableStateOf(false) }
     val invalidWorkflowyMessage = stringResource(R.string.hub_workflowy_invalid)
@@ -70,6 +71,11 @@ fun HubContextLinks(anchor: HubEntityRef, modifier: Modifier = Modifier) {
         }
     }
     LaunchedEffect(anchor, workflowyEnabled) { refresh() }
+    LaunchedEffect(anchor, workflowyEnabled, workflowyMenuOpen) {
+        syncedUrl = if (workflowyEnabled && workflowyMenuOpen) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            WorkflowyNavigation.links(context, listOf(anchor))[anchor]
+        } else null
+    }
 
     if (composerOpen) {
         HubContextComposerDialog(
@@ -163,6 +169,15 @@ fun HubContextLinks(anchor: HubEntityRef, modifier: Modifier = Modifier) {
                         modifier = Modifier.testTag("workflowy-actions"),
                     ) { Text(stringResource(R.string.hub_workflowy_title)) }
                     DropdownMenu(expanded = workflowyMenuOpen, onDismissRequest = { workflowyMenuOpen = false }) {
+                        syncedUrl?.let { url ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.hub_workflowy_synced_entry)) },
+                                onClick = {
+                                    workflowyMenuOpen = false
+                                    WorkflowyHubBridge.open(context, url)
+                                },
+                            )
+                        }
                         if (workflowyLinks.isEmpty()) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.hub_workflowy_link_auto)) },
