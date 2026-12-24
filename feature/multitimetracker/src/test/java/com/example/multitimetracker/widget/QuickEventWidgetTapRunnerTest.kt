@@ -17,6 +17,7 @@ import com.example.multitimetracker.model.QuickEventMacro
 import com.example.multitimetracker.model.QuickEventMacroAction
 import com.example.multitimetracker.model.QuickEventTemplate
 import com.example.multitimetracker.persistence.QuickEventRepository
+import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.database.DatabaseStartupGate
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import java.util.concurrent.TimeUnit
@@ -79,25 +80,35 @@ class QuickEventWidgetTapRunnerTest {
     }
 
     @Test
+    @Config(sdk = [35])
     fun legacyWidgetOnlyShowsAddedForACommittedEventThatSurvivesReopening() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        // The application gate checks the file in this test's own application context.
+        // Never reuse another Robolectric application's Room connection or migration cursor.
+        PersonalHubDatabase.resetForTests()
+        app.deleteDatabase(PersonalHubDatabase.DB_NAME)
+        val legacy = app.getSharedPreferences("quick_event_widget_prefs", 0)
+        val widgetId = 205
         val core = DefaultQuickEventCore(app)
         val sql = PersonalHubDatabase.get(app).openHelper.writableDatabase
         DatabaseStartupGate.onApplicationStartupChecked(app, true)
         try {
             val templateId = core.insertTemplate("t", emptySet(), 1, false, emptyList())
-            app.getSharedPreferences("quick_event_widget_prefs", 0).edit()
-                .putString("profile_104", "personal").putString("target_104", "template:$templateId").commit()
+            check(legacy.edit().clear().putString("profile_$widgetId", DatabaseProfiles.activeProfileId(app))
+                .putString("target_$widgetId", "template:$templateId").commit())
+            assertEquals(QuickEventTarget.Template(templateId), QuickEventWidgetPrefs.read(app, widgetId))
             fun tap(): String {
+                val previous = ShadowToast.getLatestToast()
                 val intent = Intent(app, QuickEventWidgetClickActivity::class.java)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 104)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                 Robolectric.buildActivity(QuickEventWidgetClickActivity::class.java, intent).setup().use { activity ->
                     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-                    while (!activity.get().isFinishing && System.nanoTime() < deadline) {
+                    while (ShadowToast.getLatestToast() === previous && System.nanoTime() < deadline) {
                         shadowOf(Looper.getMainLooper()).idle()
                         Thread.sleep(10)
                     }
-                    assertTrue(activity.get().isFinishing)
+                    assertTrue("A new toast must accompany the tap", ShadowToast.getLatestToast() !== previous)
+                    assertTrue("The widget click must finish", activity.get().isFinishing)
                     return ShadowToast.getTextOfLatestToast()
                 }
             }
@@ -113,6 +124,7 @@ class QuickEventWidgetTapRunnerTest {
             assertEquals("t", saved.title)
         } finally {
             DatabaseStartupGate.onApplicationStartupChecked(app, false)
+            legacy.edit().clear().commit()
             PersonalHubDatabase.resetForTests()
             app.deleteDatabase(PersonalHubDatabase.DB_NAME)
         }

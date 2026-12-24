@@ -71,7 +71,7 @@ jobs:
           # A skip, an excluded suite or a missing report must not count as widget coverage.
           widget_checks = {
               "com.example.multitimetracker.widget.QuickEventWidgetTapRunnerTest#legacyWidgetOnlyShowsAddedForACommittedEventThatSurvivesReopening",
-              "com.example.multitimetracker.core.quickevent.QuickEventExecutorTest#silentlyRemovedSecondEntryAlsoRollsBackTheFirst",
+              "com.example.multitimetracker.core.quickevent.QuickEventExecutorTest#hidingTheFirstEntryDuringTheSecondInsertRollsBackBoth",
               "com.example.multitimetracker.widget.QuickSessionRunnerTest#positiveIdWithoutASessionDoesNotEmitSuccessFeedback",
               "com.example.multitimetracker.widget.TimerWidgetRecoveryTest#sessionOwnerSurvivesUpdateDuplicateRestoreAndDelayedProfileMigration",
               "com.example.multitimetracker.widget.TimerWidgetRecoveryTest#deletingARestoredWidgetKeepsAnUnopenedProfilesLegacyMacro",

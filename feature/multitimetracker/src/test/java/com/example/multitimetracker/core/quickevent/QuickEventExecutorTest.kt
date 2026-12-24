@@ -134,18 +134,23 @@ class QuickEventExecutorTest {
 
     @Test
     @OptIn(CapsuleWriteApi::class)
-    fun silentlyRemovedSecondEntryAlsoRollsBackTheFirst() {
+    fun hidingTheFirstEntryDuringTheSecondInsertRollsBackBoth() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        PersonalHubDatabase.resetForTests()
         val repository = QuickEventRepository(context)
         val original = repository.readEntries()
         val sql = PersonalHubDatabase.get(context).openHelper.writableDatabase
         try {
-            sql.execSQL("CREATE TEMP TRIGGER drop_second AFTER INSERT ON quick_event_entries " +
-                "WHEN NEW.title = 'Second' BEGIN DELETE FROM quick_event_entries WHERE id = NEW.id; END")
+            // Both inserts return a row ID. A later write hides the first using the app's
+            // soft-delete column, so the final in-transaction visibility check must reject both.
+            sql.execSQL("CREATE TEMP TRIGGER hide_first AFTER INSERT ON quick_event_entries " +
+                "WHEN NEW.title = 'Second' BEGIN UPDATE quick_event_entries SET deleted_at_ms = NEW.created_at_ms " +
+                "WHERE title = 'First' AND timestamp_ms = NEW.timestamp_ms; END")
             val first = QuickEventEntryDraft(null, "First", emptySet(), emptyList())
-            assertThrows(IllegalStateException::class.java) {
+            val error = assertThrows(IllegalStateException::class.java) {
                 repository.writeQuickEventEntries(null, 1000L, listOf(first, first.copy(title = "Second")))
             }
+            assertEquals("Quick event disappeared before commit", error.message)
             assertEquals(original, repository.readEntries())
         } finally {
             PersonalHubDatabase.closeInstance()
