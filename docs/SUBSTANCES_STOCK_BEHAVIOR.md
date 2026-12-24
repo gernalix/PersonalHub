@@ -8,6 +8,7 @@ Poi leggi il percorso pertinente per intero:
 | Se devi… | Apri | Non confondere |
 | --- | --- | --- |
 | Registrare un tap con scorta insufficiente | [Dose, quantità e decremento](#significato-dei-dati-ed-esempi) | La quantità registrata resta intera; solo il decremento si ferma a zero scorta. |
+| Confermare un tap dal widget | [Widget e storico](#widget-e-storico) | La conferma richiede una nuova assunzione e la sua voce in History. |
 | Modificare un'assunzione | [Modifica da History](#modifica-da-history-e-coerenza-dellinventario) | Un cambio di sola data mantiene il decremento originario. |
 | Annullare un tap, una macro, una modifica o una cancellazione | [Tap/macro](#history-e-avviso-immediato-annullare-un-tap-o-una-macro-registrati), [modifica](#undo-delle-modifiche-quantitàorari-precedenti-scorta-attuale), [cancellazione](#undo-delle-eliminazioni-stessa-ricevuta-effetti-effettivamente-restituiti) | Undo usa gli effetti effettivi sul saldo corrente, con il gruppo completo; non è lo stesso comando dell'editor. |
 | Gestire una prescrizione senza piano giornaliero | [Frequenza e registrazione](#prescrizioni-e-pulsanti-senza-piano-giornaliero) | Assenza di piano non blocca un tap e non autorizza promemoria inventati. |
@@ -28,6 +29,19 @@ Un agente che interviene su pulsanti, scorte, History, modifica o Undo deve legg
 questa decisione prima di cambiare quei percorsi. Per sostituire questa regola serve
 una nuova decisione esplicita dell'utente. Evitare di introdurre una richiesta di
 ricaricare la scorta prima del tap o un blocco basato sulla sola disponibilità.
+
+## Widget e storico
+
+Il widget mostra «T added» solo dopo aver riletto l'assunzione di quel tocco
+e la voce `substances.intake.created` con la stessa identità. Il controllo
+avviene anche dentro la transazione. Se manca una delle due scritture, vengono
+annullati anche il movimento della scorta e il decremento della prescrizione.
+Una scorta che resta a zero è compatibile con un'assunzione valida.
+
+**Manage intakes** seleziona la sostanza prima di limitare i risultati, con
+50 voci per pagina. Le [prove di aggiornamento](../README.md#widget-upgrades)
+controllano la stessa assunzione in questa schermata, nella History di Substances
+e in quella generale, anche dopo aver riavviato il processo.
 
 ## Significato dei dati ed esempi
 

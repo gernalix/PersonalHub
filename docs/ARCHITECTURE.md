@@ -134,8 +134,9 @@ names and the installation and profile binding keys stable. `ProfileWidgetProvid
 the launcher's existing IDs on package replacement and boot. It processes launcher ID remaps
 before updating the new IDs. `WidgetRuntime` retries on foreground and profile handoff. Refresh
 must never execute an action. Each widget confirms a tap only after it can read the matching
-committed data. The [upgrade check](../README.md#widget-upgrades) exercises the installed
-providers across consecutive versions.
+committed data. A Substances tap also requires a History event for the same intake. The
+[upgrade checks](../README.md#widget-upgrades) exercise every installed provider across consecutive
+releases and keep a second set of widgets from the oldest public release.
 
 Import copies the selection to staging and verifies the SQLite header/version, complete table/column/PK/FK schema, required indexes, allowed dirty triggers, quick check, foreign key check and photo SHA-256. The writer gate drains active transactions, checkpoints WAL, saves a durable pre-import copy, closes Room, replaces the file by atomic rename, clears old sidecars and verifies reopening. A journal permits automatic rollback after interruption. A separate foreground relay process restarts the application graph after success. Old writers remain suspended until that restart.
 

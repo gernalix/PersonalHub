@@ -168,20 +168,19 @@ class WidgetUpgradeDeviceTest {
         assertNoActions()
         // Keep T exactly as the old launcher received it. Its sibling and the other
         // providers must also work if the launcher loses its cached views and click targets.
-        invalidateViews(views.filterKeys { it != first })
-        checkpoint("Kept T intact and invalidated the remaining cached views")
-    }
-
-    private fun invalidateViews(views: Map<Widget, AppWidgetHostView>) {
-        for ((widget, view) in views) {
-            manager.updateAppWidget(widget.id, RemoteViews(context.packageName, widget.layout).apply {
-                setTextViewText(widget.label, "")
-                setOnClickPendingIntent(widget.root, null)
-            })
+        for ((widget, view) in views.filterKeys { it != first }) {
+            // These cached views must survive the old process and reach package replacement.
+            manager.updateAppWidget(widget.id, blankViews(widget))
             awaitView("blank ${widget.key}") {
                 view.findViewById<TextView>(widget.label)?.text?.isEmpty() == true
             }
         }
+        checkpoint("Kept T intact and invalidated the remaining cached views")
+    }
+
+    private fun blankViews(widget: Widget) = RemoteViews(context.packageName, widget.layout).apply {
+        setTextViewText(widget.label, "")
+        setOnClickPendingIntent(widget.root, null)
     }
 
     @Test fun existingWidgetsWorkAfterUpgrade() = runBlocking {
@@ -278,9 +277,18 @@ class WidgetUpgradeDeviceTest {
         // Simulate a launcher losing RemoteViews without sending a provider update.
         // Opening the app must repair all five and must not replay any action.
         val views = boundViews()
-        invalidateViews(views)
+        // After force-stop, Android may still be unmasking the provider. Install the
+        // lost launcher state synchronously, before any delayed system update can race it.
+        instrumentation.runOnMainSync {
+            for ((widget, view) in views) {
+                view.updateAppWidget(blankViews(widget))
+                assertEquals("", view.findViewById<TextView>(widget.label).text.toString())
+            }
+        }
+        checkpoint("Verified blank launcher views after restart")
         launchHost().use { awaitConfigured(views) }
         assertSavedActions()
+        checkpoint("Recovered all views without replaying actions")
         verifyVisibleIntake(fixture.getLong("intake", -1L))
     }
 
