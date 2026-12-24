@@ -89,6 +89,11 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
 
     suspend fun substanceById(substanceId: Long): SubstanceEntity? = dao.substanceById(substanceId)
 
+    internal suspend fun intakeMatches(id: Long, substanceId: Long, tapId: String): Boolean {
+        val entry = dao.intakeById(id) ?: return false
+        return entry.substanceId == substanceId && entry.tapGroupId == tapId
+    }
+
     internal suspend fun intakesForDoseState(timestampMs: Long, zone: ZoneId, lookbackMs: Long): List<IntakeRecord> {
         val date = timestampMs.toLocalDate(zone)
         val interactionStart = if (timestampMs < Long.MIN_VALUE + lookbackMs) Long.MIN_VALUE else timestampMs - lookbackMs
@@ -236,6 +241,9 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
                     prescriptionId = prescription?.id,
                 )
             )
+            check(eventId > 0 && intakeMatches(eventId, substanceId, idempotencyKey)) {
+                "The intake was not saved"
+            }
             dao.updateStock(substanceId, newStock)
             dao.insertStockAdjustment(
                 StockAdjustmentEntity(

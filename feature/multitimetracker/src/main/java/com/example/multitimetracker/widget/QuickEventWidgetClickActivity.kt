@@ -57,7 +57,7 @@ class QuickEventWidgetClickActivity : ComponentActivity() {
                     null
                 }
                 QuickEventWidgetTapResult.Unavailable -> getString(R.string.widget_quick_event_unavailable)
-                QuickEventWidgetTapResult.Failed -> getString(R.string.quick_event_write_failed)
+                QuickEventWidgetTapResult.Failed -> getString(R.string.widget_quick_event_unconfirmed)
             }
             if (message != null) {
                 HubFeedback.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
@@ -115,8 +115,8 @@ internal class QuickEventWidgetTapModel(application: Application) : AndroidViewM
                 core = DefaultQuickEventCore(app),
                 audit = { _, _, _, _, _ -> },
                 afterSuccessfulWrite = {
+                    app.sendBroadcast(Intent(QuickEventWidgetProvider.ACTION_EVENTS_CHANGED).setPackage(app.packageName))
                     PersistentMutationTracker.requestExport(app)
-                    app.sendBroadcast(Intent(QuickSessionWidgetProvider.ACTION_SNAPSHOT_CHANGED).setPackage(app.packageName))
                 },
             ).runBound(app, appWidgetId)
             if (result !is QuickEventWidgetTapResult.NeedsInput && result != QuickEventWidgetTapResult.NotConfigured) {

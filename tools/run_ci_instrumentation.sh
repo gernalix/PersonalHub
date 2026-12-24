@@ -106,10 +106,6 @@ if ! assert_clean_boot; then
   assert_ci_display
   assert_clean_boot
 fi
-adb -s "$serial" install -r app/build/outputs/apk/qa/app-qa.apk >/dev/null
-adb -s "$serial" install -r app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk >/dev/null
-wait_for_broadcast_idle instrumentation_package_installation
-
 # Fresh QA APKs are unminified and have no installed ART profile. Compile them
 # before instrumentation: otherwise interpreting first-database creation while
 # the Google image finishes booting can exhaust Android's process-start limit
@@ -132,10 +128,6 @@ prepare_qa_compilation() {
     printf 'Prepared ART compilation: %s\n' "$package_name"
   done
 }
-prepare_qa_compilation
-wait_for_broadcast_idle instrumentation_package_compilation
-assert_clean_boot
-
 run_app_test() {
   local test_name=$1 result
   if ! result=$(python3 tools/android_connected_test_gate.py -- \
@@ -146,13 +138,53 @@ run_app_test() {
     capture_failure "$test_name"
     return 1
   fi
-  if [[ "$result" != *'OK (1 test)'* || "$result" == *'INSTRUMENTATION_STATUS_CODE: -2'* ]]; then
+  if [[ "$result" != *'OK (1 test)'* || "$result" == *'INSTRUMENTATION_STATUS_CODE: -'* ]]; then
     printf 'Instrumentation failed: %s\n%s\n' "$test_name" "$result" >&2
     capture_failure "$test_name"
     return 1
   fi
   printf 'PASS %s\n' "$test_name"
 }
+
+run_widget_upgrade() {
+  local old="$RUNNER_TEMP/widget-previous" package=com.gernalix.personalhub.qa
+  local previous="$old/app/build/outputs/apk" installed
+  [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$serial" == emulator-* ]]
+  installed=$(adb -s "$serial" shell pm list packages "$package")
+  [[ -z "$installed" ]] || { echo "Widget upgrade requires a fresh QA package" >&2; return 1; }
+  adb -s "$serial" install "$previous/qa/app-qa.apk"
+  adb -s "$serial" install "$previous/androidTest/qa/app-qa-androidTest.apk"
+  wait_for_broadcast_idle widget_previous_install
+  prepare_qa_compilation
+  assert_clean_boot
+  run_app_test 'WidgetUpgradeDeviceTest#bindOnPreviousVersion'
+
+  # Do not stop or clear the package before replacement. The production receivers
+  # must rebuild the host views without the aid of a foreground launch.
+  adb -s "$serial" install -r app/build/outputs/apk/qa/app-qa.apk
+  wait_for_broadcast_idle widget_upgrade
+  adb -s "$serial" install -r app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+  wait_for_broadcast_idle widget_test_upgrade
+  prepare_qa_compilation
+  assert_clean_boot
+  run_app_test 'WidgetUpgradeDeviceTest#existingWidgetsWorkAfterUpgrade'
+  adb -s "$serial" shell am force-stop "$package"
+  run_app_test 'WidgetUpgradeDeviceTest#actionsSurviveProcessRestart'
+  assert_clean_boot
+  echo 'Passed widget upgrade, host clicks and cold readback on Android 15.' >> "$GITHUB_STEP_SUMMARY"
+}
+
+if [[ "${1:-}" == widget-upgrade ]]; then
+  run_widget_upgrade
+  exit 0
+fi
+
+adb -s "$serial" install -r app/build/outputs/apk/qa/app-qa.apk >/dev/null
+adb -s "$serial" install -r app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk >/dev/null
+wait_for_broadcast_idle instrumentation_package_installation
+prepare_qa_compilation
+wait_for_broadcast_idle instrumentation_package_compilation
+assert_clean_boot
 
 run_import_cycles() {
   local cycle

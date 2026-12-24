@@ -46,6 +46,7 @@ import com.example.multitimetracker.persistence.SnapshotSqlite
 import com.example.multitimetracker.ui.AppRoot
 import com.example.multitimetracker.ui.theme.MultiTimeTrackerTheme
 import com.example.multitimetracker.widget.QuickEventWidgetDeepLink
+import com.example.multitimetracker.widget.QuickEventWidgetProvider
 import com.example.multitimetracker.widget.QuickSessionWidgetProvider
 import com.gernalix.personalhub.core.alerts.UnifiedAlertsRoute
 import kotlinx.coroutines.Dispatchers
@@ -217,6 +218,10 @@ private fun MultiTimeTrackerApp(
                     if (i.getBooleanExtra(com.example.multitimetracker.hub.TimerHistoryUndo.EXTRA_TRANSITION_UNDONE, false))
                         latestVm.value.refreshAfterSessionTransitionUndo(context)
                     else latestVm.value.refreshAfterHistoryUndo(context)
+                } else if (i.action == QuickEventWidgetProvider.ACTION_EVENTS_CHANGED) {
+                    // Widgets commit directly to the event tables. A session snapshot can
+                    // predate the tap or be absent altogether on an events-only profile.
+                    latestVm.value.quickEventsCapsule.refreshScreenSnapshot(context)
                 } else if (i.action == QuickSessionWidgetProvider.ACTION_SNAPSHOT_CHANGED) {
                     latestVm.value.reloadFromSnapshot(context)
                 }
@@ -226,6 +231,7 @@ private fun MultiTimeTrackerApp(
             context,
             receiver,
             IntentFilter(QuickSessionWidgetProvider.ACTION_SNAPSHOT_CHANGED).apply {
+                addAction(QuickEventWidgetProvider.ACTION_EVENTS_CHANGED)
                 addAction(com.example.multitimetracker.hub.TimerHistoryUndo.ACTION_SESSIONS_CHANGED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,

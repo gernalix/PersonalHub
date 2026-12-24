@@ -118,6 +118,19 @@ class SubstancesWidgetTest {
         assertEquals(0, exportRequests)
     }
 
+    @Test fun ignoredIntakeCannotConsumeStockOrReportSuccess() = database { db, repository ->
+        val id = save(repository, "Widget ignored")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TEMP TRIGGER ignore_intake BEFORE INSERT ON intake_events BEGIN SELECT RAISE(IGNORE); END"
+        )
+        var exports = 0
+        val result = SubstancesWidgetTapRunner(repository) { exports++ }.run(id)
+        assertEquals(SubstancesWidgetTapResult.Failed, result)
+        assertTrue(db.dao().intakePage(id, 1, 0).isEmpty())
+        assertEquals(10.0, db.dao().substanceById(id)!!.stockCurrent, 0.0)
+        assertEquals(0, exports)
+    }
+
     @Test fun backupSchedulingFailureStillReportsTheCommittedIntake() = database { db, repository ->
         val id = save(repository, "Widget Intake")
 

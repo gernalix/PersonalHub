@@ -3,6 +3,7 @@ package com.gernalix.sostanze.widget
 import android.util.Log
 import com.gernalix.sostanze.data.IntakeOutcome
 import com.gernalix.sostanze.data.SostanzeRepository
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 sealed class SubstancesWidgetTapResult {
@@ -20,8 +21,12 @@ class SubstancesWidgetTapRunner(
             val substance = repository.substanceById(substanceId)
                 ?.takeIf { !it.archived }
                 ?: return SubstancesWidgetTapResult.Unavailable
-            when (val outcome = repository.recordIntake(substanceId)) {
-                is IntakeOutcome.Recorded -> SubstancesWidgetTapResult.Recorded(substance.name, outcome.id)
+            val tapId = UUID.randomUUID().toString()
+            when (val outcome = repository.recordIntake(substanceId, idempotencyKey = tapId)) {
+                is IntakeOutcome.Recorded -> {
+                    check(repository.intakeMatches(outcome.id, substanceId, tapId))
+                    SubstancesWidgetTapResult.Recorded(substance.name, outcome.id)
+                }
                 IntakeOutcome.Archived,
                 IntakeOutcome.NotFound -> SubstancesWidgetTapResult.Unavailable
                 else -> SubstancesWidgetTapResult.Failed

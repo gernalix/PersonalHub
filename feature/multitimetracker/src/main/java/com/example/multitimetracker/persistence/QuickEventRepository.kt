@@ -594,10 +594,22 @@ class QuickEventRepository(private val context: Context) {
                     null,
                     entryValues(null, entry.templateId, macroId, normalizeEntryTitle(entry.title), timestampMs, now),
                 )
+                // SQLite can silently ignore an insert. Roll the entire macro back before
+                // attaching tags or field values to a missing entry.
+                check(entryId > 0) { "Quick event was not inserted" }
                 replaceEntryTags(db, entryId, entry.tagIds)
                 replaceEntryFieldValues(db, entryId, entry.fieldValues)
                 entryId
-            }.also { db.setTransactionSuccessful() }
+            }.also { inserted ->
+                check(inserted.toSet().size == entries.size)
+                inserted.forEach { id ->
+                    db.rawQuery(
+                        "SELECT 1 FROM ${SnapshotSqlite.QUICK_EVENT_ENTRIES_TABLE} WHERE id = ? AND deleted_at_ms IS NULL",
+                        arrayOf(id.toString()),
+                    ).use { check(it.moveToFirst()) { "Quick event disappeared before commit" } }
+                }
+                db.setTransactionSuccessful()
+            }
         } finally {
             db.endTransaction()
             db.close()

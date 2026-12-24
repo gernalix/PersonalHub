@@ -19,7 +19,9 @@ on:
       - 'lint.xml'
       - 'NV.txt'
       - 'tools/ci_android_sdk.sh'
+      - 'tools/build_ci_widget_upgrade.sh'
       - 'tools/run_ci_instrumentation.sh'
+      - 'tools/test_run_ci_instrumentation.py'
       - 'tools/android_connected_test_gate.py'
       - 'tools/configure_ci_emulator.py'
       - '.github/workflows/android-instrumentation-ci.yml'
@@ -75,3 +77,40 @@ jobs:
           pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
           disable-animations: true
           script: timeout --signal=TERM --kill-after=2m 65m bash tools/run_ci_instrumentation.sh
+
+  widget-upgrade:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK
+        run: bash tools/ci_android_sdk.sh
+      - name: Build isolated QA packages from the previous NV and this commit
+        run: bash tools/build_ci_widget_upgrade.sh
+      - name: Enable hardware acceleration for this runner user
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+      - name: Upgrade in place and exercise every launcher widget
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
+          disable-animations: true
+          script: timeout --signal=TERM --kill-after=1m 15m bash tools/run_ci_instrumentation.sh widget-upgrade

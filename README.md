@@ -28,7 +28,7 @@ All code verification runs on [GitHub Actions](https://github.com/gernalix/Perso
 | [Public dependency graph](.github/workflows/dependency-graph.yml) | Gradle classpaths and proposed public constraints, each bound to its commit and input digest |
 | [Perfetto](.github/workflows/perfetto.yml) | Trace processor and Python packages using a synthetic trace |
 | [Android tests and lint](.github/workflows/android-unit-ci.yml) | JVM and Robolectric tests across the app and libraries, a summary of passes, failures and skips, the full Gradle check and Android lint |
-| [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | QA packages on a disposable Android 15 emulator, including search, history, widgets and persistence |
+| [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | Search, history, widgets and persistence on Android 15, plus a separate [widget upgrade](#widget-upgrades) from the previous release |
 | [Unsigned Play checks](.github/workflows/play-store-preflight.yml) | Listing assets, Play lint, merged manifest, unsigned bundle and native-library alignment |
 
 The workflow tags resolve to the exact commit SHAs in [actions.lock](.github/workflows/actions.lock). To update a dependency, review its release, run `gh actions-lock`, inspect the resolved commits and require the hosted source and workflow checks. The repository also restricts allowed actions to reviewed SHAs. The Python wheel lists under `.github/ci/` target CPython 3.12 on Ubuntu x86-64. Review the versions and SHA-256 hashes before updating them.
@@ -40,6 +40,20 @@ Before integrating, read the results from a clean checkout with Git and GitHub C
 For targeted Kotlin API reviews, the tooling workflow accepts optional public `symbol` and `forbid` literals. The hosted tooling suite checks the project capsule against a synthetic registry and exercises the PH delivery command with a mock transport. Private provider software and real delivery stay outside CI.
 
 Device-specific behavior still needs separate verification on the intended hardware. Distribution signing, personal backups and delivery remain private.
+
+## Widget upgrades
+
+The required `widget-upgrade` job builds two isolated QA apps from [consecutive versions](tools/build_ci_widget_upgrade.sh).
+It selects the previous release from the first-parent changes to `NV.txt` and checks the package IDs and version codes.
+It fails if the previous source is missing or the numbers are not consecutive. The two earliest public releases
+receive only the test source in their instrumentation APK. Their app code stays unchanged.
+
+[The device test](app/src/androidTest/java/com/gernalix/personalhub/WidgetUpgradeDeviceTest.kt) adds a Timer event,
+a macro, two Substances actions and a Quick session to an Android widget host in the older version. It blanks
+the cached views, then [installs the candidate in place](tools/run_ci_instrumentation.sh) on the same emulator.
+Before opening any screen it checks the original bindings, labels, click listeners and absence of unintended
+writes. It exercises the restored clicks, including a refused event insert, and reads the saved results again
+after a process restart. Adding a provider requires a new fixture. The job summary identifies both source commits.
 
 ## Source history
 

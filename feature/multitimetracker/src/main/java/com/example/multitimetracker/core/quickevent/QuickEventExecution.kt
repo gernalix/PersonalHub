@@ -48,7 +48,7 @@ class QuickEventExecutor(
             return QuickEventExecutionResult.NeedsInput(QuickEventTarget.Template(templateId))
         }
         val entry = draft(templateId, template.title, template.tagIds, fields)
-        val entryId = core.writeQuickEventEntries(null, timestampMs, listOf(entry)).single()
+        val entryId = writeAndConfirm(null, timestampMs, listOf(entry)).single()
         recordAudit(entry, null, timestampMs, entryId)
         afterCommit("post-write update", afterSuccessfulWrite)
         return QuickEventExecutionResult.Executed(template.title, listOf(entryId))
@@ -89,7 +89,7 @@ class QuickEventExecutor(
                 draft(template.id, template.title, template.tagIds + macro.tagIds, fieldsByTemplate[template.id].orEmpty())
             }
         }
-        val entryIds = core.writeQuickEventEntries(macroId, timestampMs, entries)
+        val entryIds = writeAndConfirm(macroId, timestampMs, entries)
         entries.zip(entryIds).forEach { (entry, id) -> recordAudit(entry, macroId, timestampMs, id) }
         afterCommit("macro audit") {
             audit(
@@ -102,6 +102,24 @@ class QuickEventExecutor(
         }
         afterCommit("post-write update", afterSuccessfulWrite)
         return QuickEventExecutionResult.Executed(macro.title, entryIds)
+    }
+
+    /** A returned row ID alone is not evidence that the event is visible after commit. */
+    private fun writeAndConfirm(
+        macroId: Long?,
+        timestampMs: Long,
+        entries: List<QuickEventEntryDraft>,
+    ): List<Long> {
+        val ids = core.writeQuickEventEntries(macroId, timestampMs, entries)
+        check(ids.isNotEmpty() && ids.size == entries.size && ids.toSet().size == ids.size && ids.all { it > 0 })
+        ids.forEachIndexed { index, id ->
+            val expected = entries[index]
+            val saved = checkNotNull(core.readEntryById(id)) { "Quick event was not saved" }
+            check(saved.id == id && saved.deletedAtMs == null && saved.templateId == expected.templateId &&
+                saved.macroId == macroId && saved.timestampMs == timestampMs && saved.title == expected.title.trim() &&
+                saved.tagIds == expected.tagIds.filter { it > 0 }.toSet()) { "Quick event did not match the request" }
+        }
+        return ids
     }
 
     private fun draft(

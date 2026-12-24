@@ -61,6 +61,24 @@ class QuickEventExecutorTest {
     }
 
     @Test
+    fun macroCannotReportPartialDuplicateOrMissingEntriesAsAdded() {
+        for (ids in listOf(emptyList(), listOf(1L), listOf(1L, 1L), listOf(-1L, 2L), listOf(1L, 3L), listOf(2L, 1L))) {
+            val core = FakeQuickEventCore(
+                templates = mutableMapOf(1L to QuickEventTemplate(1L, "First", emptySet()),
+                    2L to QuickEventTemplate(2L, "Second", emptySet())),
+                macros = mutableMapOf(5L to QuickEventMacro(5L, "t", emptySet())),
+                macroActions = mutableMapOf(5L to listOf(QuickEventMacroAction(5L, 1L, 0), QuickEventMacroAction(5L, 2L, 1))),
+                returnedIds = ids,
+            )
+            assertThrows(IllegalStateException::class.java) {
+                executor(core).execute(QuickEventTarget.Macro(5L), timestampMs = 1000L)
+            }
+            assertTrue(core.auditActions.isEmpty())
+            assertEquals(0, core.afterWriteCount)
+        }
+    }
+
+    @Test
     fun requiredInputReturnsNeedsInputWithoutWrite() {
         val core = FakeQuickEventCore(
             templates = mutableMapOf(1L to QuickEventTemplate(1L, "Medication", emptySet())),
@@ -70,7 +88,7 @@ class QuickEventExecutorTest {
         val result = executor(core).execute(QuickEventTarget.Template(1L), timestampMs = 1000L)
 
         assertTrue(result is QuickEventExecutionResult.NeedsInput)
-        assertEquals(emptyList<FakeEntry>(), core.inserted)
+        assertEquals(emptyList<QuickEventEntry>(), core.inserted)
         assertEquals(0, core.afterWriteCount)
     }
 
@@ -81,7 +99,7 @@ class QuickEventExecutorTest {
         val result = executor(core).execute(QuickEventTarget.Template(1L), timestampMs = 1000L)
 
         assertTrue(result is QuickEventExecutionResult.Unavailable)
-        assertEquals(emptyList<FakeEntry>(), core.inserted)
+        assertEquals(emptyList<QuickEventEntry>(), core.inserted)
     }
 
     @Test
@@ -115,6 +133,26 @@ class QuickEventExecutorTest {
     }
 
     @Test
+    @OptIn(CapsuleWriteApi::class)
+    fun silentlyRemovedSecondEntryAlsoRollsBackTheFirst() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = QuickEventRepository(context)
+        val original = repository.readEntries()
+        val sql = PersonalHubDatabase.get(context).openHelper.writableDatabase
+        try {
+            sql.execSQL("CREATE TEMP TRIGGER drop_second AFTER INSERT ON quick_event_entries " +
+                "WHEN NEW.title = 'Second' BEGIN DELETE FROM quick_event_entries WHERE id = NEW.id; END")
+            val first = QuickEventEntryDraft(null, "First", emptySet(), emptyList())
+            assertThrows(IllegalStateException::class.java) {
+                repository.writeQuickEventEntries(null, 1000L, listOf(first, first.copy(title = "Second")))
+            }
+            assertEquals(original, repository.readEntries())
+        } finally {
+            PersonalHubDatabase.closeInstance()
+        }
+    }
+
+    @Test
     fun postCommitCallbackFailureKeepsTheSuccessfulResult() {
         val core = FakeQuickEventCore(templates = mutableMapOf(1L to QuickEventTemplate(1L, "Coffee", emptySet())))
         val result = QuickEventExecutor(
@@ -134,23 +172,22 @@ class QuickEventExecutorTest {
         )
 }
 
-data class FakeEntry(val templateId: Long?, val macroId: Long?, val title: String, val tagIds: Set<Long>)
-
 private class FakeQuickEventCore(
     val templates: MutableMap<Long, QuickEventTemplate> = mutableMapOf(),
     val macros: MutableMap<Long, QuickEventMacro> = mutableMapOf(),
     val fields: MutableMap<Long, List<QuickEventFieldDefinition>> = mutableMapOf(),
     val macroActions: MutableMap<Long, List<QuickEventMacroAction>> = mutableMapOf(),
-    val failInsert: Boolean = false
+    val failInsert: Boolean = false,
+    val returnedIds: List<Long>? = null,
 ) : QuickEventCore {
-    val inserted = mutableListOf<FakeEntry>()
+    val inserted = mutableListOf<QuickEventEntry>()
     val auditActions = mutableListOf<String>()
     var afterWriteCount = 0
 
     override fun readSnapshot(): QuickEventRepository.Snapshot = QuickEventRepository.Snapshot(emptyList(), emptyList())
     override fun readScreenSnapshot(entryLimit: Int): QuickEventRepository.Snapshot = QuickEventRepository.Snapshot(emptyList(), emptyList())
     override fun readTemplateById(templateId: Long): QuickEventTemplate? = templates[templateId]
-    override fun readEntryById(entryId: Long): QuickEventEntry? = null
+    override fun readEntryById(entryId: Long): QuickEventEntry? = inserted.singleOrNull { it.id == entryId }
     override fun readMacroById(macroId: Long): QuickEventMacro? = macros[macroId]
     override fun readTemplatesByIds(templateIds: Set<Long>): List<QuickEventTemplate> = templateIds.mapNotNull { templates[it] }
     override fun readFieldDefinitionsForTemplate(templateId: Long): List<QuickEventFieldDefinition> = fields[templateId].orEmpty()
@@ -161,11 +198,12 @@ private class FakeQuickEventCore(
     override fun softDeleteTemplate(templateId: Long) = error("unused")
     override fun insertEntry(templateId: Long?, macroId: Long?, title: String, timestampMs: Long, tagIds: Set<Long>, fieldValues: List<QuickEventFieldValue>): Long {
         if (failInsert) error("forced failure")
-        inserted += FakeEntry(templateId, macroId, title, tagIds)
+        inserted += QuickEventEntry(inserted.size + 1L, templateId, macroId, title.trim(), timestampMs, tagIds)
         return inserted.size.toLong()
     }
     override fun writeQuickEventEntries(macroId: Long?, timestampMs: Long, entries: List<QuickEventEntryDraft>): List<Long> =
         entries.map { insertEntry(it.templateId, macroId, it.title, timestampMs, it.tagIds, it.fieldValues) }
+            .let { returnedIds ?: it }
     override fun createStandaloneEntry(title: String, timestampMs: Long, tagIds: Set<Long>, fieldValues: List<QuickEventFieldValue>): Long = error("unused")
     override fun createStandaloneEntryWithReusableTemplate(title: String, timestampMs: Long, tagIds: Set<Long>, fieldValues: List<QuickEventFieldValue>): QuickEventRepository.StandaloneEntryCreateResult = error("unused")
     override fun updateEntry(entryId: Long, title: String, timestampMs: Long, tagIds: Set<Long>, fieldValues: List<QuickEventFieldValue>) = error("unused")

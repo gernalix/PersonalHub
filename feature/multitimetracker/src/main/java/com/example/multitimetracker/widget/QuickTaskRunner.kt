@@ -51,6 +51,8 @@ internal object QuickSessionRunner {
                 db.endTransaction()
             }
 
+            val saved = checkNotNull(SessionRepository(context).readSessionById(sessionId))
+            check(saved.title == title && saved.startMs == nowMs && saved.endMs == null && tagId in saved.tagIds)
             // A reminder or feedback failure cannot undo a committed session.
             afterCommit("alarm reconciliation") { DefaultSessionCore(context).syncTimedSessionAlarm(sessionId) }
             afterCommit("audit feedback") { auditInsert(title, tagId, nowMs) }
