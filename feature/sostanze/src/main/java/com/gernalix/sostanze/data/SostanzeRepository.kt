@@ -19,10 +19,11 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 data class SostanzeSnapshot(
     val substances: List<SubstanceEntity> = emptyList(),
-    val intakes: List<IntakeEventEntity> = emptyList(),
     val stockAdjustments: List<StockAdjustmentEntity> = emptyList(),
     val prescriptions: List<PrescriptionEntity> = emptyList(),
     val prescriptionDetails: List<PrescriptionDetail> = emptyList(),
@@ -38,10 +39,12 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
     private val sharedTags = SharedTagEngine(db)
     val tags = sharedTags.observe(HubTagNamespaces.SUBSTANCES)
     val tagAssignments = sharedTags.observeAssignments(HubTagNamespaces.SUBSTANCES)
+    // Recompute dose state even when a widget tap leaves stock at zero.
+    private val intakeChanges = db.invalidationTracker.createFlow("intake_events")
 
     val homeSnapshot: Flow<SostanzeSnapshot> = combine(
         dao.observeSubstances(),
-        dao.observeRecentIntakes(),
+        intakeChanges,
         dao.observeInteractionRules(),
         dao.observeInteractionTargets(),
         dao.observeMacros(),
@@ -50,7 +53,6 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
         @Suppress("UNCHECKED_CAST")
         SostanzeSnapshot(
             substances = values[0] as List<SubstanceEntity>,
-            intakes = values[1] as List<IntakeEventEntity>,
             interactionRules = values[2] as List<InteractionRuleEntity>,
             interactionTargets = values[3] as List<InteractionTargetEntity>,
             macros = values[4] as List<MacroEntity>,
@@ -60,7 +62,7 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
 
     val snapshot: Flow<SostanzeSnapshot> = combine(
         dao.observeSubstances(),
-        dao.observeRecentIntakes(),
+        intakeChanges,
         dao.observeStockAdjustments(),
         dao.observePrescriptionDetails(),
         dao.observeInteractionRules(),
@@ -72,7 +74,6 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
         @Suppress("UNCHECKED_CAST")
         SostanzeSnapshot(
             substances = values[0] as List<SubstanceEntity>,
-            intakes = values[1] as List<IntakeEventEntity>,
             stockAdjustments = values[2] as List<StockAdjustmentEntity>,
             prescriptionDetails = values[3] as List<PrescriptionDetail>,
             prescriptions = (values[3] as List<PrescriptionDetail>).map { it.prescription },
@@ -89,10 +90,33 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
 
     suspend fun substanceById(substanceId: Long): SubstanceEntity? = dao.substanceById(substanceId)
 
-    internal suspend fun intakeMatches(id: Long, substanceId: Long, tapId: String): Boolean {
-        val entry = dao.intakeById(id) ?: return false
-        return entry.substanceId == substanceId && entry.tapGroupId == tapId
+    internal suspend fun recordWidgetIntake(substanceId: Long, tapId: String): IntakeOutcome {
+        // A caller-owned transaction could roll back after the widget reported success.
+        check(!db.openHelper.writableDatabase.inTransaction()) { "The widget must own the intake commit" }
+        return db.withTransaction {
+            val result = recordIntake(substanceId, idempotencyKey = tapId)
+            if (result is IntakeOutcome.Recorded) {
+                // Roll back the dose, prescription and stock together if History missed the write.
+                checkNotNull(widgetIntakeTitle(result.id, substanceId, tapId))
+            }
+            result
+        }
     }
+
+    /** Match this tap in the substance's own list and in the journal used by History. */
+    internal fun widgetIntakeTitle(id: Long, substanceId: Long, tapId: String): String? =
+        db.openHelper.readableDatabase.query(
+            """SELECT s.name FROM intake_events i
+                JOIN substances s ON s.id = i.substance_id
+                JOIN mutation_events m ON m.entity_type = 'intake' AND m.entity_id = CAST(i.id AS TEXT)
+                    AND m.entity_kind = 'substances/intake' AND m.canonical_id = i.canonical_id
+                WHERE i.id = ? AND i.substance_id = ? AND i.tap_group_id = ? AND i.canonical_id <> ''
+                    AND m.module = 'substances' AND m.event_type = 'substances.intake.created'
+                LIMIT 2""",
+            arrayOf(id, substanceId, tapId),
+        ).use { cursor ->
+            if (cursor.count == 1 && cursor.moveToFirst()) cursor.getString(0) else null
+        }
 
     internal suspend fun intakesForDoseState(timestampMs: Long, zone: ZoneId, lookbackMs: Long): List<IntakeRecord> {
         val date = timestampMs.toLocalDate(zone)
@@ -241,9 +265,7 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
                     prescriptionId = prescription?.id,
                 )
             )
-            check(eventId > 0 && intakeMatches(eventId, substanceId, idempotencyKey)) {
-                "The intake was not saved"
-            }
+            check(eventId > 0) { "The intake was not saved" }
             dao.updateStock(substanceId, newStock)
             dao.insertStockAdjustment(
                 StockAdjustmentEntity(
@@ -482,6 +504,12 @@ class SostanzeRepository(private val db: PersonalHubDatabase) {
 
     suspend fun historyPage(limit: Int = 100, offset: Int = 0): List<IntakeEventEntity> =
         dao.historyPage(limit.coerceIn(1, 200), offset.coerceAtLeast(0))
+
+    /** Filter before limiting, so a busy unrelated substance cannot hide this history. */
+    internal fun observeIntakes(substanceId: Long, limit: Int): Flow<List<IntakeEventEntity>> {
+        require(limit > 0)
+        return intakeChanges.map { dao.intakePage(substanceId, limit, 0) }.distinctUntilChanged()
+    }
 
     suspend fun adjustStock(
         substanceId: Long,

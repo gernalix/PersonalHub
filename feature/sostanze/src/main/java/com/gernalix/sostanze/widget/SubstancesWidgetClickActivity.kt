@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
+import com.gernalix.personalhub.core.database.DatabaseGate
 import com.gernalix.personalhub.core.database.DatabaseStartupGate
 import com.gernalix.personalhub.core.database.HubAutoExport
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -92,15 +93,26 @@ internal class SubstancesWidgetTapModel(application: Application) : AndroidViewM
         private set
 
     fun start(appWidgetId: Int): Deferred<SubstancesWidgetTapResult?> {
+        pending?.let { return it }
         val app = getApplication<Application>()
         // A launcher tap must finish even if the transparent activity is dismissed.
         return widgetWrites.async {
             val result = try {
-                val substanceId = SubstancesWidgetPrefs.read(app, appWidgetId) ?: return@async null
-                SubstancesWidgetTapRunner(
-                    repository = SostanzeRepository(PersonalHubDatabase.get(app)),
+                // Resolve the binding and database in a single profile. Do not hold the
+                // gate across suspending Room calls, which acquire it on their own thread.
+                val (target, database) = DatabaseGate.access {
+                    SubstancesWidgetPrefs.read(app, appWidgetId) to PersonalHubDatabase.get(app)
+                }
+                val substanceId = target ?: return@async null
+                val outcome = SubstancesWidgetTapRunner(
+                    repository = SostanzeRepository(database),
                     afterSuccessfulWrite = { HubAutoExport.request(app) },
                 ).run(substanceId)
+                if (outcome is SubstancesWidgetTapResult.Recorded && DatabaseGate.accessIfOpen {
+                        PersonalHubDatabase.get(app) === database &&
+                            SubstancesWidgetPrefs.read(app, appWidgetId) == substanceId
+                    } != true
+                ) SubstancesWidgetTapResult.Failed else outcome
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

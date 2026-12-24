@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "gernalix/PersonalHub"
 JOBS = {
     "android-consumer-preflight": ["host"],
-    "android-instrumentation-ci": ["instrumentation", "widget-upgrade"],
+    "android-instrumentation-ci": ["instrumentation", "widget-upgrade", "widget-retained"],
     "android-unit-ci": ["unit"],
     "architecture-boundaries": ["architecture"],
     "backup-compatibility": ["backup"],

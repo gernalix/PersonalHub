@@ -130,10 +130,11 @@ prepare_qa_compilation() {
 }
 run_app_test() {
   local test_name=$1 result
+  shift
   if ! result=$(python3 tools/android_connected_test_gate.py -- \
     timeout --signal=TERM --kill-after=15s 3m \
     adb -s "$serial" shell am instrument -w -r \
-    -e class "com.gernalix.personalhub.$test_name" "$runner" 2>&1); then
+    -e class "com.gernalix.personalhub.$test_name" "$@" "$runner" 2>&1); then
     printf 'Instrumentation command failed: %s\n%s\n' "$test_name" "$result" >&2
     capture_failure "$test_name"
     return 1
@@ -150,6 +151,7 @@ run_widget_upgrade() {
   local old="$RUNNER_TEMP/widget-previous" package=com.gernalix.personalhub.qa
   local previous="$old/app/build/outputs/apk" installed
   [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$serial" == emulator-* ]]
+  [[ "$WIDGET_ROUTE" == widget-upgrade || "$WIDGET_ROUTE" == widget-retained ]]
   installed=$(adb -s "$serial" shell pm list packages "$package")
   [[ -z "$installed" ]] || { echo "Widget upgrade requires a fresh QA package" >&2; return 1; }
   adb -s "$serial" install "$previous/qa/app-qa.apk"
@@ -158,22 +160,28 @@ run_widget_upgrade() {
   prepare_qa_compilation
   assert_clean_boot
   run_app_test 'WidgetUpgradeDeviceTest#bindOnPreviousVersion'
-  echo '- Bound five widgets on the previous APK and invalidated cached views.' >> "$GITHUB_STEP_SUMMARY"
+  echo "- Bound all providers on NV $(<"$old/NV.txt"). Kept T intact and blanked its sibling and Timer widgets." >> "$GITHUB_STEP_SUMMARY"
 
   # Do not stop or clear the package before replacement. The production receivers
   # must rebuild the host views without the aid of a foreground launch.
+  if [[ "$WIDGET_ROUTE" == widget-retained ]]; then
+    adb -s "$serial" install -r "$RUNNER_TEMP/widget-through/app/build/outputs/apk/qa/app-qa.apk"
+    wait_for_broadcast_idle widget_intermediate_upgrade
+    assert_clean_boot
+  fi
   adb -s "$serial" install -r app/build/outputs/apk/qa/app-qa.apk
   wait_for_broadcast_idle widget_upgrade
   adb -s "$serial" install -r app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
   wait_for_broadcast_idle widget_test_upgrade
   prepare_qa_compilation
   assert_clean_boot
-  run_app_test 'WidgetUpgradeDeviceTest#existingWidgetsWorkAfterUpgrade'
-  echo '- Preserved the original IDs after replacement. Verified the refused and successful `t` toasts, macro, two intakes, stock and session.' >> "$GITHUB_STEP_SUMMARY"
+  run_app_test 'WidgetUpgradeDeviceTest#existingWidgetsWorkAfterUpgrade' -e widgetSource "$(<"$old/NV.txt")"
+  echo '- T showed a failure for a refused intake and a missing History event. One successful "T added" matched one 2 mg intake in History, Substances History and Manage intakes.' | tee -a "$GITHUB_STEP_SUMMARY"
+  echo '- Verified the second substance, stock, Timer event, macro and session on their original bindings.' >> "$GITHUB_STEP_SUMMARY"
   adb -s "$serial" shell am force-stop "$package"
   run_app_test 'WidgetUpgradeDeviceTest#actionsSurviveProcessRestart'
   assert_clean_boot
-  echo '- Restarted the Android 15 process and verified the data. Opening the app restored blank widgets without repeating actions.' >> "$GITHUB_STEP_SUMMARY"
+  echo '- Restarted the Android 15 process and checked History again. Opening the app restored blank widgets without repeating actions.' | tee -a "$GITHUB_STEP_SUMMARY"
 }
 
 if [[ "${1:-}" == widget-upgrade ]]; then

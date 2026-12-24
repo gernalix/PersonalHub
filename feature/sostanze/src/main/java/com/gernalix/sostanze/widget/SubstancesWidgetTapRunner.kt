@@ -18,14 +18,12 @@ class SubstancesWidgetTapRunner(
 ) {
     suspend fun run(substanceId: Long): SubstancesWidgetTapResult {
         val result = try {
-            val substance = repository.substanceById(substanceId)
-                ?.takeIf { !it.archived }
-                ?: return SubstancesWidgetTapResult.Unavailable
             val tapId = UUID.randomUUID().toString()
-            when (val outcome = repository.recordIntake(substanceId, idempotencyKey = tapId)) {
+            when (val outcome = repository.recordWidgetIntake(substanceId, tapId)) {
                 is IntakeOutcome.Recorded -> {
-                    check(repository.intakeMatches(outcome.id, substanceId, tapId))
-                    SubstancesWidgetTapResult.Recorded(substance.name, outcome.id)
+                    // Resolve feedback only from a new read after the outer transaction committed.
+                    val title = checkNotNull(repository.widgetIntakeTitle(outcome.id, substanceId, tapId))
+                    SubstancesWidgetTapResult.Recorded(title, outcome.id)
                 }
                 IntakeOutcome.Archived,
                 IntakeOutcome.NotFound -> SubstancesWidgetTapResult.Unavailable

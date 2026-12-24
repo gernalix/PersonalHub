@@ -17,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,6 +26,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.example.multitimetracker.R as TimerR
@@ -37,6 +40,7 @@ import com.example.multitimetracker.widget.QuickEventWidgetPrefs
 import com.example.multitimetracker.widget.QuickEventWidgetProvider
 import com.example.multitimetracker.widget.QuickSessionWidgetClickActivity
 import com.example.multitimetracker.widget.QuickSessionWidgetProvider
+import com.gernalix.personalhub.contracts.database.HubDeepLinkContract
 import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.database.DatabaseStartupGate
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
@@ -55,10 +59,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /** Two APKs, one installation. Only the previous version may allocate or configure widgets. */
 class WidgetUpgradeDeviceTest {
+    @get:Rule val compose = createEmptyComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val manager by lazy { AppWidgetManager.getInstance(context) }
@@ -79,14 +85,14 @@ class WidgetUpgradeDeviceTest {
     private fun substance(key: String) = Widget(key, SubstancesWidgetProvider::class.java,
         SubstancesWidgetClickActivity::class.java, SubstancesR.layout.widget_substances_action,
         SubstancesR.id.widgetSubstancesRoot, SubstancesR.id.widgetSubstancesLabel, "QA $key")
-    private val template = event("template").copy(title = "t")
+    private val template = event("template")
     private val macro = event("macro")
-    private val first = substance("first")
+    private val first = substance("first").copy(title = "T")
     private val second = substance("second")
     private val session = Widget("session", QuickSessionWidgetProvider::class.java,
         QuickSessionWidgetClickActivity::class.java, TimerR.layout.widget_quick_task,
         TimerR.id.widgetRoot, TimerR.id.widgetLabel, context.getString(TimerR.string.widget_quick_task_symbol))
-    private val widgets = listOf(template, macro, first, second, session)
+    private val widgets = listOf(first, second, template, macro, session)
     private val Widget.id get() = fixture.getInt(key, AppWidgetManager.INVALID_APPWIDGET_ID)
     private val Widget.target get() = fixture.getLong("target-$key", -1L)
 
@@ -139,13 +145,20 @@ class WidgetUpgradeDeviceTest {
         assertTrue("Widget binding did not finish", idle.contains("All broadcast queues are idle!"))
         val device = UiDevice.getInstance(instrumentation)
         device.wakeUp()
-        for (widget in listOf(template, macro, first, second)) configure(device, widget)
+        val config = Configurator.getInstance()
+        val previousIdle = config.waitForIdleTimeout
+        try {
+            config.waitForIdleTimeout = 500
+            for (widget in listOf(template, macro, first, second)) configure(device, widget)
+        } finally {
+            config.waitForIdleTimeout = previousIdle
+        }
         val views = boundViews()
         awaitConfigured(views)
         assertNoActions()
-        // Invalidate cached views (including click targets). Merely retaining the old APK's
-        // rendering cannot pass the post-replacement check.
-        invalidateViews(views)
+        // Keep T exactly as the old launcher received it. Its sibling and the other
+        // providers must also work if the launcher loses its cached views and click targets.
+        invalidateViews(views.filterKeys { it != first })
     }
 
     private fun invalidateViews(views: Map<Widget, AppWidgetHostView>) {
@@ -161,7 +174,9 @@ class WidgetUpgradeDeviceTest {
     }
 
     @Test fun existingWidgetsWorkAfterUpgrade() = runBlocking {
-        assertEquals("Expected an upgrade from NV - 1", version - 1L, fixture.getLong("version", -1L))
+        val source = requireNotNull(InstrumentationRegistry.getArguments().getString("widgetSource")).toLong()
+        assertTrue("Expected an older APK", source in 1L until version)
+        assertEquals("Wrong widget creation version", source, fixture.getLong("version", -1L))
         assertEquals(fixture.getString("profile", null), DatabaseProfiles.activeProfileId(context))
         // Inspect Android's stored views before foreground lifecycle callbacks can repair them.
         // No provider calls, new bindings or configuration writes on this side of install -r.
@@ -183,34 +198,53 @@ class WidgetUpgradeDeviceTest {
             if (device.wait(Until.hasObject(By.text("App updated to v$version")), 10_000)) {
                 requireNotNull(device.findObject(By.res("android", "button1"))).click()
             }
-            // Exercise a silent SQLite refusal on the old binding. The next, separate
-            // tap must create exactly one row. Inspect the actual Android toast for both.
             val sql = db.openHelper.writableDatabase
-            sql.execSQL("CREATE TEMP TRIGGER ignore_t BEFORE INSERT ON quick_event_entries " +
-                "WHEN NEW.title = 't' BEGIN SELECT RAISE(IGNORE); END")
+            val refused = context.getString(SubstancesR.string.widget_substances_write_failed)
+            assertNotEquals("T added", refused)
+            for (operation in listOf(
+                "intake_events WHEN NEW.substance_id = ${first.target}",
+                "mutation_events WHEN NEW.event_type = 'substances.intake.created'",
+            )) {
+                sql.execSQL("CREATE TEMP TRIGGER ignore_intake BEFORE INSERT ON $operation BEGIN SELECT RAISE(IGNORE); END")
+                try {
+                    tapWithToast(first, views.getValue(first), refused)
+                    assertNoActions()
+                } finally {
+                    sql.execSQL("DROP TRIGGER ignore_intake")
+                }
+            }
+            sql.execSQL("CREATE TEMP TRIGGER ignore_event BEFORE INSERT ON quick_event_entries " +
+                "WHEN NEW.title = '${template.title}' BEGIN SELECT RAISE(IGNORE); END")
             try {
-                tapTemplate(views.getValue(template), "Could not confirm the event. Check Events before trying again.")
+                tapWithToast(template, views.getValue(template), "Could not confirm the event. Check Events before trying again.")
                 assertNoActions()
             } finally {
-                sql.execSQL("DROP TRIGGER ignore_t")
+                sql.execSQL("DROP TRIGGER ignore_event")
             }
-            tapTemplate(views.getValue(template), "t added")
+            tapWithToast(first, views.getValue(first), "T added")
+            val intake = db.dao().intakePage(first.target, 2, 0).single()
+            assertEquals(2.0, intake.dose, 0.0)
+            assertEquals("mg", intake.doseUnit)
+            assertEquals(1.0, intake.quantity, 0.0)
+            assertEquals(2.0, requireNotNull(db.dao().substanceById(first.target)).stockCurrent, 0.0)
+            assertTrue(db.dao().intakePage(second.target, 1, 0).isEmpty())
+            historyTransaction(intake.id)
+            check(fixture.edit().putLong("intake", intake.id).commit())
+
+            tapWithToast(template, views.getValue(template), "${template.title} added")
             val direct = events.readSnapshot().entries.single()
-            assertEquals("t", direct.title)
+            assertEquals(template.title, direct.title)
             assertEquals(template.target, direct.templateId)
             assertNull(direct.macroId)
             assertEquals(direct, events.readScreenSnapshot(50).entries.single())
-            val found = TimerQuickEventEntryHubAdapter(context).search("t", 10).single()
-            assertEquals("t", found.label)
+            val found = TimerQuickEventEntryHubAdapter(context).search(template.title, 10).single()
+            assertEquals(template.title, found.label)
             check(fixture.edit().putLong("direct", direct.id).putString("search", found.ref.canonicalId).commit())
             tap(macro, views.getValue(macro))
             val entries = events.readSnapshot().entries
             assertEquals(3, entries.size)
             assertEquals(setOf(template.target, fixture.getLong("other", -1L)),
                 entries.filter { it.macroId == macro.target }.map { it.templateId }.toSet())
-            tap(first, views.getValue(first))
-            assertEquals(1, db.dao().intakePage(first.target, 2, 0).size)
-            assertTrue(db.dao().intakePage(second.target, 1, 0).isEmpty())
             tap(second, views.getValue(second))
             for (widget in listOf(first, second)) {
                 assertEquals(1, db.dao().intakePage(widget.target, 2, 0).size)
@@ -221,6 +255,7 @@ class WidgetUpgradeDeviceTest {
             assertEquals(sessions.readAllSessions().single().id, sessions.readRunningSessions().single().id)
             assertEquals(3, events.readSnapshot().entries.size)
         }
+        verifyVisibleIntake(fixture.getLong("intake", -1L))
     }
 
     @Test fun actionsSurviveProcessRestart() = runBlocking {
@@ -231,6 +266,7 @@ class WidgetUpgradeDeviceTest {
         invalidateViews(views)
         launchHost().use { awaitConfigured(views) }
         assertSavedActions()
+        verifyVisibleIntake(fixture.getLong("intake", -1L))
     }
 
     private fun launchHost() = ActivityScenario.launch<ComponentActivity>(Intent().setClassName(
@@ -238,19 +274,69 @@ class WidgetUpgradeDeviceTest {
 
     private suspend fun assertSavedActions() {
         val direct = requireNotNull(events.readEntryById(fixture.getLong("direct", -1L)))
-        assertEquals("t", direct.title)
+        assertEquals(template.title, direct.title)
         assertEquals(template.target, direct.templateId)
         assertNull(direct.macroId)
         val searchId = requireNotNull(fixture.getString("search", null))
-        assertTrue(TimerQuickEventEntryHubAdapter(context).search("t", 10).any {
-            it.ref.canonicalId == searchId && it.label == "t"
+        assertTrue(TimerQuickEventEntryHubAdapter(context).search(template.title, 10).any {
+            it.ref.canonicalId == searchId && it.label == template.title
         })
         assertEquals(3, events.readSnapshot().entries.size)
         assertEquals(2, events.readSnapshot().entries.count { it.macroId == macro.target })
         assertEquals(1, sessions.readRunningSessions().size)
+        assertEquals(fixture.getLong("intake", -1L), db.dao().intakePage(first.target, 2, 0).single().id)
         for (widget in listOf(first, second)) {
             assertEquals(1, db.dao().intakePage(widget.target, 2, 0).size)
             assertEquals(2.0, requireNotNull(db.dao().substanceById(widget.target)).stockCurrent, 0.0)
+        }
+    }
+
+    private fun historyTransaction(id: Long): String =
+        db.openHelper.readableDatabase.query(
+            """SELECT m.transaction_id FROM mutation_events m JOIN intake_events i
+                ON m.entity_id = CAST(i.id AS TEXT) AND m.canonical_id = i.canonical_id
+                WHERE m.event_type = 'substances.intake.created' AND m.entity_kind = 'substances/intake'
+                AND i.id = ? AND i.substance_id = ?""",
+            arrayOf(id, first.target),
+        ).use { cursor ->
+            assertEquals("One History receipt must identify this exact intake", 1, cursor.count)
+            check(cursor.moveToFirst())
+            cursor.getString(0)
+        }
+
+    private fun awaitTag(tag: String) {
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(tag).assertIsDisplayed()
+    }
+
+    /** Exercise the screens a user opens, with no event ID or forced search result. */
+    private fun verifyVisibleIntake(id: Long) {
+        val row = "history-row-semantic:${historyTransaction(id)}:substances"
+        for (uri in listOf(HubDeepLinkContract.searchUri(), HubDeepLinkContract.moduleHistoryUri("substances"))) {
+            ActivityScenario.launch<HubDeepLinkActivity>(
+                Intent(context, HubDeepLinkActivity::class.java).setData(uri)
+            ).use {
+                awaitTag("history-loaded-count")
+                compose.onNodeWithTag("history-results").performScrollToNode(hasTestTag(row))
+                awaitTag(row)
+                // The operation, dose and substance can be separate links in the same card.
+                for (part in listOf("Recorded", "2 mg", "T")) {
+                    val text = hasText(part, substring = true) and hasAnyAncestor(hasTestTag(row))
+                    compose.onNode(text, useUnmergedTree = true).assertIsDisplayed()
+                }
+            }
+        }
+        ActivityScenario.launch<Activity>(Intent().setClassName(context, "com.gernalix.sostanze.MainActivity")
+            .setData(HubDeepLinkContract.moduleUri("substances"))).use {
+            val menu = "dose-menu-${first.target}"
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag(menu).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(menu).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag(menu).performClick()
+            val manage = context.getString(SubstancesR.string.manage_intakes)
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(manage).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(manage).performClick()
+            awaitTag("intake-delete-$id")
+            compose.onNodeWithText("Manage intakes: T").assertIsDisplayed()
         }
     }
 
@@ -272,9 +358,9 @@ class WidgetUpgradeDeviceTest {
         }
     }
 
-    private fun tapTemplate(view: AppWidgetHostView, expected: String) {
+    private fun tapWithToast(widget: Widget, view: AppWidgetHostView, expected: String) {
         val toast = instrumentation.uiAutomation.executeAndWaitForEvent(
-            { tap(template, view) },
+            { tap(widget, view) },
             { it.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
                 it.className?.toString() == android.widget.Toast::class.java.name },
             10_000,
@@ -283,8 +369,11 @@ class WidgetUpgradeDeviceTest {
     }
 
     private suspend fun assertNoActions() {
+        db.openHelper.readableDatabase.query(
+            "SELECT 1 FROM mutation_events WHERE event_type = 'substances.intake.created' LIMIT 1"
+        ).use { assertFalse(it.moveToFirst()) }
         assertTrue(events.readSnapshot().entries.isEmpty())
-        assertTrue(TimerQuickEventEntryHubAdapter(context).search("t", 10).isEmpty())
+        assertTrue(TimerQuickEventEntryHubAdapter(context).search(template.title, 10).isEmpty())
         assertTrue(sessions.readAllSessions().isEmpty())
         for (widget in listOf(first, second)) {
             assertTrue(db.dao().intakePage(widget.target, 1, 0).isEmpty())

@@ -9,6 +9,7 @@ import com.gernalix.personalhub.core.ui.reviewSinceWhenCreate
 
 import androidx.core.content.edit
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import android.Manifest
 import android.content.Intent
@@ -481,9 +482,15 @@ private fun SubstanceContent(initialSubstanceId: Long?, viewModel: SostanzeViewM
         )
     }
     historySubstanceId?.let { id ->
+        val name = state.substances.firstOrNull { it.id == id }?.name.orEmpty()
+        var limit by rememberSaveable(id) { mutableIntStateOf(INTAKES_PAGE_SIZE) }
+        val intakes by remember(viewModel, id, limit) {
+            viewModel.observeIntakes(id, limit + 1)
+        }.collectAsState(initial = emptyList())
         SubstanceHistoryDialog(
-            title = state.substances.firstOrNull { it.id == id }?.name.orEmpty(),
-            rows = viewModel.historyFor(id, state),
+            title = name,
+            rows = remember(intakes, name, limit) { intakes.take(limit).map { HistoryUi(it, name) } },
+            onMore = if (intakes.size > limit) ({ limit += INTAKES_PAGE_SIZE }) else null,
             onDismiss = { historySubstanceId = null },
             onEdit = { editingHistory = it },
             onDelete = { deletingHistory = it },
@@ -903,10 +910,13 @@ private fun StockScreen(
     }
 }
 
+private const val INTAKES_PAGE_SIZE = 50
+
 @Composable
 private fun SubstanceHistoryDialog(
     title: String,
     rows: List<HistoryUi>,
+    onMore: (() -> Unit)?,
     onDismiss: () -> Unit,
     onEdit: (HistoryUi) -> Unit,
     onDelete: (HistoryUi) -> Unit,
@@ -919,8 +929,12 @@ private fun SubstanceHistoryDialog(
                 modifier = Modifier.heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                itemsIndexed(rows, key = { index, row -> "${row.substanceName}:${row.timestampMs}:${row.ghost}:$index" }) { _, row ->
+                // Keep a reader at the top on the newest intake, or anchor an older row by ID.
+                itemsIndexed(rows, key = { index, row -> if (index == 0) "latest" else row.id }) { _, row ->
                     HistoryRow(row, { onEdit(row) }, { onDelete(row) })
+                }
+                if (onMore != null) item {
+                    TextButton(onClick = onMore) { Text(stringResource(R.string.load_more_intakes)) }
                 }
             }
         },

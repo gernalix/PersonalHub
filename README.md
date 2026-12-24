@@ -28,7 +28,7 @@ All code verification runs on [GitHub Actions](https://github.com/gernalix/Perso
 | [Public dependency graph](.github/workflows/dependency-graph.yml) | Gradle classpaths and proposed public constraints, each bound to its commit and input digest |
 | [Perfetto](.github/workflows/perfetto.yml) | Trace processor and Python packages using a synthetic trace |
 | [Android tests and lint](.github/workflows/android-unit-ci.yml) | JVM and Robolectric tests across the app and libraries, a summary of passes, failures and skips, the full Gradle check and Android lint |
-| [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | Search, history, widgets and persistence on Android 15, plus a separate [widget upgrade](#widget-upgrades) from the previous release |
+| [Android instrumentation](.github/workflows/android-instrumentation-ci.yml) | Search, history, persistence and [widget upgrades](#widget-upgrades) from the previous and oldest public releases on Android 15 |
 | [Unsigned Play checks](.github/workflows/play-store-preflight.yml) | Listing assets, Play lint, merged manifest, unsigned bundle and native-library alignment |
 
 The workflow tags resolve to the exact commit SHAs in [actions.lock](.github/workflows/actions.lock). To update a dependency, review its release, run `gh actions-lock`, inspect the resolved commits and require the hosted source and workflow checks. The repository also restricts allowed actions to reviewed SHAs. The Python wheel lists under `.github/ci/` target CPython 3.12 on Ubuntu x86-64. Review the versions and SHA-256 hashes before updating them.
@@ -43,20 +43,30 @@ Device-specific behavior still needs separate verification on the intended hardw
 
 ## Widget upgrades
 
-The required `widget-upgrade` job builds two isolated QA apps from [consecutive versions](tools/build_ci_widget_upgrade.sh).
-It selects the previous release from the first-parent changes to `NV.txt` and checks the package IDs and version codes.
-It fails if the previous source is missing or the numbers are not consecutive. The two earliest public releases
-receive only the test source in their instrumentation APK. Their app code stays unchanged.
+Every push to `main` or `task/**` runs two required jobs on separate Android 15 emulators.
+The [build script](tools/build_ci_widget_upgrade.sh) follows first-parent changes to `NV.txt`.
+It checks the package IDs and version codes and fails on missing history or a gap at the latest release.
 
-[The device test](app/src/androidTest/java/com/gernalix/personalhub/WidgetUpgradeDeviceTest.kt) adds a Timer
-event named `t`, a macro, two Substances actions and a Quick session to an Android widget host. It uses
-the old app's configuration screens, blanks the cached views, then
-[installs the candidate in place](tools/run_ci_instrumentation.sh) on the same emulator.
-Before opening a screen on the new version, it checks the original bindings, labels, click listeners and
-absence of unintended writes. It taps the restored widgets and checks Android's toast against the saved data,
-first with a refused insert and then with a successful one. After a process restart it reads the saved results
-again and checks that foreground recovery repairs blank widgets without repeating their actions.
-Adding a provider requires a new fixture. The job summary identifies both source commits.
+| Job | Installations on the same emulator |
+| --- | --- |
+| `widget-upgrade` | Previous release → candidate |
+| `widget-retained` | Oldest public release → previous release → candidate |
+
+With just two releases in Git, the second path uses the published current release as its intermediate step.
+The job summary identifies every source commit. A release supplies its own widget setup test. Older snapshots
+that predate the test receive only its first released instrumentation source, leaving the app code unchanged.
+
+[The device test](app/src/androidTest/java/com/gernalix/personalhub/WidgetUpgradeDeviceTest.kt) binds two
+Substances actions, a Timer event, a macro and a Quick session to an Android widget host. It uses the old
+app's configuration screens and keeps the substance `T` widget intact. It clears the other cached labels
+and click targets to exercise recovery. Each [in-place upgrade](tools/run_ci_instrumentation.sh) preserves
+app data and widget IDs. No widget is added or configured again. A new provider requires a new fixture.
+
+Before launching the new app's UI, the test checks the original bindings, labels and click targets.
+It then taps the widgets. A refused intake or a missing History event must produce a failure message
+and leave stock unchanged. A successful `T added` must match one 2 mg intake on screen in History,
+Substances History and Manage intakes. The test rechecks saved data and all three views after restarting
+the process and verifies that foreground recovery repairs blank widgets without repeating their actions.
 
 The [unit workflow](.github/workflows/android-unit-ci.yml) also requires passing reports for the widget
 regressions covering feedback, rollback and profile ownership. A skipped or missing case blocks integration.

@@ -76,6 +76,9 @@ jobs:
               "com.example.multitimetracker.widget.TimerWidgetRecoveryTest#sessionOwnerSurvivesUpdateDuplicateRestoreAndDelayedProfileMigration",
               "com.example.multitimetracker.widget.TimerWidgetRecoveryTest#deletingARestoredWidgetKeepsAnUnopenedProfilesLegacyMacro",
               "com.gernalix.sostanze.widget.SubstancesWidgetTest#ignoredIntakeCannotConsumeStockOrReportSuccess",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#missingHistoryRollsBackTheDoseStockAndPrescriptionBeforeFeedback",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#nestedWidgetTapCannotPromiseAnUncommittedIntake",
+              "com.gernalix.sostanze.widget.SubstancesWidgetTest#widgetIntakeRemainsVisibleBeyondFiveHundredUnrelatedIntakes",
               "com.gernalix.sostanze.widget.SubstancesWidgetRecoveryTest#deletingOneOverlappingIdPreservesTheOtherProfilesOriginalSubstance",
           }
           pending = widget_checks.copy()
