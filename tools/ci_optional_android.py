@@ -679,6 +679,17 @@ def shortcuts(guest):
 
 DRILLS = ("restore", "restore-google", "foreground", "bundle-commit", "bundle-pending")
 
+def stop_alarm_owner(guest, package):
+    # Only the disposable QA owner may be stopped. Force-stop discards its alarm.
+    require(package == APP and package in guest.contexts, "Expected the installed QA alarm owner")
+    guest.shell("am kill " + package)
+    # ActivityManager can return before the process has finished exiting.
+    deadline = time.monotonic() + 10
+    while guest.shell(f"pidof {package} || true", timeout=5):
+        require(time.monotonic() < deadline, "Alarm owner still running")
+        time.sleep(0.25)
+
+
 def workflowy(guest):
     """No user token or real app. Require the exact URI at the other end of the OS tap."""
     package = install_app(guest, "")
@@ -721,10 +732,7 @@ def workflowy(guest):
         try:
             test(case)
             if case.endswith("#prepare"):
-                # am kill preserves the scheduled alarm. force-stop would discard it.
-                guest.shell("am kill " + package)
-                time.sleep(2)
-                require(not guest.shell(f"pidof {package} || true"), "Alarm owner still running")
+                stop_alarm_owner(guest, package)
                 time.sleep(55)
                 test("WorkflowyRandomRestartQaDeviceTest#verifyAndCleanup")
         except RuntimeError as error:

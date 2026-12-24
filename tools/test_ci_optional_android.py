@@ -6,7 +6,7 @@ import re
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import ci_optional_android as driver
 import ci_optional_addresses as addresses
@@ -79,6 +79,26 @@ class Guards(unittest.TestCase):
         self.assertEqual(sum(cmd.startswith("am start -W ") for cmd in commands), 1)
         self.assertEqual(pause.call_count, 2)
         self.assertEqual(list(snapshots), [])
+
+    def test_alarm_restart_waits_for_exit_without_cancelling_the_alarm(self):
+        guest = Mock(contexts={driver.APP: object()})
+        guest.shell.side_effect = ["", "222", "222", ""]
+        with patch.object(driver.time, "monotonic", side_effect=[0, 1, 4]), patch.object(driver.time, "sleep"):
+            driver.stop_alarm_owner(guest, driver.APP)
+        probe = call(f"pidof {driver.APP} || true", timeout=5)
+        self.assertEqual(guest.shell.call_args_list, [call("am kill " + driver.APP), probe, probe, probe])
+
+    def test_alarm_restart_requires_an_owned_qa_process_and_observed_exit(self):
+        guest = Mock(contexts={"other": object()})
+        for package in (driver.APP, "other"):
+            with self.assertRaises(RuntimeError):
+                driver.stop_alarm_owner(guest, package)
+        guest.shell.assert_not_called()
+        guest.contexts = {driver.APP: object()}
+        guest.shell.side_effect = ["", "222", "222"]
+        with patch.object(driver.time, "monotonic", side_effect=[0, 1, 10]), patch.object(driver.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Alarm owner still running"):
+                driver.stop_alarm_owner(guest, driver.APP)
 
     def test_bundle_event_owner_excludes_free_text(self):
         launcher = f"I/am_anr  (  584): [0,42,com.android.launcher3,0,waiting on {driver.MESSAGES}]\n"
