@@ -16,6 +16,9 @@ runner=com.gernalix.personalhub.qa.test/androidx.test.runner.AndroidJUnitRunner
 
 capture_failure() {
   local test_name=$1
+  if [[ "$test_name" == WidgetUpgradeDeviceTest#* ]]; then
+    adb -s "$serial" logcat -d -v brief -s WidgetUpgradeQA:I || true
+  fi
   local diagnostics=build/ci-instrumentation-diagnostics
   mkdir -p "$diagnostics"
   printf '%s\n' "$test_name" > "$diagnostics/test-case.txt"
@@ -181,6 +184,7 @@ run_widget_upgrade() {
   adb -s "$serial" shell am force-stop "$package"
   run_app_test 'WidgetUpgradeDeviceTest#actionsSurviveProcessRestart'
   assert_clean_boot
+  adb -s "$serial" logcat -d -v brief -s WidgetUpgradeQA:I
   echo '- Restarted the Android 15 process and checked History again. Opening the app restored blank widgets without repeating actions.' | tee -a "$GITHUB_STEP_SUMMARY"
 }
 

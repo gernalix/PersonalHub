@@ -10,15 +10,21 @@ import android.content.Intent
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.view.allViews
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,7 +32,6 @@ import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.example.multitimetracker.R as TimerR
@@ -53,6 +58,7 @@ import com.gernalix.sostanze.widget.SubstancesWidgetClickActivity
 import com.gernalix.sostanze.widget.SubstancesWidgetPrefs
 import com.gernalix.sostanze.widget.SubstancesWidgetProvider
 import java.time.LocalDate
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -62,7 +68,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** Two APKs, one installation. Only the previous version may allocate or configure widgets. */
+/** One installation across APKs. Only the first APK may allocate or configure widgets. */
 class WidgetUpgradeDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -96,6 +102,10 @@ class WidgetUpgradeDeviceTest {
     private val Widget.id get() = fixture.getInt(key, AppWidgetManager.INVALID_APPWIDGET_ID)
     private val Widget.target get() = fixture.getLong("target-$key", -1L)
 
+    private fun checkpoint(message: String) {
+        Log.i("WidgetUpgradeQA", "NV $version · $message")
+    }
+
     @Before fun setUp() {
         assertEquals("com.gernalix.personalhub.qa", context.packageName)
         assertTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
@@ -113,6 +123,7 @@ class WidgetUpgradeDeviceTest {
 
     @Test fun bindOnPreviousVersion() = runBlocking {
         assertTrue("The QA host must start empty", host.appWidgetIds.isEmpty() && fixture.all.isEmpty())
+        checkpoint("Creating synthetic targets")
         val eventId = events.insertTemplate(template.title, emptySet(), 1, false, emptyList())
         val otherId = events.insertTemplate("QA other", emptySet(), 2, false, emptyList())
         val macroId = events.insertMacro(macro.title, emptySet(), 3, false,
@@ -139,19 +150,18 @@ class WidgetUpgradeDeviceTest {
             save.putInt(widget.key, id)
         }
         check(save.commit())
+        checkpoint("Allocated all original launcher IDs")
         val idle = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand("cmd activity wait-for-broadcast-idle")
         ).use { it.bufferedReader().readText() }
         assertTrue("Widget binding did not finish", idle.contains("All broadcast queues are idle!"))
-        val device = UiDevice.getInstance(instrumentation)
-        device.wakeUp()
-        val config = Configurator.getInstance()
-        val previousIdle = config.waitForIdleTimeout
-        try {
-            config.waitForIdleTimeout = 500
-            for (widget in listOf(template, macro, first, second)) configure(device, widget)
-        } finally {
-            config.waitForIdleTimeout = previousIdle
+        UiDevice.getInstance(instrumentation).wakeUp()
+        launchHost().use { scenario ->
+            lateinit var launcher: ComponentActivity
+            scenario.onActivity { launcher = it }
+            for (widget in widgets) {
+                if (widget != session) configure(launcher, widget)
+            }
         }
         val views = boundViews()
         awaitConfigured(views)
@@ -159,6 +169,7 @@ class WidgetUpgradeDeviceTest {
         // Keep T exactly as the old launcher received it. Its sibling and the other
         // providers must also work if the launcher loses its cached views and click targets.
         invalidateViews(views.filterKeys { it != first })
+        checkpoint("Kept T intact and invalidated the remaining cached views")
     }
 
     private fun invalidateViews(views: Map<Widget, AppWidgetHostView>) {
@@ -186,6 +197,7 @@ class WidgetUpgradeDeviceTest {
         assertEquals(QuickEventTarget.Macro(macro.target), QuickEventWidgetPrefs.read(context, macro.id))
         for (widget in listOf(first, second)) assertEquals(widget.target, SubstancesWidgetPrefs.read(context, widget.id))
         assertNoActions()
+        checkpoint("Recovered all original widgets from NV $source before any foreground activity")
         host.stopListening()
         val device = UiDevice.getInstance(instrumentation)
         device.wakeUp()
@@ -209,6 +221,7 @@ class WidgetUpgradeDeviceTest {
                 try {
                     tapWithToast(first, views.getValue(first), refused)
                     assertNoActions()
+                    checkpoint("Rejected missing ${operation.substringBefore(' ')} write without consuming stock")
                 } finally {
                     sql.execSQL("DROP TRIGGER ignore_intake")
                 }
@@ -230,6 +243,7 @@ class WidgetUpgradeDeviceTest {
             assertTrue(db.dao().intakePage(second.target, 1, 0).isEmpty())
             historyTransaction(intake.id)
             check(fixture.edit().putLong("intake", intake.id).commit())
+            checkpoint("T added matched exactly one 2 mg intake and its History event")
 
             tapWithToast(template, views.getValue(template), "${template.title} added")
             val direct = events.readSnapshot().entries.single()
@@ -254,6 +268,7 @@ class WidgetUpgradeDeviceTest {
             tap(session, views.getValue(session))
             assertEquals(sessions.readAllSessions().single().id, sessions.readRunningSessions().single().id)
             assertEquals(3, events.readSnapshot().entries.size)
+            checkpoint("Verified the second substance, event, macro and running session")
         }
         verifyVisibleIntake(fixture.getLong("intake", -1L))
     }
@@ -312,7 +327,10 @@ class WidgetUpgradeDeviceTest {
     /** Exercise the screens a user opens, with no event ID or forced search result. */
     private fun verifyVisibleIntake(id: Long) {
         val row = "history-row-semantic:${historyTransaction(id)}:substances"
-        for (uri in listOf(HubDeepLinkContract.searchUri(), HubDeepLinkContract.moduleHistoryUri("substances"))) {
+        for ((screen, uri) in listOf(
+            "History" to HubDeepLinkContract.searchUri(),
+            "Substances History" to HubDeepLinkContract.moduleHistoryUri("substances"),
+        )) {
             ActivityScenario.launch<HubDeepLinkActivity>(
                 Intent(context, HubDeepLinkActivity::class.java).setData(uri)
             ).use {
@@ -324,6 +342,7 @@ class WidgetUpgradeDeviceTest {
                     val text = hasText(part, substring = true) and hasAnyAncestor(hasTestTag(row))
                     compose.onNode(text, useUnmergedTree = true).assertIsDisplayed()
                 }
+                checkpoint("Displayed the matching T intake in $screen")
             }
         }
         ActivityScenario.launch<Activity>(Intent().setClassName(context, "com.gernalix.sostanze.MainActivity")
@@ -337,24 +356,47 @@ class WidgetUpgradeDeviceTest {
             compose.onNodeWithText(manage).performClick()
             awaitTag("intake-delete-$id")
             compose.onNodeWithText("Manage intakes: T").assertIsDisplayed()
+            checkpoint("Displayed the same intake in Manage intakes for T")
         }
     }
 
     /** Follow the same configure intent and result contract as a launcher on the old APK. */
-    private fun configure(device: UiDevice, widget: Widget) {
+    private fun configure(launcher: ComponentActivity, widget: Widget) {
         val configure = requireNotNull(manager.getAppWidgetInfo(widget.id)?.configure)
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
             .setComponent(configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget.id)
-        ActivityScenario.launchActivityForResult<ComponentActivity>(intent).use { scenario ->
-            requireNotNull(device.wait(Until.findObject(By.text(widget.title)), 15_000)) {
-                "Missing choice for ${widget.key}"
-            }.click()
-            requireNotNull(device.wait(Until.findObject(By.clazz(Button::class.java).enabled(true)), 10_000)) {
-                "Cannot save ${widget.key}"
-            }.click()
-            val result = scenario.result
+        val saved = CompletableFuture<ActivityResult>()
+        lateinit var request: ActivityResultLauncher<Intent>
+        checkpoint("Opening the ${widget.key} picker")
+        awaitView("launcher ready for ${widget.key}") { launcher.hasWindowFocus() }
+        instrumentation.runOnMainSync {
+            request = launcher.activityResultRegistry.register(
+                "widget-${widget.id}", ActivityResultContracts.StartActivityForResult()
+            ) { saved.complete(it) }
+            request.launch(intent)
+        }
+        try {
+            // Wait for this picker to load its actual options. Avoid device-wide idle waits
+            // on the blinking search cursor or a separate proxy task for every selection.
+            awaitView("choice and save button for ${widget.key}") {
+                val picker = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .singleOrNull { it.componentName == configure && it.hasWindowFocus() } ?: return@awaitView false
+                val controls = picker.window.decorView.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
+                val choice = controls.filterIsInstance<RadioButton>().singleOrNull {
+                    it.text.toString() == widget.title && it.isEnabled
+                } ?: return@awaitView false
+                val save = controls.single { it !is RadioButton }
+                choice.performClick()
+                assertTrue(choice.isChecked && save.isEnabled)
+                assertTrue(save.performClick())
+                true
+            }
+            val result = saved.get(20, TimeUnit.SECONDS)
             assertEquals(Activity.RESULT_OK, result.resultCode)
-            assertEquals(widget.id, requireNotNull(result.resultData).getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+            assertEquals(widget.id, requireNotNull(result.data).getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+            checkpoint("Saved ${widget.key} through the original picker")
+        } finally {
+            instrumentation.runOnMainSync { request.unregister() }
         }
     }
 
