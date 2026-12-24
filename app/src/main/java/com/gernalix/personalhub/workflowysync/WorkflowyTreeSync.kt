@@ -2,6 +2,8 @@ package com.gernalix.personalhub.workflowysync
 
 import com.gernalix.personalhub.core.hubcontext.WorkflowyProjectionNode
 import java.time.ZoneId
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 internal interface ProjectionTree {
     fun children(parent: String): List<WorkflowyProjectionNode>
@@ -12,8 +14,15 @@ internal interface ProjectionTree {
 }
 
 /** PH owns only marked nodes; changes never delete an origin or any user-authored descendants. */
-internal class WorkflowyTreeSync(private val tree: ProjectionTree, private val scope: String, private val zone: ZoneId) {
+internal class WorkflowyTreeSync(
+    private val tree: ProjectionTree,
+    private val scope: String,
+    private val zone: ZoneId,
+    private val calendarParent: (String) -> String = { it },
+) {
     private val cache = mutableMapOf<String, MutableList<WorkflowyProjectionNode>>()
+    private val calendarParents = mutableMapOf<String,String>()
+    private fun calendar(day: String) = calendarParents.getOrPut(day) { calendarParent(day) }
     private val prefix = "PH_SYNC_V1|${syncHash(scope)}|"
     private fun marker(key: String) = prefix + syncHash(key) + "|"
     private fun children(parent: String) = cache.getOrPut(parent) { tree.children(parent).toMutableList() }
@@ -25,7 +34,7 @@ internal class WorkflowyTreeSync(private val tree: ProjectionTree, private val s
     private fun ensure(parent: String, key: String, name: String): WorkflowyProjectionNode = marked(parent,key)
         ?: tree.create(parent,name,marker(key)+"container").also { children(parent).add(it) }
     private fun dayContainer(day: String, module: SyncModule): String {
-        val root = ensure(day,"calendar/$day","PersonalHub #ph")
+        val root = ensure(calendar(day),"calendar/$day","PersonalHub #ph")
         return ensure(root.id,"calendar/$day/${module.tag}",module.label).id
     }
     private fun ensureMirror(day: String, origin: String, module: SyncModule) {
@@ -35,7 +44,7 @@ internal class WorkflowyTreeSync(private val tree: ProjectionTree, private val s
         if (matches.isEmpty()) tree.mirror(origin,parent)
     }
     private fun eraseMirror(day: String, origin: String, module: SyncModule) {
-        val root=marked(day,"calendar/$day")?.id ?: return
+        val root=marked(calendar(day),"calendar/$day")?.id ?: return
         val parent=marked(root,"calendar/$day/${module.tag}")?.id ?: return
         children(parent).filter { it.mirrorOrigin == origin }.forEach { tree.removeMirror(it.id) }
     }
@@ -51,7 +60,9 @@ internal class WorkflowyTreeSync(private val tree: ProjectionTree, private val s
         val hostModule = if (entry.module == SyncModule.FINANCE) "soldi" else entry.module.tag
         val hostLink = if (entry.kind in setOf("person","place","session","quick_event_entry","transaction"))
             listOf("Open in PersonalHub: personalhub://entity/v1/$hostModule/${entry.kind}/${android.net.Uri.encode(entry.id)}") else emptyList()
-        val body=(entry.details+links+hostLink).joinToString("\n")
+        val time=entry.timestamp?.let { listOf("Timestamp: ${Instant.ofEpochMilli(it).atZone(zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)}") }.orEmpty()
+        val tags=entry.tags.takeIf { it.isNotEmpty() }?.let { listOf("Tags: ${it.joinToString(", ")}") }.orEmpty()
+        val body=(time+entry.details+tags+links+hostLink).joinToString("\n")
         val digest=syncHash(entry.name(zone)+"\u0000"+body+"\u0000"+day)
         return marker(entry.key)+"day=$day|hash=$digest|"+(if (pending) "pending" else "synced")+"\n"+body
     }

@@ -51,11 +51,19 @@ class WorkflowyTreeSyncTest {
         val original=tree.originNamed("Synthetic transaction")
         val p=tree.originNamed("Synthetic person")
         assertTrue(original.note.contains(p.id.takeLast(12)))
+        assertTrue(original.note.contains("Timestamp: 2026-12-23T10:00:00+01:00"))
         assertTrue(p.name.contains("#friend"))
         assertEquals(original.id,tree.mirrors().single().mirrorOrigin)
         assertEquals("2026-12-23",tree.calendarDay(tree.mirrors().single()))
         val writes=tree.writes
         sync(); assertEquals(writes,tree.writes)
+    }
+    @Test fun existingCalendarDayNodeIsUsedRatherThanCreatingParallelDay() {
+        val tree=FakeTree()
+        val day=tree.create("existing-calendar","Existing day","")
+        WorkflowyTreeSync(tree,"profile",zone) { day.id }.reconcile(listOf(person,event))
+        assertEquals(day.id,tree.calendarDay(tree.mirrors().single()))
+        assertTrue(tree.children("2026-12-23").isEmpty())
     }
     @Test fun retryAfterLostMirrorResponseDoesNotDuplicate() {
         val tree=FakeTree().apply { failAfterMirror=true }

@@ -27,11 +27,12 @@ class WorkflowyProjectionTest {
                         "contact_custom_field_definitions(id,title)",
                         "contact_tags(contact_id,tag_id)", "tags(id,name)",
                         "contact_initiatives(id,contact_id,timestamp_utc,initiative_type)",
-                        "places(uuid,nickname,address,radius_m,notes,created_at,updated_at,archived)",
+                        "places(uuid,nickname,address,lat,lon,radius_m,notes,created_at,updated_at,archived)",
                         "place_events(event_uuid,place_id,event_type,timestamp,source,notes)",
                         "place_tags(id,name)", "place_tag_cross_ref(place_uuid,tag_id)",
                         "hub_tags(id,name,archived)", "hub_entity_bindings(id,module_id,entity_kind,canonical_id)", "hub_tag_assignments(target_binding_id,tag_id)",
                         "sessions(id,canonical_id,title,start_ms,end_ms,expected_end_ms,deleted_at_ms)",
+                        "snapshot(id,json)", "session_tags(session_id,tag_id)", "quick_event_entry_tags(entry_id,tag_id)",
                         "quick_event_entries(id,canonical_id,title,timestamp_ms,deleted_at_ms)",
                         "quick_event_entry_field_values(id,entry_id,label,value,display_order)",
                         "finance_transactions(id,uuid,amount,currency,occurredAt,notes,placeId,personId,accountId,titleId,chainId)",
@@ -49,8 +50,10 @@ class WorkflowyProjectionTest {
             db.execSQL("INSERT INTO contacts VALUES (1,'p',1,1,NULL,NULL)")
             db.execSQL("INSERT INTO contact_fields VALUES (1,1,'name','Synthetic',NULL,0)")
             db.execSQL("INSERT INTO contact_fields VALUES (2,1,'password','never export',NULL,1)")
-            db.execSQL("INSERT INTO places VALUES ('saved','Saved',NULL,50,NULL,1,1,0),('archived','Historical',NULL,50,NULL,1,1,1)")
+            db.execSQL("INSERT INTO places VALUES ('saved','Saved',NULL,NULL,NULL,50,NULL,1,1,0),('archived','Historical',NULL,NULL,NULL,50,NULL,1,1,1)")
             db.execSQL("INSERT INTO sessions VALUES (1,'old','Old',?,NULL,NULL,NULL),(2,'new','New',?,NULL,NULL,NULL)",arrayOf(cutoff-1,cutoff))
+            db.execSQL("INSERT INTO snapshot VALUES(1,?)",arrayOf("{\"tags\":[{\"id\":7,\"name\":\"Study\"}]}"))
+            db.execSQL("INSERT INTO session_tags VALUES(2,7)")
             db.execSQL("INSERT INTO contact_initiatives VALUES(1,1,?,'Initiative')",arrayOf(cutoff))
             db.execSQL("INSERT INTO place_events VALUES('visit','saved','CHECK_IN',?,'manual',NULL)",arrayOf(cutoff))
             db.execSQL("INSERT INTO finance_transactions VALUES(1,'tx','12','DKK',?,'','saved',1,NULL,NULL,NULL)",arrayOf(cutoff))
@@ -59,6 +62,7 @@ class WorkflowyProjectionTest {
             assertEquals(setOf("p","saved","new","1","visit","tx","encounter"),entries.map { it.id }.toSet())
             assertEquals(SyncModule.entries.toSet(),entries.map { it.module }.toSet())
             assertTrue(entries.first { it.id=="new" }.day(zone)=="2026-12-23")
+            assertEquals(listOf("Study"),entries.first { it.id=="new" }.tags)
             assertTrue(entries.first { it.id=="p" }.timestamp==null)
             assertFalse(entries.toString().contains("never export"))
             assertFalse(entries.first { it.id=="encounter" }.details.any { it.contains("file") })

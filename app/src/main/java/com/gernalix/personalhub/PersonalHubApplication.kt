@@ -120,6 +120,10 @@ class PersonalHubApplication : Application(), Configuration.Provider {
         }
         HubAutoExport.registerSnapshotPreparation(::prepareProfileBackupSnapshot)
         traceStartup("PH.workflowyShareState") { WorkflowyShareActivity.syncEnabled(this) }
+        // Install the committed-write observer even for a process opened solely by a background receiver.
+        // Optional external sync must never prevent access to the local database.
+        runCatching { com.gernalix.personalhub.workflowysync.WorkflowyExportRuntime.start(this) }
+            .onFailure { Log.w("PersonalHub", "Workflowy export startup deferred") }
 
         return true
     }

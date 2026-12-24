@@ -18,6 +18,7 @@ import com.gernalix.personalhub.core.database.DatabasePreferences
 import com.gernalix.personalhub.core.database.DatabaseProfiles
 import com.gernalix.personalhub.core.hubcontext.WorkflowyIntegrationSettings
 import com.gernalix.personalhub.core.hubcontext.WorkflowyProjectionTransport
+import com.gernalix.personalhub.workflowydays.WorkflowyDaysStore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -125,16 +126,27 @@ internal object WorkflowyExportRuntime {
                 override fun mirror(origin: String,parent: String)=active { api.mirror(origin,parent); Unit }
                 override fun removeMirror(id: String)=active { api.removeMirror(id) }
             }
-            WorkflowyTreeSync(guarded,profileId,zone).reconcile(entries)
+            WorkflowyTreeSync(guarded,profileId,zone) { day ->
+                check(current()) { "Profile changed or sync stopped" }
+                val indexed=WorkflowyDaysStore.findAll(context,LocalDate.parse(day))
+                check(indexed.size <= 1) { "Ambiguous Workflowy calendar day" }
+                indexed.singleOrNull()?.nodeId ?: day
+            }.reconcile(entries)
             if (!current()) return false
             DatabaseGate.accessIfOpen {
                 if (current()) prefs(context).edit().putString("fingerprint",fingerprint).apply()
             } ?: return false
             setStatus(context,profileId,"Synced ${entries.size} entries · ${java.time.Instant.now().atZone(zone).toLocalDateTime().withNano(0)}")
             return true
-        } catch (_: Exception) {
-            // Deliberately do not log payloads, API responses, person names or credentials.
-            setStatus(context,profileId,"Sync pending; will retry")
+        } catch (error: Exception) {
+            // Only fixed, allowlisted diagnostics; never surface API response bodies or record data.
+            val safe = when (error.message) {
+                "Ambiguous Workflowy calendar day" -> "Ambiguous calendar day; resolve duplicate dates"
+                "Duplicate managed Workflowy nodes; manual reconciliation required" -> "Duplicate managed nodes; resolve before retry"
+                "Duplicate calendar mirrors; manual reconciliation required" -> "Duplicate calendar mirrors; resolve before retry"
+                else -> error.message?.takeIf { Regex("Workflowy API returned HTTP [0-9]{3}").matches(it) } ?: "Sync pending; will retry"
+            }
+            setStatus(context,profileId,safe)
             return false
         } finally {
             pending.set(false)
