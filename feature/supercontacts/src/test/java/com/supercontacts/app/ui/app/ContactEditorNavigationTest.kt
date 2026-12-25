@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -19,7 +21,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.gernalix.personalhub.core.database.PersonalHubDatabase
 import com.gernalix.personalhub.contracts.database.HubDeepLinkContract
@@ -37,9 +41,11 @@ import com.supercontacts.app.data.local.ContactFieldEntity
 import com.supercontacts.app.data.repository.AppContainer
 import com.supercontacts.app.data.repository.ContactDeepLink
 import com.supercontacts.app.data.repository.ContactFieldType
+import com.supercontacts.app.ui.contacts.ContactsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -59,7 +65,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ContactEditorNavigationTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     @Before fun seedContacts() = runBlocking {
@@ -72,7 +78,21 @@ class ContactEditorNavigationTest {
         }
     }
 
-    @After fun resetDatabase() {
+    @After fun closeScreenBeforeDatabase() {
+        // JUnit runs @After while the Compose rule still owns a live activity.
+        // Destroy it first, then let its Room collectors finish on the main looper.
+        val job = compose.runOnIdle {
+            ViewModelProvider(compose.activity)[ContactsViewModel::class.java].viewModelScope.coroutineContext.job
+        }
+        compose.activityRule.scenario.close()
+        compose.waitUntil(5_000) {
+            if (!job.isCompleted) shadowOf(Looper.getMainLooper()).idle()
+            job.isCompleted
+        }
+        resetDatabase()
+    }
+
+    private fun resetDatabase() {
         AppContainer.resetForTests()
         PersonalHubDatabase.closeInstance()
         context.deleteDatabase(PersonalHubDatabase.DB_NAME)
