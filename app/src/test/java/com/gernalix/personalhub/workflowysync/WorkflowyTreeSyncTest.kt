@@ -87,6 +87,36 @@ class WorkflowyTreeSyncTest {
         tree.noChanges(renamed, other, cafe, changed, initiative)
     }
 
+    @Test fun removingJustOneLinkRetiresOnlyThatMirrorEvenAfterALostDeleteResponse() {
+        for (loseResponse in listOf(false, true)) {
+            val tree = FakeTree()
+            val bill = event.copy(related = listOf(person.key, place.key))
+            val ids = tree.sync(person, place, bill)
+            val original = ids.getValue(bill.key)
+            val calendar = tree.timeline(firstDay).single().id
+            fun section(owner: String) = tree.children(ids.getValue(owner)).single { it.name == "Transactions" }.id
+            val obsolete = section(person.key)
+            val retired = tree.children(obsolete).single().id
+            val retained = tree.children(section(place.key)).single().id
+            val manual = tree.mirror(original, "unrelated")
+            val sameTitle = tree.title(original)
+            val changed = bill.copy(related = listOf(place.key))
+            if (loseResponse) {
+                tree.failAction = "delete"
+                assertTrue(runCatching { tree.sync(person, place, changed) }.isFailure)
+            }
+            assertEquals(ids, tree.sync(person, place, changed))
+            assertEquals(sameTitle, tree.title(original))
+            assertEquals(calendar, tree.timeline(firstDay).single().id)
+            assertEquals(retained, tree.children(section(place.key)).single().id)
+            assertFalse(tree.nodes.containsKey(retired))
+            assertTrue(tree.children(ids.getValue(person.key)).none { it.id == obsolete })
+            assertEquals("unrelated", tree.parents[manual])
+            assertEquals(setOf(calendar, retained, manual), tree.mirrors().map { it.id }.toSet())
+            tree.noChanges(person, place, changed)
+        }
+    }
+
     @Test fun crossModuleCalendarUsesInstantsAndMovesTheSameLocationsAfterRetroactiveEdits() {
         val tree = FakeTree()
         val visit = SyncEntry(SyncModule.PLACES, "visit", "v", "CHECK_IN", event.timestamp!! - 1, related = listOf(place.key))

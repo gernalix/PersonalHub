@@ -121,9 +121,13 @@ internal class WorkflowyPlacements(
         check(desired.size == targetDays.size + reverseParents.size) { "Ambiguous Workflowy calendar day" }
         val digest = if (removed) "" else syncHash(name + "\u0000" + note + "\u0000" + targetDays.minOrNull().orEmpty())
         val sameTitle = node.name == name || comparableTitle(node.name) == comparableTitle(name)
+        // Observation also includes old locations that still need to be removed.
+        // A relationship can disappear without changing the title or any date.
+        val sameLocations = record.placements.size == desired.size &&
+            record.placements.all { it.id.isNotEmpty() && desired[it.parent] == it.calendar }
         if (!nodes.inspect && !nodes.index.recovering && !removed && record.state == "S" &&
             record.titleHash == titleHash(name) && record.digest == digest && record.days == targetDays &&
-            record.placements.associate { it.parent to it.calendar } == desired && sameTitle && node.note == note
+            sameLocations && sameTitle && node.note == note
         ) {
             record.placements.filter { it.owned }.forEach { order.getOrPut(it.parent) { mutableListOf() }.add(it.id) }
             return
@@ -135,7 +139,7 @@ internal class WorkflowyPlacements(
             state = if (removed) "R" else "S",
             titleHash = titleHash(name), previousTitle = "", placements = placements,
         )
-        if (record == next && sameTitle && node.note == note && placements.all { it.id.isNotEmpty() }) {
+        if (record == next && sameLocations && sameTitle && node.note == note) {
             placements.filter { it.owned }.forEach { order.getOrPut(it.parent) { mutableListOf() }.add(it.id) }
             return
         }
