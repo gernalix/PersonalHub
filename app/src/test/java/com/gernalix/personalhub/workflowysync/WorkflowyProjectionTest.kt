@@ -104,7 +104,7 @@ class WorkflowyProjectionTest {
             val destinations = listOf("second", "second", "p", "missing", "third?mode=edit", "third#note", "third/subpath")
             for ((i, target) in destinations.withIndex()) {
                 db.execSQL("INSERT INTO contact_fields VALUES (?,1,'u',?,NULL,?,'manual')",
-                    arrayOf(9 + i, "supercontacts://contact/$target", 6 + i))
+                    arrayOf<Any>(9 + i, "supercontacts://contact/$target", 6 + i))
             }
             db.execSQL("INSERT INTO contact_fields VALUES (19,1,'link','sample://opaque/private',NULL,9,'manual')")
             db.execSQL("INSERT INTO contact_custom_field_definitions VALUES (1,'Private key')")
