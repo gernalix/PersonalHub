@@ -1,6 +1,7 @@
 package com.gernalix.personalhub.workflowysync
 
 import android.content.Context
+import android.net.Uri
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.gernalix.personalhub.contracts.database.HubEntityRef
 import com.gernalix.personalhub.core.database.DatabaseGate
@@ -60,7 +61,7 @@ internal fun projectionFingerprint(entries: List<SyncEntry>, since: LocalDate, z
         .put(entry.endTimestamp ?: JSONObject.NULL).put(entry.expectedEnd ?: JSONObject.NULL)
         .put(JSONArray(entry.details.map { JSONArray(listOf(it.key, it.text, it.group, it.url)) }))
         .put(JSONArray(entry.tags)).put(JSONArray(entry.related)))
-    return syncHash(JSONArray().put("workflowy-navigation-1").put(since.toString()).put(zone.id).put(records).toString())
+    return syncHash(JSONArray().put("workflowy-navigation-2").put(since.toString()).put(zone.id).put(records).toString())
 }
 
 private typealias Row = Map<String, String?>
@@ -91,6 +92,18 @@ internal object WorkflowyProjection {
         id?.takeIf(String::isNotBlank)?.let { "${module.tag}/$kind/$it" }
 
     private fun Row.linkedPlace() = text("field_type") == "address" && text("source") == "luoghi"
+
+    // Only the exact navigation form published by PeopleHubAdapter identifies a contact.
+    private fun Row.linkedPerson(owner: String): String? {
+        val type = text("field_type")
+        if (type !in setOf("u", "url", "link") || privateField.containsMatchIn(text("custom_title"))) return null
+        val value = text("value")
+        val prefix = "supercontacts://contact/"
+        if (!value.startsWith(prefix)) return null
+        val id = Uri.decode(value.removePrefix(prefix)).orEmpty()
+        if (id.isBlank() || id == owner || value != prefix + Uri.encode(id)) return null
+        return ref(SyncModule.PEOPLE, "person", id)
+    }
 
     private fun personFields(fields: List<Row>, name: String, zone: ZoneId): List<SyncField> = fields.mapNotNull { f ->
         val type = f.text("field_type")
@@ -223,7 +236,9 @@ internal object WorkflowyProjection {
                 add(SyncEntry(SyncModule.PEOPLE, "person", id, name,
                     details = personFields(fields, name, zone) + listOfNotNull(archived),
                     tags = personTags[p.text("id")].orEmpty().map { it.text("name") },
-                    related = fields.filter { it.linkedPlace() }.mapNotNull { ref(SyncModule.PLACES, "place", it["value"]) }))
+                    related = fields.mapNotNull { field ->
+                        if (field.linkedPlace()) ref(SyncModule.PLACES, "place", field["value"]) else field.linkedPerson(id)
+                    }))
             }
             for (r in db.rows("SELECT i.id,i.timestamp_utc,i.initiative_type,c.public_id FROM contact_initiatives i JOIN contacts c ON c.id=i.contact_id WHERE i.timestamp_utc>=? AND c.deleted_at IS NULL", cutoff)) {
                 add(SyncEntry(SyncModule.PEOPLE, "initiative", r.text("id"), r.text("initiative_type"),

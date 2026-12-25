@@ -120,9 +120,10 @@ internal class WorkflowyPlacements(
         reverseParents.forEach { desired[it] = false }
         check(desired.size == targetDays.size + reverseParents.size) { "Ambiguous Workflowy calendar day" }
         val digest = if (removed) "" else syncHash(name + "\u0000" + note + "\u0000" + targetDays.minOrNull().orEmpty())
+        val sameTitle = node.name == name || comparableTitle(node.name) == comparableTitle(name)
         if (!nodes.inspect && !nodes.index.recovering && !removed && record.state == "S" &&
             record.titleHash == titleHash(name) && record.digest == digest && record.days == targetDays &&
-            record.placements.associate { it.parent to it.calendar } == desired && node.name == name && node.note == note
+            record.placements.associate { it.parent to it.calendar } == desired && sameTitle && node.note == note
         ) {
             record.placements.filter { it.owned }.forEach { order.getOrPut(it.parent) { mutableListOf() }.add(it.id) }
             return
@@ -134,7 +135,7 @@ internal class WorkflowyPlacements(
             state = if (removed) "R" else "S",
             titleHash = titleHash(name), previousTitle = "", placements = placements,
         )
-        if (record == next && node.name == name && node.note == note && placements.all { it.id.isNotEmpty() }) {
+        if (record == next && sameTitle && node.note == note && placements.all { it.id.isNotEmpty() }) {
             placements.filter { it.owned }.forEach { order.getOrPut(it.parent) { mutableListOf() }.add(it.id) }
             return
         }

@@ -76,7 +76,9 @@ Automatic export adds an optional `profile` query parameter to view links for Pe
 
 The Workflowy menu's `Open synced entry` action is separate from the manual Hub resource menu. A successful export publishes a profile-bound shortcut cache. A changed device credential invalidates it. The app reads V2 once and checkpoints creation, moves and mirror ownership under `workflowy.index.v3.*` in the profile database. If the mapping is absent, exact scoped return links allow recovery even for identical display names. An ambiguous identity stops reconciliation. The original V2 registry stays read-only until separate verification of all previous identities and recovery.
 
-The reverse permalink remains supported. Use the canonical PersonalHub URI in a Workflowy node, for example:
+When a V2 export lacks an event permalink, the same profile-scoped `hub/workflowy` view accepts `initiative-` or `visit-` followed by the existing 64-character lowercase export key. This lookup applies only to the enabled projection for the current profile. It must match one record of the specified kind. An unavailable or ambiguous record cannot open. On recovery PH replaces the matching shortcut with the canonical event permalink in the same Workflowy node. Previously issued lookup links still work for the same event.
+
+The reverse permalink remains supported. A Workflowy node can contain a canonical PersonalHub URI.
 
 ```text
 personalhub://entity/v1/people/person/48

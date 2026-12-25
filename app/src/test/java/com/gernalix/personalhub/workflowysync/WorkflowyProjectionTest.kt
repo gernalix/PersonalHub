@@ -98,6 +98,39 @@ class WorkflowyProjectionTest {
             assertEquals("Stay · 1m", entries.single { it.id == "exit" }.details.single().text)
             db.execSQL("INSERT INTO place_events VALUES('another','saved','CHECK_IN',?,'manual',NULL,'stay')",arrayOf(cutoff+30_000))
             assertTrue(WorkflowyProjection.read(db, LocalDate.parse("2026-12-23"),zone).single { it.id == "exit" }.details.isEmpty())
+
+            db.execSQL("INSERT INTO contacts VALUES (2,'second',1,1,NULL,NULL),(3,'third',1,1,NULL,NULL)")
+            db.execSQL("INSERT INTO contact_fields VALUES (7,2,'name','Twin',NULL,0,'manual'),(8,3,'name','Twin',NULL,0,'manual')")
+            val destinations = listOf("second", "second", "p", "missing", "third?mode=edit", "third#note", "third/subpath")
+            for ((i, target) in destinations.withIndex()) {
+                db.execSQL("INSERT INTO contact_fields VALUES (?,1,'u',?,NULL,?,'manual')",
+                    arrayOf(9 + i, "supercontacts://contact/$target", 6 + i))
+            }
+            db.execSQL("INSERT INTO contact_fields VALUES (19,1,'link','sample://opaque/private',NULL,9,'manual')")
+            db.execSQL("INSERT INTO contact_custom_field_definitions VALUES (1,'Private key')")
+            db.execSQL("INSERT INTO contact_fields VALUES (20,1,'link','supercontacts://contact/third',1,10,'manual')")
+            fun contacts() = WorkflowyProjection.read(db, LocalDate.parse("2026-12-23"), zone).filter { it.kind == "person" }
+            val projected = contacts()
+            val source = projected.single { it.id == "p" }
+            assertEquals(listOf("places/place/saved", "people/person/second"), source.related)
+            assertEquals(contact.details, source.details)
+            val tree = FakeTree()
+            val ids = tree.sync(*projected.toTypedArray())
+            val owner = ids.getValue(source.key)
+            val target = ids.getValue("people/person/second")
+            val group = tree.children(owner).single { it.name == "Contact details" }.id
+            val link = tree.children(group).single { it.name.startsWith("Contact · ") }
+            assertTrue(link.name.contains(target.takeLast(12) + "\">Twin</a>"))
+            val reverse = tree.children(target).single { it.name == "People" }
+            assertEquals(owner, tree.children(reverse.id).single().mirrorOrigin)
+            db.execSQL("UPDATE contact_fields SET value='Renamed' WHERE id=7")
+            tree.sync(*contacts().toTypedArray())
+            assertTrue(tree.title(link.id).contains(">Renamed</a>"))
+            db.execSQL("UPDATE contacts SET deleted_at=1 WHERE id=2")
+            tree.sync(*contacts().toTypedArray())
+            assertTrue(tree.children(group).none { it.id == link.id })
+            assertTrue(tree.mirrors().none { it.mirrorOrigin == owner })
+            tree.noChanges(*contacts().toTypedArray())
         }
     }
 }

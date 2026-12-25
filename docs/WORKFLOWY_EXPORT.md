@@ -4,7 +4,7 @@ Enable **Integrate Workflowy**, select a fixed first event date and start **Auto
 
 ## What appears in Workflowy
 
-- **People** includes all non-deleted contacts, grouped contact details and dated initiatives.
+- **People** includes all non-deleted contacts, grouped contact details and dated initiatives. An exact link to another saved contact opens that person's original. Related contacts use links in place of nested mirrors when a chain could become recursive.
 - **Places** includes intentionally saved, non-archived places and their visits. A saved address can open a map. PH pairs a check-in and check-out only when the session and place agree and the pair is unambiguous.
 - **Timer** includes sessions and quick events. An actual end and duration appear in the title. An open session shows *In progress* and can have an expected end in the details.
 - **Finance** includes transactions, signed amounts, currencies and item lines.
@@ -23,5 +23,7 @@ The post-commit observer coalesces changes into the existing network-constrained
 The profile database stores a checksummed index in dedicated preference rows. It contains identities, relationships, change hashes and pending operations. The navigation cache is derived from completed syncs. No parallel database or separate access key is required. PH reads earlier V1 and V2 metadata in place. It keeps existing IDs, verifies the previous generated text, preserves user notes and children and uses a completed Archive for retired locations. A changed title or ambiguous match can stop reconciliation for review.
 
 After a restore, select the correct profile and account. Re-enable the device credential if needed and choose **Check links and sync now**. Without a local index, PH uses the profile-specific home link, canonical return links and original IDs of mirrors. Keep these functional links intact. A title alone cannot identify a contact. Before retiring a V2 registry, keep a restorable backup, exclude concurrent writers, verify every original, mirror, manual addition and return link and repeat reconciliation. Do not run a legacy exporter against the migrated account.
+
+An initiative or visit transferred from V2 may have a profile-specific **Open in PersonalHub** link based on its existing export key. The app opens the matching active event and upgrades that link in place during reconciliation. Conflicting keys stop recovery. Opening an entry in Workflowy can also turn a bare domain into a link or change how a query separator is encoded. PH accepts the same destination and text while preserving edits that need review.
 
 Settings show progress in processed entries, last success with count, latest failure and readable timestamps. Status is local to the device and profile. Unchanged snapshots, queued work and cancelled attempts do not advance the successful-sync time. Diagnostics exclude private content. Hosted tests use synthetic records exclusively. Real delivery and navigation require separate device and account verification.

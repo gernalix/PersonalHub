@@ -67,14 +67,26 @@ internal class WorkflowyTreeSync(
                         nodes.detail(node.id, "${entry.key}/section/$label", label, inspectDetails)
                     }
                 } ?: node.id
-                nodes.detail(parent, "${entry.key}/${part.key}", part.title, inspectDetails)
+                // Upgrade the matching V2 shortcut in place once the canonical ID is available.
+                val priorLink = if (part.key == "ph") IndexedEvent.forEntry(entry)?.let { appLink(scope, it.ref) } else null
+                nodes.detail(parent, "${entry.key}/${part.key}", part.title, inspectDetails, priorLink)
             }
             val parents = entry.related.distinct().mapNotNull { target ->
                 val owner = ids[target] ?: return@mapNotNull null
+                val destination = byKey.getValue(target)
+                val contact = entry.kind == "person" && destination.kind == "person"
+                if (contact && (entry.key == target || entry.key in destination.related)) return@mapNotNull null
                 val label = if (entry.kind == "person") "People" else collections.getValue(entry.module).getValue(entry.kind)
-                reverse.getOrPut(target to entry.kind) {
+                val section = reverse.getOrPut(target to entry.kind) {
                     nodes.detail(owner, "$target/related/${entry.kind}", label, inspectDetails)
                 }
+                // Only a leaf contact can contain mirrors of other contacts.
+                // In contact chains a link avoids recursive mirror trees.
+                if (contact && destination.related.any { byKey[it]?.kind == "person" }) {
+                    nodes.detail(section, "$target/related/${entry.key}", renderer.contactLink(entry), inspectDetails)
+                    return@mapNotNull null
+                }
+                section
             }
             views.reconcile(node, entry.module, days, parents, presentation.title)
             progress(position + 1, entries.size)

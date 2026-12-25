@@ -15,6 +15,31 @@ internal fun appLink(scope: String, ref: HubEntityRef): String =
 
 internal fun homeLink(scope: String, page: String = "home") = appLink(scope, HubEntityRef("hub", "workflowy", page))
 
+/** Some V2 events have a stable key in the profile index but no exported PH
+ * permalink. Look them up in the same opt-in projection as the day view. */
+internal data class IndexedEvent(val kind: String, val key: String) {
+    val ref get() = HubEntityRef("hub", "workflowy", "$kind-$key")
+
+    fun resolve(entries: List<SyncEntry>): SyncEntry? = entries.singleOrNull {
+        it.kind == kind && syncHash(it.key) == key
+    }
+
+    companion object {
+        private val path = Regex("""(initiative|visit)-([0-9a-f]{64})""")
+
+        fun parse(ref: HubEntityRef): IndexedEvent? {
+            if (ref.moduleId != "hub" || ref.entityKind != "workflowy") return null
+            val match = path.matchEntire(ref.canonicalId) ?: return null
+            return IndexedEvent(match.groupValues[1], match.groupValues[2])
+        }
+
+        fun forEntry(entry: SyncEntry): IndexedEvent? = when (entry.kind) {
+            "initiative", "visit" -> IndexedEvent(entry.kind, syncHash(entry.key))
+            else -> null
+        }
+    }
+}
+
 internal fun hasHomeLink(note: String) = Regex(
     """<a href="personalhub://entity/v1/hub/workflowy/home\?profile=[0-9a-f]{64}">Open in PersonalHub</a>""",
 ).containsMatchIn(note)

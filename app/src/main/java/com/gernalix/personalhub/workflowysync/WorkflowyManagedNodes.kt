@@ -24,7 +24,18 @@ internal const val REMOVED = "Removed from PH"
 
 // The editor localises the text of native dates when opening them. The date attributes are authoritative.
 private val dateText = Regex("""(<time [^>]+>)[^<]*(</time>)""")
-internal fun titleHash(title: String) = syncHash(dateText.replace(title) { it.groupValues[1] + it.groupValues[2] })
+private val webAnchor = Regex("""(<a href="https?://[^"<>?#]+\?)([^"<>#]+)""")
+private val querySeparator = Regex("""&(?=[A-Za-z0-9_.~-]+=)""")
+// The editor may link a bare domain when the row is first opened. Only accept
+// the same displayed host, with no path, parameters, user info or port.
+private val autoDomain = Regex(""" · <a href="http://([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,63})">\1</a>(?=$| #)""")
+internal fun comparableTitle(title: String): String {
+    val dates = dateText.replace(title) { it.groupValues[1] + it.groupValues[2] }
+    if ("<a href=" !in dates) return dates
+    val plain = autoDomain.replace(dates) { " · " + it.groupValues[1] }
+    return webAnchor.replace(plain) { it.groupValues[1] + querySeparator.replace(it.groupValues[2], "&amp;") }
+}
+internal fun titleHash(title: String) = syncHash(comparableTitle(title))
 
 // V2 included the English display label in its digest. Rebuild that exact spelling
 // without relaxing the check on any date attribute, title text or note content.
@@ -78,7 +89,7 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
     }
 
     fun update(parent: String, node: WorkflowyProjectionNode, name: String, note: String): WorkflowyProjectionNode {
-        if (node.name == name && node.note == note) return node
+        if (node.note == note && (node.name == name || comparableTitle(node.name) == comparableTitle(name))) return node
         check(node.mirrorOrigin == null) { INVALID_INDEX }
         val siblings = children(parent)
         val position = siblings.indexOfFirst { it.id == node.id }
@@ -201,12 +212,15 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
                 continue
             }
             if (!index.recovering && !missing && !inspect) continue
-            val refs = (children(node.id).filter { it.mirrorOrigin == null }.mapNotNull { recoverRef(it.name, scope) } +
-                listOfNotNull(recoverRef(node.note, scope))).distinct()
-                .filter { it.moduleId == module.host && it.entityKind == kind }
-            check(refs.size <= 1) { MANUAL_CHANGE }
-            val ref = refs.singleOrNull() ?: continue
-            val hash = syncHash("${module.tag}/$kind/${ref.canonicalId}")
+            val refs = children(node.id).filter { it.mirrorOrigin == null }.mapNotNull { recoverRef(it.name, scope) } +
+                listOfNotNull(recoverRef(node.note, scope))
+            val keys = refs.mapNotNull { ref ->
+                if (ref.moduleId == module.host && ref.entityKind == kind) {
+                    syncHash("${module.tag}/$kind/${ref.canonicalId}")
+                } else IndexedEvent.parse(ref)?.takeIf { it.kind == kind }?.key
+            }.distinct()
+            check(keys.size <= 1) { MANUAL_CHANGE }
+            val hash = keys.singleOrNull() ?: continue
             check(index.get(hash)?.id.let { it == null || it == node.id }) { "Duplicate managed Workflowy nodes; manual reconciliation required" }
             check(known == null || known.key == hash) { INVALID_INDEX }
             recovered.add(node.id)
@@ -256,7 +270,7 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
     private val childOrder = linkedMapOf<String, MutableList<String>>()
     private val touched = hashSetOf<String>()
 
-    fun detail(parent: String, key: String, label: String, inspect: Boolean): String {
+    fun detail(parent: String, key: String, label: String, inspect: Boolean, priorLink: String? = null): String {
         val hash = syncHash("detail/$key")
         check(used.add(hash)) { INVALID_INDEX }
         val old = index.get(hash)
@@ -270,7 +284,7 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
         touched.add(parent)
         val node = find(parent, hash) ?: run {
             val matches = children(parent).filter { it.mirrorOrigin == null && index.forId(it.id) == null &&
-                titleHash(it.name) == stamp && it.note.isBlank() }
+                (titleHash(it.name) == stamp || it.name == priorLink) && it.note.isBlank() }
             check(matches.size <= 1) { MANUAL_CHANGE }
             if (matches.isNotEmpty() && (index.recovering || parent in recovered || inspect)) {
                 matches.single().also { recovered.add(it.id) }
@@ -278,7 +292,8 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
             else creates.create(parent, hash, "A", label)
         }
         val current = titleHash(node.name)
-        check(current == stamp || current == old?.titleHash || current == old?.previousTitle) { MANUAL_CHANGE }
+        check(current == stamp || current == old?.titleHash || current == old?.previousTitle ||
+            (old == null && node.name == priorLink)) { MANUAL_CHANGE }
         val saved = Record(hash, node.id, parent, state = "A", titleHash = stamp)
         if (current != stamp) {
             index.put(saved.copy(previousTitle = current))

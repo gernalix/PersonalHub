@@ -12,11 +12,13 @@ import java.util.Locale
  * note suffixes, storage keys or the destinations of live shortcuts. */
 internal object WorkflowyLabels {
     private val identifiers = Regex(
-        """(?i)(?:\b(?:uuid|id|hash|[a-z]+_id)\s*[:=]\s*)?(?:\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{24,}\b|\b(?:content|file|contact|contacts|personalhub)://\S+|\bPH_SYNC_\S+)""",
+        """(?i)(?:\b(?:uuid|id|hash|[a-z]+_id)\s*[:=]\s*)?(?:\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{24,}\b|\b[a-z][a-z0-9+.-]*://\S+|\bPH_SYNC_\S+)""",
     )
     private val structural = Regex("""(?:^|\s)#(?:ph|ph_sync|ph_(?:people|places|timer|finance|sex))\b""", RegexOption.IGNORE_CASE)
     private val reference = Regex("""(?i)\b(?:uuid|(?:[a-z]+_)*id|hash|rowid|canonical_id)\s*[:=·]\s*[\w+./=-]+""")
-    private val external = Regex("""(?i)\bhttps?://[^\s<>"']+""")
+    // Consume a whole URI before looking for another scheme inside its query.
+    // Only webHost can authorize a visible web link.
+    private val external = Regex("""(?i)\b[a-z][a-z0-9+.-]*://[^\s<>"']+""")
     private val iso = Regex("""\b\d{4}-\d{2}-\d{2}(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?\b""")
     private val json = Regex("""(?:^|·\s*)(?:\{\s*"|\[\s*[\[{"0-9])""")
     private val day = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH)

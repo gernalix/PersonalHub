@@ -266,4 +266,63 @@ class WorkflowyRecoveryTest {
             assertFalse(workflowyEntryAllowed(scopedUri("first",ref), HubDeepLinkContract.EntityTarget(ref), "first"))
         }
     }
+
+    @Test fun indexedViewsRequireAnExactScopedEventInTheActiveProjection() {
+        val visit = SyncEntry(SyncModule.PLACES, "visit", "v", "CHECK_IN", initiative.timestamp)
+        for (entry in listOf(initiative, visit)) {
+            val lookup = requireNotNull(IndexedEvent.forEntry(entry))
+            val twin = entry.copy(id = "twin")
+            val target = HubDeepLinkContract.EntityTarget(lookup.ref)
+            val uri = scopedUri("first", target.ref)
+            assertTrue(workflowyEntryAllowed(uri, target, "first"))
+            assertFalse(workflowyEntryAllowed(uri, target, "second"))
+            assertFalse(workflowyEntryAllowed(uri, target.copy(action = "edit"), "first"))
+            assertFalse(workflowyEntryAllowed(uri.buildUpon().appendQueryParameter("profile", syncHash("first")).build(), target, "first"))
+            assertEquals(lookup, IndexedEvent.parse(requireNotNull(recoverRef(appLink("first", lookup.ref), "first"))))
+            assertNull(recoverRef(appLink("first", lookup.ref), "second"))
+            assertEquals(entry, lookup.resolve(listOf(twin, person, entry)))
+            assertNull(lookup.resolve(listOf(twin, person)))
+            assertNull(lookup.resolve(listOf(entry, entry)))
+            assertNull(lookup.copy(kind = "other").resolve(listOf(entry)))
+        }
+        assertNull(IndexedEvent.forEntry(person))
+        for (path in listOf("person-" + syncHash(person.key), "initiative-invalid", "visit-" + "0".repeat(65))) {
+            val ref = HubEntityRef("hub", "workflowy", path)
+            assertFalse(workflowyEntryAllowed(scopedUri("first", ref), HubDeepLinkContract.EntityTarget(ref), "first"))
+        }
+    }
+
+    @Test fun indexedLinksUpgradeInPlaceEvenWhenTheUpdateResponseIsLost() {
+        val tree = FakeTree()
+        val visit = SyncEntry(SyncModule.PLACES, "visit", "v", "CHECK_IN", initiative.timestamp, related = listOf(place.key))
+        val rows = arrayOf(person, place, initiative, visit)
+        val ids = tree.sync(*rows)
+        val links = listOf(initiative, visit).associateWith { entry ->
+            val link = tree.children(ids.getValue(entry.key)).single { it.name == appLink("profile", entry.ref) }
+            val indexed = requireNotNull(IndexedEvent.forEntry(entry))
+            tree.update(link.id, appLink("profile", indexed.ref), "")
+            link.id
+        }
+        val all = tree.nodes.keys.toSet()
+        val before = tree.writes
+        tree.journal = MemoryJournal()
+        tree.failAction = "update"
+        assertTrue(runCatching { tree.sync(*rows) }.isFailure)
+        assertEquals(ids, tree.sync(*rows))
+        assertEquals(before + links.size, tree.writes)
+        assertEquals(all, tree.nodes.keys)
+        links.forEach { (entry, id) -> assertEquals(appLink("profile", entry.ref), tree.title(id)) }
+        tree.noChanges(*rows)
+    }
+
+    @Test fun competingIndexedLinksDoNotReassignAnExistingEvent() {
+        val tree = FakeTree()
+        val id = tree.sync(person, initiative).getValue(initiative.key)
+        val other = requireNotNull(IndexedEvent.forEntry(initiative.copy(id = "different")))
+        tree.create(id, appLink("profile", other.ref), "")
+        val before = tree.nodes.toMap()
+        tree.journal = MemoryJournal()
+        assertEquals(MANUAL_CHANGE, runCatching { tree.sync(person, initiative) }.exceptionOrNull()?.message)
+        assertEquals(before, tree.nodes)
+    }
 }

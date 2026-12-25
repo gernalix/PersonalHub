@@ -42,7 +42,8 @@ internal fun workflowyEntryAllowed(uri: Uri, target: HubDeepLinkContract.EntityT
     val ref = target.ref
     if (target.action != HubDeepLinkContract.ACTION_VIEW || uri != scopedUri(profile, ref)) return false
     if (ref.moduleId == "hub" && ref.entityKind == "workflowy") {
-        return ref == home || runCatching { LocalDate.parse(ref.canonicalId).toString() == ref.canonicalId }.getOrDefault(false)
+        return ref == home || IndexedEvent.parse(ref) != null ||
+            runCatching { LocalDate.parse(ref.canonicalId).toString() == ref.canonicalId }.getOrDefault(false)
     }
     return collections.any { (module, kinds) -> ref.moduleId == module.host && ref.entityKind in kinds }
 }
@@ -59,11 +60,13 @@ private data class EntryRow(
 
 private data class Outline(val heading: String, val detail: Boolean, val rows: List<EntryRow>)
 
-private fun loadOutline(context: Context, profile: String, ref: HubEntityRef): Outline? = DatabaseGate.accessIfOpen {
+private fun loadOutline(context: Context, profile: String, request: HubEntityRef): Outline? = DatabaseGate.accessIfOpen {
     if (profile != DatabaseProfiles.activeProfileId(context)) return@accessIfOpen null
     val zone = WorkflowyExportRuntime.zone(context)
     val entries = WorkflowyProjection.snapshot(context, LocalDate.parse(WorkflowyExportRuntime.startDate(context)), zone)
         ?: return@accessIfOpen null
+    val lookup = IndexedEvent.parse(request)
+    val ref = if (lookup == null) request else lookup.resolve(entries)?.ref ?: return@accessIfOpen null
     val byKey = entries.associateBy { it.key }
     val renderer = WorkflowyPresentation(zone, profile, byKey, emptyMap())
     val detail = ref.moduleId != "hub"

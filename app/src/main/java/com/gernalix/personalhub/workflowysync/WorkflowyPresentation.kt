@@ -74,6 +74,8 @@ internal class WorkflowyPresentation(
         .replace(">", "&gt;").replace("\"", "&quot;")
     private fun plain(value: String) = escape(WorkflowyLabels.text(value, zone).replace(Regex("[\\r\\n\\t]+"), " ").trim())
     private fun link(url: String, label: String) = "<a href=\"${escape(url)}\">${plain(label)}</a>"
+    fun contactLink(entry: SyncEntry): String =
+        link(WorkflowyLinkPolicy.deepLink(ids.getValue(entry.key)), entry.title)
     private fun parts(vararg labels: String?) = labels.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
 
     private fun interval(entry: SyncEntry): String? {
@@ -129,6 +131,9 @@ internal class WorkflowyPresentation(
                     val id = ids[target.key] ?: continue
                     add(VisiblePart("address/${target.key}", "Address · " +
                         link(WorkflowyLinkPolicy.deepLink(id), target.title), "Contact details"))
+                }
+                for (target in targets.filter { it.kind == "person" && it.key in ids }) {
+                    add(VisiblePart("contact/${target.key}", "Contact · " + contactLink(target), "Contact details"))
                 }
             }
             if (entry.kind == "transaction") {
