@@ -75,7 +75,7 @@ internal class WorkflowySyncIndex(
                 decode(payload, bucket, legacy = false)
             }
         } else {
-            if (anchor.isNotEmpty()) loadLegacy(anchor.single())
+            if (anchor.isNotEmpty()) loadLegacy(anchor.single(), roots.singleOrNull()?.id)
             if (roots.isNotEmpty()) {
                 recovery = true
                 val id = roots.single().id
@@ -107,15 +107,30 @@ internal class WorkflowySyncIndex(
         }
     }
 
-    private fun loadLegacy(anchor: WorkflowyProjectionNode) {
+    private fun loadLegacy(anchor: WorkflowyProjectionNode, homeId: String?) {
         val fields = anchor.note.removePrefix(prefix + "index").removePrefix("|").split('|')
         check(fields.size == 2 || fields.singleOrNull() == "") { INVALID }
         val registeredRoot = fields.first().takeIf(String::isNotEmpty)
         val manifest = fields.getOrNull(1).orEmpty().split(',').filter(String::isNotEmpty).toSet()
         check((registeredRoot == null || UUID.matches(registeredRoot)) && manifest.all(UUID::matches)) { INVALID }
+        val direct = tree.children(anchor.id)
+        val missing = manifest - direct.map { it.id }.toSet()
+        // A completed V2 registry can keep its final page under the preceding
+        // page. This blocks an older writer during an in-place transfer. Read
+        // only that one declared location, never search the user's outline.
+        val pages = if (missing.isEmpty()) direct else {
+            check(anchor.completed && anchor.name == NAME && registeredRoot != null && homeId == registeredRoot &&
+                fields.last() == manifest.sorted().joinToString(",") && missing.size == 1 &&
+                direct.isNotEmpty() && direct.size + 1 == manifest.size &&
+                direct.all { it.id in manifest && it.mirrorOrigin == null && it.note.startsWith(prefix + "page|") }) { INVALID }
+            val last = checkNotNull(tree.children(direct.last().id).singleOrNull()) { INVALID }
+            check(last.id == missing.single() && last.mirrorOrigin == null && last.note.startsWith(prefix + "page|") &&
+                tree.children(last.id).isEmpty()) { INVALID }
+            direct + last
+        }
         val found = mutableSetOf<String>()
         val pageKeys = mutableSetOf<String>()
-        for (page in tree.children(anchor.id)) {
+        for (page in pages) {
             if (page.mirrorOrigin != null) continue
             if (!page.note.startsWith(prefix + "page|")) {
                 check(!page.name.startsWith("Index ")) { INVALID }
@@ -125,6 +140,9 @@ internal class WorkflowySyncIndex(
             check(parts.size == 4 && parts[0].length == 1 && parts[0].single() in buckets &&
                 parts[1].toIntOrNull()?.let { it >= 0 } == true && pageKeys.add(parts[0] + ":" + parts[1]) &&
                 syncHash(parts[3]) == parts[2] && found.add(page.id)) { INVALID }
+            if (missing.isNotEmpty()) {
+                check(!page.completed && page.name == "Index ${parts[0]}-${parts[1].toInt() + 1}") { INVALID }
+            }
             decode(parts[3], parts[0].single(), legacy = true)
         }
         check(found.containsAll(manifest)) { INVALID }

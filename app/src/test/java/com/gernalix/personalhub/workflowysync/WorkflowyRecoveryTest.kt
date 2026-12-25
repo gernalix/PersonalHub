@@ -65,7 +65,7 @@ class WorkflowyRecoveryTest {
         ids["manual"] = tree.create(nested, "Manual sibling", "Keep").id
         val pages = records.groupBy { it.first() }.map { (bucket, rows) ->
             val payload = rows.joinToString(";")
-            tree.create(anchor.id, "Index $bucket", prefix + "page|$bucket|0|${syncHash(payload)}|$payload").id
+            tree.create(anchor.id, "Index $bucket-1", prefix + "page|$bucket|0|${syncHash(payload)}|$payload").id
         }
         tree.update(anchor.id, anchor.name, prefix + "index|$root|${pages.joinToString(",")}")
         ids["anchor"] = anchor.id
@@ -126,6 +126,42 @@ class WorkflowyRecoveryTest {
         assertEquals(writes, tree.writes)
         assertEquals(old["location"], tree.timeline(date).single().id)
         tree.noChanges(person, event)
+    }
+
+    @Test fun completedV2TransferReopensOnlyItsDeclaredPageWithoutReactivatingOldWriters() {
+        for (case in listOf("valid", "absent", "open", "unbound", "foreign", "changed", "extra", "renamed")) {
+            val tree = FakeTree()
+            val old = seedV2(tree)
+            tree.move(old.getValue("manual"), "unrelated", 0)
+            val before = tree.sync(person, event)
+            val anchor = old.getValue("anchor")
+            val pages = tree.children(anchor)
+            val tail = pages.last()
+            val parent = pages[pages.lastIndex - 1].id
+            if (case != "open") tree.complete(anchor)
+            tree.move(tail.id, if (case == "absent") "unrelated" else parent, 0)
+            when (case) {
+                "unbound" -> tree.update(old.getValue("root"), "PersonalHub", homeLink("other"))
+                "foreign" -> tree.update(tail.id, tail.name, tail.note.replace(syncHash("profile"), syncHash("other")))
+                "changed" -> tree.update(tail.id, tail.name, tail.note + "changed")
+                "extra" -> tree.create(parent, "My own note", "")
+                "renamed" -> tree.update(tail.id, "My own page", tail.note)
+            }
+            val writes = tree.writes
+            val snapshot = tree.nodes.toMap()
+            tree.journal = MemoryJournal()
+            if (case == "valid") {
+                assertEquals(before, tree.sync(person, event))
+                assertEquals(old["location"], tree.timeline(date).single().id)
+                tree.noChanges(person, event)
+            } else {
+                assertEquals(case, INVALID_INDEX, runCatching { tree.sync(person, event) }.exceptionOrNull()?.message)
+                assertTrue(case, tree.journal.rows.isEmpty())
+            }
+            assertEquals(case, snapshot, tree.nodes)
+            assertEquals(case, writes, tree.writes)
+            assertEquals(case, pages.dropLast(1), tree.children(anchor))
+        }
     }
 
     @Test fun databaseLossImmediatelyAfterCreatingAnOriginalKeepsItsId() {
