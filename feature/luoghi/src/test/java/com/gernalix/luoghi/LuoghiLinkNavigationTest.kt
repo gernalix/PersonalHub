@@ -62,6 +62,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -78,6 +79,8 @@ class LuoghiLinkNavigationTest {
     private val place = PlaceEntity(uuid = "fixture-place", nickname = "Fixture place")
     private val otherPlace = PlaceEntity(uuid = "fixture-other-place", nickname = "Other fixture place")
 
+    private var viewModelJob: Job? = null
+
     @Before fun seedPlace() = runBlocking {
         resetDatabase()
         HubContextRuntime.initialize(context, emptyList())
@@ -89,6 +92,14 @@ class LuoghiLinkNavigationTest {
     }
 
     @After fun resetDatabase() {
+        // Closing the activity cancels its Room collectors. The last write can finish
+        // before those collectors release SQLite, even if the UI is already idle.
+        viewModelJob?.let { job ->
+            compose.waitUntil(5_000) {
+                if (!job.isCompleted) shadowOf(Looper.getMainLooper()).idle()
+                job.isCompleted
+            }
+        }
         DatabaseStartupGate.onApplicationStartupChecked(context, ready = false)
         PersonalHubDatabase.closeInstance()
         context.deleteDatabase(PersonalHubDatabase.DB_NAME)
@@ -98,7 +109,6 @@ class LuoghiLinkNavigationTest {
         val view = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
             .setData(Uri.parse("personalhub://module/places?placeId=${place.uuid}"))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        lateinit var viewModelJob: Job
         ActivityScenario.launch<MainActivity>(view).use { activity ->
             val detail = "hub-detail-places/place/${place.uuid}"
             compose.waitUntil(5_000) {
@@ -108,7 +118,7 @@ class LuoghiLinkNavigationTest {
 
             val edit = Intent(view).putExtra(HubDeepLinkContract.EXTRA_ACTION, HubDeepLinkContract.ACTION_EDIT)
             activity.onActivity {
-                viewModelJob = ViewModelProvider(it)[LuoghiHomeViewModel::class.java].viewModelScope.coroutineContext.job
+                trackViewModel(it)
                 instrumentation.callActivityOnNewIntent(it, edit)
             }
             compose.waitUntil(5_000) {
@@ -122,15 +132,10 @@ class LuoghiLinkNavigationTest {
                     compose.onAllNodes(hasTestTag("place-editor")).fetchSemanticsNodes().isEmpty()
             }
         }
-        // Activity destruction cancels the Room collectors. Let their work finish before @After closes SQLite.
-        compose.waitUntil(5_000) {
-            if (!viewModelJob.isCompleted) shadowOf(Looper.getMainLooper()).idle()
-            viewModelJob.isCompleted
-        }
     }
 
     @Test fun aCompletedSavePreservesTheNewerEditorAndItsDraft() {
-        Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().usePlaces { activity ->
             waitForEditor(place.nickname)
             val firstName = "Saved first fixture"
             compose.onNode(textField(place.nickname)).performTextReplacement(firstName)
@@ -171,7 +176,7 @@ class LuoghiLinkNavigationTest {
             repository.setPlaceTags(place.uuid, listOf(original))
         }
         val intent = editIntent(place)
-        Robolectric.buildActivity(MainActivity::class.java, intent).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java, intent).setup().usePlaces { activity ->
             waitForEditor(original)
             val assigned = runBlocking {
                 repository.setPlaceTags(place.uuid, listOf(original, added))
@@ -216,7 +221,7 @@ class LuoghiLinkNavigationTest {
             BEGIN SELECT RAISE(ABORT, 'Fixture save rejected'); END
             """.trimIndent(),
         )
-        Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().usePlaces { activity ->
             waitForEditor(place.nickname)
             val updated = "Retry fixture place"
             compose.onNode(textField(place.nickname)).performTextReplacement(updated)
@@ -250,7 +255,7 @@ class LuoghiLinkNavigationTest {
     }
 
     @Test fun savingAnOptedInPlaceLaunchesSinceWhenForTheSavedRecord() {
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces { activity ->
             val newPlace = context.getString(R.string.new_place)
             compose.waitUntil(5_000) {
                 compose.onAllNodes(hasContentDescription(newPlace)).fetchSemanticsNodes().isNotEmpty()
@@ -286,7 +291,7 @@ class LuoghiLinkNavigationTest {
                 out.toByteArray()
             } finally { image.recycle() }
         }
-        Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java, editIntent(place)).setup().usePlaces { activity ->
             waitForEditor(place.nickname)
             val photoAdd = context.getString(R.string.place_photo_add)
             val shadow = shadowOf(activity.get())
@@ -319,7 +324,7 @@ class LuoghiLinkNavigationTest {
 
     @Suppress("DEPRECATION")
     @Test fun aPermissionDenialFromThePreviousEditorDoesNotReachTheNewDraft() {
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces { activity ->
             val newPlace = context.getString(R.string.new_place)
             compose.waitUntil(5_000) {
                 compose.onAllNodes(hasContentDescription(newPlace)).fetchSemanticsNodes().isNotEmpty()
@@ -355,7 +360,7 @@ class LuoghiLinkNavigationTest {
     }
 
     @Test fun twoCheckInTapsBeforeTheFirstWriteStartOnlyOneAttempt() {
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces { activity ->
             waitForText(context.getString(R.string.checkin_not_checked_in))
             val vm = compose.runOnIdle { ViewModelProvider(activity.get())[LuoghiHomeViewModel::class.java] }
             compose.waitUntil(5_000) { vm.state.value.dataLoaded }
@@ -386,7 +391,7 @@ class LuoghiLinkNavigationTest {
     }
 
     @Test fun grantingCheckInPermissionDoesNotCheckOutAVisitOpenedMeanwhile() {
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces { activity ->
             waitForText(context.getString(R.string.checkin_not_checked_in))
             val vm = compose.runOnIdle { ViewModelProvider(activity.get())[LuoghiHomeViewModel::class.java] }
             compose.waitUntil(5_000) { vm.state.value.dataLoaded }
@@ -415,7 +420,7 @@ class LuoghiLinkNavigationTest {
     fun activeVisitPrecedesSearchAndOpensHistoryEvenWhenFilteredOut() {
         val start = System.currentTimeMillis() - 600_000L
         runBlocking { PlaceRepository(context).recordManualCheckIn(place.uuid, start) }
-        Robolectric.buildActivity(MainActivity::class.java).setup().use {
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces {
             val since = context.getString(R.string.checkin_since_format, HubTimeFormat.time(start))
             waitForText(since)
             val summary = compose.onNode(hasText(since) and hasText(place.nickname))
@@ -462,7 +467,7 @@ class LuoghiLinkNavigationTest {
             BEGIN SELECT RAISE(ABORT, 'Fixture checkout rejected'); END
             """.trimIndent(),
         )
-        Robolectric.buildActivity(MainActivity::class.java).setup().use {
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces {
             val button = compose.onNodeWithTag(CHECKIN_BUTTON_TAG)
             val checkout = context.getString(R.string.checkout_button)
             waitForText(checkout)
@@ -485,7 +490,7 @@ class LuoghiLinkNavigationTest {
 
     @Test fun aConflictingNewPlaceDraftCanBeSavedWithoutCheckingIn() {
         val location = LocationSample(55.67, 12.56, 4.0)
-        activityWithVisitLocation(location).use { activity ->
+        activityWithVisitLocation(location).usePlaces { activity ->
             startCheckIn(activity.get())
             val name = "Draft from unmatched location"
             val nickname = context.getString(R.string.nickname)
@@ -525,7 +530,7 @@ class LuoghiLinkNavigationTest {
             dao.upsertPlace(place.copy(lat = location.latitude, lon = location.longitude))
             dao.upsertPlace(otherPlace.copy(lat = location.latitude, lon = location.longitude))
         }
-        activityWithVisitLocation(location).use { activity ->
+        activityWithVisitLocation(location).usePlaces { activity ->
             startCheckIn(activity.get())
             waitForText(context.getString(R.string.checkin_choose_place))
             val repository = PlaceRepository(context)
@@ -573,7 +578,7 @@ class LuoghiLinkNavigationTest {
             PlaceRepository(context).recordManualCheckIn(place.uuid, now - 5_000)
         }
 
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { activity ->
+        Robolectric.buildActivity(MainActivity::class.java).setup().usePlaces { activity ->
             waitForText(context.getString(R.string.checkout_button))
             val vm = compose.runOnIdle { ViewModelProvider(activity.get())[LuoghiHomeViewModel::class.java] }
             assertEquals(place.uuid, vm.state.value.checkIn.activeVisit?.placeUuid)
@@ -583,6 +588,17 @@ class LuoghiLinkNavigationTest {
             waitForText(context.getString(R.string.checkin_not_checked_in))
             assertEquals(listOf(place.uuid, place.uuid), runBlocking { dao.listEvents().map { it.placeId } })
             assertEquals(otherPlace.uuid, runBlocking { HubContextRuntime.temporalFacts().single().placeId })
+        }
+    }
+
+    private fun trackViewModel(activity: MainActivity) {
+        viewModelJob = ViewModelProvider(activity)[LuoghiHomeViewModel::class.java].viewModelScope.coroutineContext.job
+    }
+
+    private fun ActivityController<MainActivity>.usePlaces(block: (ActivityController<MainActivity>) -> Unit) {
+        use { activity ->
+            compose.runOnIdle { trackViewModel(activity.get()) }
+            block(activity)
         }
     }
 

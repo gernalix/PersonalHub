@@ -22,12 +22,13 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -35,7 +36,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ConversationsScreenTest {
-    @get:Rule val compose = createComposeRule()
+    private val compose = createComposeRule()
+
+    // Dispose the screen and its query effects before closing their archive.
+    @get:Rule val screen = RuleChain.outerRule(object : ExternalResource() {
+        override fun after() = closeArchive()
+    }).around(compose)
+
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val error: String get() = context.getString(R.string.archive_error)
     private lateinit var archive: ArchiveStore
@@ -55,7 +62,7 @@ class ConversationsScreenTest {
         archive.normalizePending()
     }
 
-    @After fun closeArchive() {
+    private fun closeArchive() {
         val singleton = ArchiveStore::class.java.getDeclaredField("instance").apply { isAccessible = true }
         (singleton.get(null) as? ArchiveStore)?.close()
         singleton.set(null, null)
@@ -155,6 +162,8 @@ class ConversationsScreenTest {
         openWithInitialSearch()
         setFilter(R.string.date_from, "invalid")
         waitForText(error)
+        // The restored result must come from the corrected filter, not the initial page.
+        compose.onNodeWithText("initial result").assertDoesNotExist()
         setFilter(R.string.date_from, "2026-11-18")
         // A new date creates fresh page state before the asynchronous query returns.
         waitForText("initial result")
