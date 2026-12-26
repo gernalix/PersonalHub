@@ -39,12 +39,30 @@ for product in "${products[@]}"; do
     fi
     sleep 0.5
   done
-  [[ "$ready" == true ]]
+  if [[ "$ready" != true ]]; then
+    echo "$package did not initialize its private storage" >&2
+    exit 1
+  fi
   label=$(sed -n 's/^name=//p' "$product/product.properties")
-  adb exec-out uiautomator dump /dev/tty > "$RUNNER_TEMP/current-ui.xml"
-  grep -Fq "package=\"$package\"" "$RUNNER_TEMP/current-ui.xml"
-  grep -Fq "text=\"$label\"" "$RUNNER_TEMP/current-ui.xml"
-  grep -Fq "Data setup guide" "$RUNNER_TEMP/current-ui.xml"
+  # Catalog creation can finish while Compose still shows its loading state.
+  # Wait for the correct product and the guide in the same accessibility tree.
+  visible=false
+  for attempt in {1..8}; do
+    if adb exec-out uiautomator dump /dev/tty > "$RUNNER_TEMP/current-ui.xml" &&
+        grep -Fq "package=\"$package\"" "$RUNNER_TEMP/current-ui.xml" &&
+        grep -Fq "text=\"$label\"" "$RUNNER_TEMP/current-ui.xml" &&
+        grep -Fq "Data setup guide" "$RUNNER_TEMP/current-ui.xml"; then
+      visible=true
+      break
+    fi
+    echo "Waiting for $label settings ($attempt)"
+    sleep 0.5
+  done
+  if [[ "$visible" != true ]]; then
+    echo "Settings failed to appear for $package" >&2
+    grep -oE 'Opening settings|could not be opened safely|Try again|Data setup guide' "$RUNNER_TEMP/current-ui.xml" || true
+    exit 1
+  fi
   adb exec-out screencap -p > "$review/${product##*/}-01-settings.png"
   adb shell am force-stop "$package"
   echo "$package opened its own profile catalog"

@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'explorer/**'
+      - 'tools/app_review/**'
       - 'core/database/schemas/**'
       - 'docs/DATABASE_RELATIONS.json'
       - '.github/ci/explorer-py312.txt'
@@ -47,3 +48,7 @@ jobs:
           if not result.wasSuccessful() or not result.testsRun or result.skipped:
               raise SystemExit("Explorer requires a complete run including the offline browser test")
           PY
+      - name: Review proposed screens offline in Chrome with synthetic examples
+        run: |
+          export PYTHONPATH="$RUNNER_TEMP/explorer-deps:$GITHUB_WORKSPACE"
+          /usr/bin/python3 -s -B tools/app_review/test_preview.py
