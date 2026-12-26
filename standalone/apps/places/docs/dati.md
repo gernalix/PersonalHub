@@ -16,4 +16,4 @@ Conservare un indirizzo locale quando serve. Escludere collegamenti esterni e ri
 
 ## Prova di accettazione con dati sintetici
 
-Creare due luoghi con aree sovrapposte, registrare una visita e rinominare un alias. Dopo il ripristino verificare conteggi e coordinate. L’inserimento manuale deve funzionare anche con geolocalizzazione negata.
+Creare due luoghi con aree sovrapposte, registrare una visita e rinominare un alias. Aggiungere una visita passata con arrivo e uscita in millisecondi Unix. Dopo il ripristino verificare conteggi, coordinate e istanti. L’inserimento manuale deve funzionare anche con geolocalizzazione negata.

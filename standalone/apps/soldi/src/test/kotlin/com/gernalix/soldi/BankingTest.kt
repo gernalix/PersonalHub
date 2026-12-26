@@ -134,6 +134,38 @@ class BankingTest {
         }
     }
 
+    @Test fun invalidOrExpiredRateLimitHintsFallBackToAFullDay() {
+        for (retry in listOf("0", "Sun, 20 Dec 2026 07:00:00 GMT", "invalid")) {
+            assertEquals(BankResult.LIMITED, assertThrows(BankFailure::class.java) {
+                pull(blockAt = 1, code = 429, retry = retry)
+            }.result)
+            assertEquals(1, paths.size)
+            assertEquals(now + DAY_MS, holds.maxOrNull())
+        }
+        val payload = index.replace("\"last_error\":null", "\"last_error\":\"rate_limited\"")
+            .replace("T14:00:00Z", "T06:00:00Z")
+        assertEquals(BankResult.LIMITED, assertThrows(BankFailure::class.java) { pull(listOf(payload)) }.result)
+        assertEquals(now + DAY_MS, holds.maxOrNull())
+        assertEquals(1, paths.size)
+    }
+
+    @Test fun laterAccountCanExtendButCannotShortenTheHoldEvenWhenItFails() {
+        val pages = replies().also {
+            it[4] = it[4].replace("2026-12-20T14:00", "2026-12-22T14:00")
+            it[6] = it[6].replace("DBIT", "CRDT")
+        }
+        var quota = checkNotNull(BankQuota().reserve(now))
+        val reader = BankPull({ now }, {
+            paths += it.path
+            BankResponse(200, pages[paths.lastIndex], serverDateMs = now)
+        }, { quota = quota.defer(it) })
+        assertThrows(IllegalArgumentException::class.java) { reader.all() }
+        val end = now + DAY_MS * 2 + SIX_HOURS_MS
+        assertEquals(end, quota.eligibleMs)
+        assertNull(quota.reserve(end - 1))
+        assertNotNull(quota.reserve(end))
+    }
+
     @Test fun allowedRoutesAndInputOnly() {
         for (id in listOf("", "abc?", "//host", "..", "a#b", "u%2F")) {
             assertThrows(IllegalArgumentException::class.java) { BankQuery.Balances(id) }

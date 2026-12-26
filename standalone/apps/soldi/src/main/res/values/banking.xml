@@ -6,7 +6,7 @@
     <string name="bank_help">Connect with a read-only credential for this profile. Soldi can read balances and movements. It cannot initiate payments.</string>
     <string name="bank_unavailable_build">This build has no configured bank service. Saved copies are available offline.</string>
     <string name="bank_host">Service · %1$s</string>
-    <string name="bank_warning">Use only a dedicated read-only credential for the displayed service. It stays on this device. Downloaded financial data is part of this profile and its exports.</string>
+    <string name="bank_warning">Use only a dedicated read-only credential for the displayed service. Never enter your bank password or PIN. It stays on this device. Downloaded financial data is part of this profile and its exports.</string>
     <string name="bank_token">Read-only credential</string>
     <string name="bank_token_error">Enter the mobile service credential, without spaces.</string>
     <string name="bank_connect">Connect</string>
@@ -41,7 +41,8 @@
     <string name="bank_pending">Pending</string>
     <string name="bank_other">Other</string>
     <string name="bank_count">Linked accounts · %1$d</string>
-    <string name="bank_last_digits">%1$s · …%2$s</string>
+    <string name="bank_numbered">%1$s · Account %2$d</string>
+    <string name="bank_no_balance">No balance provided for this account.</string>
     <string name="bank_movements">Bank movements</string>
     <string name="bank_search">Description, bank, currency or amount</string>
     <string name="bank_all">All</string>

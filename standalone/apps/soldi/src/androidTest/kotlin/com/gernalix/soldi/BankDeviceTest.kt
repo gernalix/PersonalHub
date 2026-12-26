@@ -17,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.gernalix.common.settings.ProductTheme
 import com.gernalix.common.settings.SettingsActivity
 import com.gernalix.common.settings.SettingsApplication
 import com.gernalix.common.storage.EpochMillis
@@ -184,6 +185,42 @@ class BankDeviceTest {
         assertTrue(profiles.bankOverview(profile, BankFilter()).movements.isEmpty())
     }
 
+    @Test fun unchangedStaleOrEmptyReadsNeverReplaceSavedFinancialData() {
+        val banks = controller()
+        banks.connect(scope, token)
+        banks.automatic(scope, true)
+        assertEquals(BankResult.SAVED, banks.pull(true))
+        val original = profiles.revision()
+        val previous = banks.state(profile, scope, BankFilter()).data
+        val initial = EpochMillis.instant(time - 500L).toString()
+        time += SIX_HOURS_MS
+        hook = { query ->
+            val same = sample(query)
+            same.copy(json = same.json.replace(EpochMillis.instant(time - 500L).toString(), initial))
+        }
+        assertEquals(BankResult.UNCHANGED, banks.pull(false, scope))
+        assertEquals(original, profiles.revision())
+        time += SIX_HOURS_MS
+        hook = { query ->
+            val stale = sample(query)
+            stale.copy(json = stale.json.replace(EpochMillis.instant(time - 500L).toString(),
+                EpochMillis.instant(time - DAY_MS).toString()))
+        }
+        assertEquals(BankResult.INCOMPLETE, banks.pull(true))
+        time += SIX_HOURS_MS
+        hook = { query ->
+            assertEquals(BankQuery.Accounts, query)
+            val stamp = EpochMillis.instant(time - 500L)
+            BankResponse(200, """{"cache":{"fetched_at":"$stamp","stale":false,"complete":true},"accounts":[]}""")
+        }
+        assertEquals(BankResult.INCOMPLETE, banks.pull(true))
+        assertEquals(BankResult.WAIT, controller().pull(false, scope))
+        assertEquals(16, count)
+        assertEquals(original, profiles.revision())
+        assertEquals(previous, banks.state(profile, scope, BankFilter()).data)
+        assertEquals(4, access().quota().attemptsMs.size)
+    }
+
     @Test fun uniqueAndroidWorkAndCancellation() {
         val tasks = WorkSchedule(app)
         val manager = WorkManager.getInstance(app)
@@ -218,7 +255,7 @@ class BankDeviceTest {
         time = EpochMillis.now()
         ui.activityRule.scenario.onActivity { activity ->
             activity.setContent {
-                MaterialTheme {
+                ProductTheme {
                     androidx.compose.material3.Surface {
                         Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -261,6 +298,7 @@ class BankDeviceTest {
         banks.disconnect(scope)
         show("Home banking").performClick()
         show("1234.56 EUR")
+        ui.onAllNodesWithText("ankB", substring = true).assertCountEquals(0)
         capture("18-balances")
         show("Paper shop")
         show("Metro pass")

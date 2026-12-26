@@ -381,7 +381,8 @@ class Review:
 
         more("wordpulse", "wordsBySession")
         a("practice")
-        f({"words": "small sample"})
+        f({"words": "small sample"}, "corrections")
+        a("tab:3", "home")
         a("tab:4")
         a("extra:wordsBySession")
         f({"goal": "small sample", "words": "small sample"})
@@ -635,6 +636,14 @@ def review_gallery(browser, width, dark=False):
     fitting()
     page.screenshot(path=OUT / ("soldi-10-mobile.png" if width < 400 else "soldi-09-studio.png"),
                     animations="disabled")
+    page.locator('[data-visit="scontrini"]').click()
+    assert "Receipt photos" == page.locator(".nv-bar h1").inner_text()
+    fitting()
+    page.locator('[data-section="audit"]').click()
+    page.locator('[data-open="places"]').click()
+    page.locator('[data-visit="visite"]').click()
+    assert "Add a past visit" == page.locator(".nv-bar h1").inner_text()
+    fitting()
     page.close()
     print(f"Review gallery passed at {width}px", flush=True)
 

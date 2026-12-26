@@ -46,7 +46,8 @@ object SoldiSettings : ProductSettings {
         DisposableEffect(view) {
             val window = (view.context as? Activity)?.window
             val flag = WindowManager.LayoutParams.FLAG_SECURE
-            val secure = window != null && window.attributes.flags and flag == 0 && BuildConfig.BANK_SERVICE.isNotEmpty()
+            val secure = window != null && window.attributes.flags and flag == 0 &&
+                (!BuildConfig.DEBUG || BuildConfig.BANK_SERVICE.isNotEmpty())
             if (secure) window.addFlags(flag)
             onDispose { if (secure) window.clearFlags(flag) }
         }
@@ -173,12 +174,20 @@ private fun SavedReading(data: BankOverview, filter: BankFilter, update: (BankFi
         EpochMillis.display(checkNotNull(data.pulledAtMs))))
     Text(stringResource(R.string.bank_count, data.accounts.size), style = MaterialTheme.typography.titleMedium)
     Detail(stringResource(R.string.bank_separate))
-    val byId = remember(data.accounts) { data.accounts.associateBy { it.id } }
+    // Provider keys are opaque. They must never be shown as if they were the last digits of an IBAN.
+    val accountLabels = linkedMapOf<String, String>()
+    val counts = remember(data.accounts) { data.accounts.groupingBy { it.bank }.eachCount() }
+    val positions = mutableMapOf<String, Int>()
     val balances = remember(data.balances) { data.balances.groupBy { it.account } }
     data.accounts.forEach { account ->
+        val number = (positions[account.bank] ?: 0) + 1
+        positions[account.bank] = number
+        val title = if (counts.getValue(account.bank) > 1)
+            stringResource(R.string.bank_numbered, account.bank, number) else account.bank
+        accountLabels[account.id] = title
         Panel(highlight = account.id == filter.account) {
-            Text(stringResource(R.string.bank_last_digits, account.bank, account.id.takeLast(4)),
-                style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (balances[account.id].isNullOrEmpty()) Detail(stringResource(R.string.bank_no_balance))
             balances[account.id].orEmpty().forEach { balance ->
                 val kind = when (balance.kind) {
                     "ITAV" -> R.string.bank_available
@@ -194,6 +203,10 @@ private fun SavedReading(data: BankOverview, filter: BankFilter, update: (BankFi
         }
     }
     Heading(R.string.bank_movements)
+    if (filter.account != null) {
+        accountLabels[filter.account]?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+        Action(R.string.bank_all_accounts) { update(filter.copy(account = null, offset = 0)) }
+    }
     var query by remember { mutableStateOf(filter.query) }
     val focus = LocalFocusManager.current
     fun search() {
@@ -218,7 +231,7 @@ private fun SavedReading(data: BankOverview, filter: BankFilter, update: (BankFi
             if (index > 0) HorizontalDivider()
             Text(movement.description ?: stringResource(R.string.bank_untitled), style = MaterialTheme.typography.titleMedium)
             Text(movement.amount.toPlainString() + " " + movement.currency)
-            Detail(listOfNotNull(byId[movement.account]?.bank, movement.day?.toString(), statusLabel(movement.status)).joinToString(" · "))
+            Detail(listOfNotNull(accountLabels[movement.account], movement.day?.toString(), statusLabel(movement.status)).joinToString(" · "))
         }
     }
     if (data.more) Action(R.string.bank_next) { update(filter.copy(offset = filter.offset + BANK_PAGE_SIZE)) }

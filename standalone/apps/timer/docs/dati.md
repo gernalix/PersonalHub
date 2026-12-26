@@ -12,8 +12,8 @@ Le voci seguenti identificano le fonti da esaminare durante la migrazione. Lo sc
 
 ## Isolamento
 
-Ricostruire gli allarmi e i widget dal profilo attivo. Gli identificativi di elementi estranei vanno eliminati anche dalle azioni annullabili. Verificare la titolarità di audit_events e integrity_stats sulle scritture effettive prima di importarli.
+Ricostruire i widget dal profilo attivo. Periodi e avvisi restano fuori dal prodotto. Conservare separatamente i relativi dati storici nella copia di recupero. Gli identificativi di elementi estranei vanno eliminati anche dalle azioni annullabili. Verificare la titolarità di audit_events e integrity_stats sulle scritture effettive prima di importarli.
 
 ## Prova di accettazione con dati sintetici
 
-Provare una sessione chiusa, una attiva e una catena con scadenza. Confrontare tempi e ordine dopo il ripristino. Cambiare profilo e verificare che un allarme del precedente non esegua azioni su quello nuovo.
+Provare una sessione chiusa, una attiva e una catena con scadenza. Confrontare tempi e ordine dopo il ripristino. Cambiare profilo e verificare che un’azione del widget associata al precedente non scriva su quello nuovo.

@@ -528,7 +528,7 @@ const style={dense:false,radius:21,labels:true};
 function initial(key){
  const items=copy(apps[key].sample);
  if(key==="sesso")items.forEach((r,i)=>{const a=Date.parse(r[0]+"T19:30:17.243Z");r.push(a,a+1800000,null,{})});
- return {tab:0,sel:0,items,profiles:["Personal"],profile:0,history:[],settings:{encrypt:true,overlap:true},session:[],filter:0,checks:{},elapsed:1092,since:0,focus:"Design review",stopped:false,marked:false,quick:[["Coffee",2],["Stretch",4],["Water",3]],chains:[["Deep focus","Focus · 25 min","Break · 5 min"],["Morning reset","Walk · 15 min","Read · 10 min"]],days:0,stats:[23,37,42,19,32,55,18],attempts:[289,263,302,271],sentence:"The morning light settles on the rooftops.",typed:"",locked:true,draft:null,budget:1600,recurring:[["Rent","€790.00 · Monthly",true],["Music","€9.90 · Monthly",true],["Transit pass","€38.00 · Monthly",false]],aliases:[],visited:[],collected:[],savedMoment:"",traces:[],account:0};
+ return {tab:0,sel:0,items,profiles:["Personal"],profile:0,history:[],settings:{encrypt:true,overlap:true},session:[],filter:0,checks:{},elapsed:1092,since:0,focus:"Design review",stopped:false,marked:false,quick:[["Coffee",2],["Stretch",4],["Water",3]],chains:[["Deep focus","Focus · 25 min","Break · 5 min"],["Morning reset","Walk · 15 min","Read · 10 min"]],days:0,stats:[23,37,42,19,32,55,18],attempts:[289,263,302,271],sentence:"The morning light settles on the rooftops.",typed:"",locked:true,draft:null,budget:1600,recurring:[["Rent","€790.00 · Monthly",true],["Music","€9.90 · Monthly",true],["Transit pass","€38.00 · Monthly",false]],aliases:[],collected:[],savedMoment:"",traces:[],account:0};
 }
 function mark(k){return '<span class="nv-mark" style="--mark:'+apps[k].tone+'">'+ico(k,20)+'</span>'}
 function bind(k){
@@ -760,7 +760,7 @@ function streetMap(selected){
 const placeRow=(r,i)=>row("item:"+i,stamp(["home","sun","book","coffee"][i]||"places"),r[0],r[1]);
 function placesContent(){
  if(data.tab===1)return searchbox("Search places")+line("Saved places",link("new","Add place"))+listRows(placeRow)+emptySearch();
- if(data.tab===2)return line("Visit history",link("extra:visitLog","Add past visit"))+group(records.map((r,i)=>[r,i]).filter(([r])=>Number.isFinite(r[3])).sort(([a],[b])=>b[3]-a[3]).map(([r,i])=>row("item:"+i,stamp("places"),r[0],instantText(r[3]))).join("")||empty("Check in to record your first visit."))+line("Earlier check-ins")+(data.visited.length?group(data.visited.map(([n,t])=>titlePair(n,instantText(t))).join("")):empty("Your next visit will be added to this timeline.","history"));
+ if(data.tab===2)return visitHistory();
  const i=Math.min(data.sel,Math.max(0,records.length-1)),r=records[i];
  if(!r)return empty("Save a place to start your map.","map")+action("new","Save a place","plus");
  return streetMap(i)+panel('<div class="spread">'+stamp("places")+'<div class="grow"><strong>'+safe(r[0])+'</strong><small>'+safe(r[1])+'</small></div>'+pill(r[2])+'</div>'+options(action("visit:"+i,"Check in","checkring"),action("item:"+i,"Details","list","")))+line("Saved nearby",link("new","Add place"))+listRows(placeRow,(_,n)=>n!==i&&n<4,"No other saved places nearby.");
@@ -862,7 +862,7 @@ function details(r){
  case "people":
   html=panel('<div class="spread">'+avatar(r[0],chosen)+'<div class="grow"><h2>'+safe(r[0])+'</h2><small>'+safe(r[1])+'</small></div>'+iconBtn("favorite",r[5]?"checkring":"star",r[5]?"Remove from favorites":"Add to favorites")+'</div>'+desc(r[5]?"In your favorites":"Saved in this address book"),"focus")+line("Contact details")+group(titlePair("Phone",r[3]||"Not set")+titlePair("Email",r[2]||"Not set")+(r[6]?titlePair(r[6],r[7]||"Not set"):""))+line("Notes and events")+panel(desc(r[4]||"No notes yet.")+action("occasion","Add an event","calendar",""));break;
  case "places":
-  html=card(r[1],titlePair("Category",r[2])+action("visit:"+chosen,"Check in","checkring"))+group(titlePair("Last visit",r[3]?instantText(r[3]):"No visits")+titlePair("Radius",r[4]+" m")+titlePair("Alias",r[5]||"None")+toggle("geofence","Automatic check-ins","Location permission is needed on Android.",!!r[6]))+action("mapPlace","Show on map","map","");break;
+  html=card(r[1],titlePair("Category",r[2])+action("visit:"+chosen,"Check in","checkring"))+group(titlePair("Last visit",latestVisit(r)?instantText(latestVisit(r)):"No visits")+titlePair("Radius",r[4]+" m")+titlePair("Alias",r[5]||"None")+toggle("geofence","Automatic check-ins","Location permission is needed on Android.",!!r[6]))+action("mapPlace","Show on map","map","");break;
  case "shipments":{
   const path=r[3]==="Ready for pickup"?[...stages.slice(0,2),"Ready for pickup","Delivered"]:stages, n=path.indexOf(r[3]);
   html=card(r[1],'<div class="spread">'+pill(r[3])+parcelDrawing()+'</div>')+group(titlePair("Tracking code",r[2])+titlePair(r[3]==="Delivered"?"Received":"Expected",instantText(r[4]))+titlePair("Destination",r[5])+titlePair("Order",r[6]||"Unassigned")+(r[7]&&r[3]!=="Delivered"?titlePair("Reminder",instantText(r[7])):""))+line("Tracking")+panel('<div>'+path.map((t,i)=>'<div class="shipment-lines"><span class="pinpoint '+(i<=n?"done":"")+'">'+(i<=n?ico("check",13):i+1)+'</span><span class="grow"><strong>'+t+'</strong></span></div>').join("")+'</div>'+(n===3?action("reopen","Back to in transit","back",""):action("advance",n===2?"Mark as delivered":"Mark as "+path[n+1].toLowerCase(),"checkring"))+desc("Update the status manually on this device.")); break;
@@ -1143,7 +1143,7 @@ function storeRecord(formEl,p){
   r=[p.name,p.group,p.email,p.phone,p.notes,!!old[5],p.custom,p.detail];break;
  case "places":
   if(!p.address)return blocked(formEl,"Enter an address or coordinates.");
-  r=[p.name,p.address,p.category,old[3]??null,p.radius,p.alias,!!old[6]];data.sel=n;break;
+  r=[p.name,p.address,p.category,old[3]??null,p.radius,p.alias,!!old[6],old[7]||[]];data.sel=n;break;
  case "shipments":
   if(!p.code||!p.carrier)return blocked(formEl,"Enter a tracking code and carrier.");
   if(records.some((t,i)=>t[1]===p.carrier&&t[2]===p.code&&(!editing||i!==n)))return blocked(formEl,"This tracking code is already saved.");
@@ -1261,9 +1261,9 @@ function quickEvent(n){
  });
 }
 function checkIn(i){
- const item=records[i],previous=item[3];if(previous)data.visited.unshift([item[0],previous]);
+ const item=records[i],previous=item[3];if(previous)(item[7]??=[]).push([previous,null]);
  item[3]=now();changed("Visit recorded");render(false);notify("Checked in.",()=>{
-  item[3]=previous;if(previous)data.visited.shift();changed("Check-in undone");
+  item[3]=previous;if(previous)item[7].pop();changed("Check-in undone");
  });
 }
 const quantityText=v=>String(Math.round(v*1000)/1000);
@@ -1316,7 +1316,7 @@ function actionHandler(input){
  case "accept":{const command=queued?.accept;queued=null;back();command?.();return}
  case "settings":navigateTo("settings");return;
  case "tab":navigateTab(n);return;
- case "extra":go("extra",0,arg);return;
+ case "extra":if(id==="places"&&arg==="visitLog"&&data.extra)delete data.extra.lastVisit;go("extra",0,arg);return;
  case "more":runExtra(arg,input.split(":").slice(2).join(":"));return;
  case "item":
   if(id==="notifications"&&records[n][5]){records[n][5]=false;changed("Message read")}
@@ -1558,8 +1558,9 @@ extras.places=(key,v)=>{
   return form("extra",pick("owner","Temporary reference",records.map((r,i)=>(i+1)+" · "+r[0]),(ref+1)+" · "+records[ref][0]),"Sort by distance")+
     line("From "+records[ref][0])+group(items.map(([r,i,m])=>row("item:"+i,stamp("places"),r[0],r[1],pill(m+" m"))).join("")||empty("No other places yet."))+desc("Example distances only. This does not start a visit.");
  }
- if(key==="visitLog")return sectionForm("Past visit",selectRecord("Place")+timeRange("Arrived","Left"),"Save visit")+
-  line("Saved visits")+group((v.visits||[]).map(([name,start,end])=>titlePair(name,instantText(start)+" · "+Math.round((end-start)/60000)+" min")).join("")||empty("No manually added visits."));
+ if(key==="visitLog")return (v.lastVisit?visitCard(v.lastVisit):"")+sectionForm("New past visit",selectRecord("Place")+timeRange("Arrived","Left"),"Save visit")+
+  action("tab:2","See all visits","history","");
+
  if(key==="boundaries")return intro("Automatic visits","Review areas before turning on Android location access.")+
   listRows((r,i)=>row("item:"+i,stamp("places"),r[0],r[4]+" m · "+(r[6]?"Requested":"Off")))+group(toggle("toggle:overlap","Ask if areas overlap","Choose a place before recording any ambiguous visit.",data.settings.overlap!==false))+
   desc("Location access is never requested here. Manual check-ins remain available.");
@@ -1570,9 +1571,12 @@ saves.places=(key,p,v,el)=>{
  const i=parseInt(p.owner,10)-1;
  if(key==="explore"){v.ref=i;return}
  const a=millis(el,p,"when"),b=millis(el,p,"until");
- if(b<a||b>now())return blocked(el,"Check the order of the times. The visit must be in the past.");
- (v.visits??=[]).unshift([records[i][0],a,b]);
- data.visited.unshift([records[i][0],a]);
+ if(b<=a||b>now())return blocked(el,"Check the order of the times. The visit must be in the past.");
+ const place=records[i];
+ if((place[7]||[]).some(([t,u])=>t===a&&u===b))return blocked(el,"This visit is already saved.");
+ (place[7]??=[]).push([a,b]);
+ v.lastVisit=[i,a,b];body.scrollTop=0;
+
 };
 function transactionReceipt(r){
  const items=r[6]||[];
@@ -1871,6 +1875,20 @@ extras.sesso=(key,v)=>{
 commands.sesso=(key,arg,v)=>{
  if(key==="discard")question("Discard draft?","Saved entries will not be changed.","Discard",()=>{data.draft=null;changed("Draft removed");render()},true);
 };
+function latestVisit(r){return (r[7]||[]).reduce((t,[a])=>Math.max(t,a),r[3]||0)}
+function visitCard([i,a,b]){
+ return panel('<div class="spread">'+stamp("checkring")+'<div class="grow"><small>Visit saved</small><h2>'+safe(records[i]?.[0])+'</h2></div></div>'+
+  titlePair("Arrived",instantText(a))+titlePair("Left",instantText(b))+titlePair("Duration",Math.round((b-a)/60000)+" min"),"focus");
+}
+function visitHistory(){
+ const list=records.flatMap((r,i)=>{
+  const timeline=(r[7]||[]).map(([a,b])=>[i,a,b]);
+  if(r[3])timeline.push([i,r[3],null]);
+  return timeline;
+ }).sort((a,b)=>b[1]-a[1]);
+ return line("Visit history",link("extra:visitLog","Add past visit"))+
+  (list.length?group(list.map(([i,a,b])=>row("item:"+i,stamp("places"),records[i][0],instantText(a)+(b?" – "+instantText(b):" · Check-in"),b?pill(Math.round((b-a)/60000)+" min"):"")).join("")):empty("Check in or add a past visit to start your history."));
+}
 bind("timer");picker();render();
 resume(window.openai?.widgetState);
 window.addEventListener("openai:set_globals",e=>{if(e.detail?.globals?.widgetState)resume(e.detail.globals.widgetState)});

@@ -16,8 +16,8 @@ Le voci seguenti identificano le fonti da esaminare durante la migrazione. Lo sc
 
 ## Isolamento
 
-Le controparti possono avere un nome locale. Eliminare rimandi esterni anche dalle ricorrenze. Conservare file e foto delle ricevute per contenuto. Credenziali e autorizzazioni bancarie richiedono una configurazione separata sul dispositivo.
+Le controparti possono avere un nome locale. Eliminare rimandi esterni anche dalle ricorrenze. Conservare per contenuto gli allegati del pagamento e quelli dei singoli articoli. Una foto dello scontrino resta facoltativa e indipendente dall’OCR. Il totale addebitato si contabilizza una volta. Le righe di dettaglio non producono movimenti aggiuntivi. Credenziali e autorizzazioni bancarie richiedono una configurazione separata sul dispositivo.
 
 ## Prova di accettazione con dati sintetici
 
-Provare entrate, uscite e un trasferimento con due conti, una ricorrenza e una ricevuta con due foto. Confrontare saldi per valuta, totali delle righe, rapporto fra i due movimenti e impronte degli allegati.
+Provare entrate, uscite e un trasferimento con due conti, una ricorrenza e una ricevuta con due foto. Scegliere una ricevuta con righe la cui somma differisce dal totale confermato. Confrontare saldi per valuta, totale effettivo, rapporto fra i due movimenti e impronte degli allegati. Provare anche ad aggiungere una foto a una spesa esistente e verificare che il saldo rimanga invariato.

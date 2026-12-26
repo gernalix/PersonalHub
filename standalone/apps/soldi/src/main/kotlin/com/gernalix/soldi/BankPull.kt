@@ -28,6 +28,9 @@ private val labelCode = Regex("[A-Z]{4}")
 private val knownStatuses = setOf("BOOK", "PDNG", "RJCT", "CNCL", "HOLD", "SCHD", "OTHR")
 private val decimal = Regex("-?[0-9]{1,40}(?:[.][0-9]{1,12})?")
 private const val MAX_ROWS = 100_000
+private const val MAX_BALANCES = 4096
+// Bound the complete in-memory snapshot independently of the size limit on a single page.
+private const val MAX_RESPONSE_CHARS = 32 * 1024 * 1024
 
 internal fun bankCurrency(s: String) = s.also { require(currencyCode.matches(it)) }
 internal fun bankStatus(s: String) = s.also { require(it in knownStatuses) }
@@ -58,6 +61,7 @@ internal class BankPull(
     private var referenceMs: Long? = null
     private var eligibleMs: Long? = null
     private var requestCount = 0
+    private var remainingChars = MAX_RESPONSE_CHARS
 
     private fun read(query: BankQuery): JSONObject {
         check(++requestCount <= 2_500)
@@ -69,20 +73,22 @@ internal class BankPull(
             200 -> Unit
             401, 403 -> throw BankFailure(BankResult.RECONNECT)
             429 -> {
-                if (retry == null) hold(Math.addExact(time, DAY_MS))
+                if (retry == null || retry <= time) hold(Math.addExact(time, DAY_MS))
                 throw BankFailure(BankResult.LIMITED)
             }
             else -> throw BankFailure(BankResult.UNAVAILABLE)
         }
         if (retry != null && retry > time) throw BankFailure(BankResult.LIMITED)
+        remainingChars -= reply.json.length
+        require(remainingChars >= 0)
         val root = JSONObject(reply.json)
         val cache = root.getJSONObject("cache")
-        cache.instant("next_refresh_eligible_at")?.let { deadline ->
+        val next = cache.instant("next_refresh_eligible_at")?.let { deadline ->
             eligibleMs = maxOf(eligibleMs ?: 0L, deadline)
-            hold(serverDeadline(deadline, reply.serverDateMs, time))
+            serverDeadline(deadline, reply.serverDateMs, time).also(hold)
         }
         if (cache.opt("last_error") == "rate_limited") {
-            if (eligibleMs == null) hold(Math.addExact(time, DAY_MS))
+            if (next == null || next <= time) hold(Math.addExact(time, DAY_MS))
             throw BankFailure(BankResult.LIMITED)
         }
         val stamp = cache.instant("fetched_at")
@@ -119,6 +125,7 @@ internal class BankPull(
             val response = read(BankQuery.Balances(id))
             require(response.text("account_id") == id)
             response.rows("balances", 512).forEach { row ->
+                require(balances.size < MAX_BALANCES)
                 balances += BankBalance(id, bankKind(row.text("type")), bankAmount(row.text("amount")),
                     bankCurrency(row.text("currency")), row.optText("reference_date")?.let(LocalDate::parse),
                     row.instant("last_changed_at"))

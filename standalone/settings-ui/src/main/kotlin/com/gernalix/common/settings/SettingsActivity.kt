@@ -47,6 +47,34 @@ internal enum class Page(val title: Int) {
     SHORTCUTS(R.string.shortcuts_title), DIAGNOSTICS(R.string.diagnostics), PRODUCT(R.string.settings_title),
 }
 
+/** This product's palette is shared by the settings, domain screens and UI tests. */
+@Composable
+fun ProductTheme(content: @Composable () -> Unit) {
+    val brand = colorResource(R.color.product_color)
+    val scheme = if (isSystemInDarkTheme()) darkColorScheme(
+        primary = lerp(brand, Color.White, .64f), primaryContainer = lerp(brand, Color.Black, .30f),
+        onPrimaryContainer = Color.White, onPrimary = Color(0xFF121619),
+        surface = Color(0xFF111519), surfaceContainerLow = Color(0xFF1B2024),
+        surfaceContainerHigh = Color(0xFF242B31), onSurface = Color(0xFFEDF3F3),
+        onSurfaceVariant = Color(0xFFCFD7DA), outline = Color(0xFF8F9DA0),
+    ) else lightColorScheme(
+        primary = brand, primaryContainer = lerp(brand, Color.White, .87f),
+        onPrimaryContainer = lerp(brand, Color.Black, .55f), onPrimary = Color.White,
+        surface = Color(0xFFF6F7F8), surfaceContainerLow = Color.White,
+        surfaceContainerHigh = Color.White, onSurface = Color(0xFF172224),
+        onSurfaceVariant = Color(0xFF455153), outline = Color(0xFF697474),
+    )
+    MaterialTheme(
+        colorScheme = scheme.copy(
+            secondary = scheme.primary,
+            onSecondary = scheme.onPrimary,
+            secondaryContainer = scheme.primaryContainer,
+            onSecondaryContainer = scheme.onPrimaryContainer,
+        ),
+        content = content,
+    )
+}
+
 class SettingsActivity : ComponentActivity() {
     private val host get() = application as SettingsApplication
     private val model by viewModels<SettingsModel>()
@@ -58,21 +86,7 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         val openBackup = intent.action == packageName + ".BACKUP_SETTINGS"
         setContent {
-            val brand = colorResource(R.color.product_color)
-            val scheme = if (isSystemInDarkTheme()) darkColorScheme(
-                primary = lerp(brand, Color.White, .64f), primaryContainer = lerp(brand, Color.Black, .30f),
-                onPrimaryContainer = Color.White, onPrimary = Color(0xFF121619),
-                surface = Color(0xFF111519), surfaceContainerLow = Color(0xFF1B2024),
-                surfaceContainerHigh = Color(0xFF242B31), onSurface = Color(0xFFEDF3F3),
-                onSurfaceVariant = Color(0xFFCFD7DA), outline = Color(0xFF8F9DA0),
-            ) else lightColorScheme(
-                primary = brand, primaryContainer = lerp(brand, Color.White, .87f),
-                onPrimaryContainer = lerp(brand, Color.Black, .55f), onPrimary = Color.White,
-                surface = Color(0xFFF6F7F8), surfaceContainerLow = Color.White,
-                surfaceContainerHigh = Color.White, onSurface = Color(0xFF172224),
-                onSurfaceVariant = Color(0xFF455153), outline = Color(0xFF697474),
-            )
-            MaterialTheme(colorScheme = scheme) { Settings(openBackup) }
+            ProductTheme { Settings(openBackup) }
         }
     }
 

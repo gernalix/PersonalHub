@@ -46,6 +46,7 @@ internal object SoldiSchema : ProductSchema {
             }
         }
         rawQuery("SELECT kind,amount,currency,reference_day FROM bank_balance", null).use {
+            require(it.count <= 4096)
             while (it.moveToNext()) {
                 bankKind(it.getString(0))
                 bankAmount(it.getString(1))
@@ -96,6 +97,10 @@ internal fun ProfileStore.acceptBanks(profile: String, description: String, read
         if (previous != null) {
             if (previous > reading.fetchedAtMs) throw BankFailure(BankResult.INCOMPLETE)
             if (previous == reading.fetchedAtMs) return@synchronized BankResult.UNCHANGED
+            // A transient empty account index must not erase the user's last useful offline snapshot.
+            if (reading.accounts.isEmpty() && read(profile) {
+                    rawQuery("SELECT 1 FROM bank_account LIMIT 1", null).use { it.moveToFirst() }
+                }) throw BankFailure(BankResult.INCOMPLETE)
         }
         change(profile, description) {
             clearBanks()
