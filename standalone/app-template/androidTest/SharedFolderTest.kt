@@ -1,0 +1,112 @@
+package com.gernalix.qa
+
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.os.SystemClock
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.gernalix.common.backup.BackupOwner
+import com.gernalix.common.backup.BackupProtectionMode
+import com.gernalix.common.backup.RestoreAction
+import com.gernalix.common.settings.SettingsActivity
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Runs in two different application sandboxes on one disposable Android 15 runner. */
+@RunWith(AndroidJUnit4::class)
+class SharedFolderTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext
+    private val engine = (app as BackupOwner).backups
+    private val root = "primary:Documents/IndependentTest"
+    private val authority = "com.android.externalstorage.documents"
+
+    private fun chooseTree(): Uri {
+        val device = UiDevice.getInstance(instrumentation)
+        val accepted = CountDownLatch(1)
+        var selected: Uri? = null
+        ActivityScenario.launch(SettingsActivity::class.java).use { activity ->
+            activity.onActivity {
+                val registration = it.activityResultRegistry.register("synthetic-folder", ActivityResultContracts.OpenDocumentTree()) { uri ->
+                    selected = uri
+                    accepted.countDown()
+                }
+                registration.launch(DocumentsContract.buildDocumentUri(authority, root))
+            }
+            fun click(label: String) {
+                val button = device.wait(Until.findObject(By.text(Pattern.compile(label, Pattern.CASE_INSENSITIVE))), 12000)
+                assertNotNull("Missing system picker action " + label, button)
+                requireNotNull(button).click()
+            }
+            click("Use this folder")
+            click("Allow")
+            assertTrue("No tree grant returned", accepted.await(15, TimeUnit.SECONDS))
+        }
+        val tree = requireNotNull(selected)
+        assertEquals(authority, tree.authority)
+        assertEquals(root, DocumentsContract.getTreeDocumentId(tree))
+        return tree
+    }
+
+    private fun documents(tree: Uri): Map<String, Uri> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root)
+        val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID)
+        return requireNotNull(app.contentResolver.query(children, columns, null, null, null)).use { rows ->
+            buildMap {
+                while (rows.moveToNext()) put(rows.getString(0), DocumentsContract.buildDocumentUriUsingTree(tree, rows.getString(1)))
+            }
+        }
+    }
+
+    private fun bytes(file: Uri) = requireNotNull(app.contentResolver.openInputStream(file)).use { it.readBytes() }
+
+    @Test fun verifiedCopiesDoNotCrossApplications() {
+        assertTrue(app.packageName.endsWith(".qa"))
+        assertNull(engine.status().folder)
+        assertEquals(BackupProtectionMode.ENCRYPTED, engine.status().choice.mode)
+        assertFalse(engine.status().monitoring)
+        val tree = chooseTree()
+        val others = documents(tree).mapValues { bytes(it.value) }
+        val second = InstrumentationRegistry.getArguments().getString("second") == "true"
+        assertEquals(second, others.isNotEmpty())
+        engine.configureFolder(tree)
+        assertTrue(engine.status().accessible)
+        assertFalse("Missing key must not downgrade", engine.exportNow())
+        assertEquals(others.keys, documents(tree).keys)
+        val store = engine.profiles
+        val initial = store.profiles()
+        for (uri in documents(tree).values) {
+            assertThrows(Exception::class.java) { engine.restore(uri, RestoreAction.ALL_PROFILES, initial.active.id, null) }
+            assertEquals(initial, store.profiles())
+        }
+        store.create("Local copy", cloneActive = true)
+        engine.encryption(false)
+        val until = SystemClock.elapsedRealtime() + 45000
+        while (engine.status().lastSuccess == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(250)
+        assertNotNull("Automatic copy did not run: " + engine.status().error, engine.status().lastSuccess)
+        repeat(3) { assertTrue("Manual publication failed", engine.exportNow()) }
+        val files = documents(tree)
+        others.forEach { (name, data) -> assertArrayEquals(data, bytes(files.getValue(name))) }
+        val own = files.filterKeys { it.startsWith(app.packageName + "-copy-") && it.endsWith(".bundle.zip") }
+        assertTrue("Expected retention of verified copies", own.size in 2..3)
+        assertEquals(files.size, own.size + others.size)
+        val expected = store.profiles()
+        store.create("After backup")
+        engine.restore(own.values.first(), RestoreAction.ALL_PROFILES, expected.active.id, null)
+        assertEquals(expected.all, store.profiles().all)
+        store.undoReplacement()
+        assertEquals(3, store.profiles().all.size)
+        engine.configureFolder(null)
+        assertNull(engine.status().folder)
+    }
+}

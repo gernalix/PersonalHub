@@ -8,6 +8,9 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'standalone/**'
+      - 'tools/export_standalone.sh'
+      - 'tools/ci_standalone.sh'
       - 'benchmark/**'
       - 'contracts/**'
       - 'core/**'
@@ -124,3 +127,37 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
       WIDGET_ROUTE: widget-retained
     steps: *widget-steps
+
+  standalone-settings:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare the Android SDK
+        run: bash tools/ci_android_sdk.sh
+      - name: Export, test and compile independent apps outside the checkout
+        run: bash tools/ci_standalone.sh
+      - name: Enable hardware acceleration for this runner user
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+      - name: Test profiles, settings and shared SAF folders on Android 15
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
+          disable-animations: true
+          script: timeout --signal=TERM --kill-after=1m 15m bash "$RUNNER_TEMP/IndependentApps/ci/emulator.sh"

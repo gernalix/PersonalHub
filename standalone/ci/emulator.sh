@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# This script only touches the disposable Android 15 emulators provisioned by GitHub Actions.
+set -euo pipefail
+[[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+[[ "$(jq -r '.repository.visibility' "$GITHUB_EVENT_PATH")" == public ]]
+cd "$(dirname "$0")/.."
+mapfile -t devices < <(adb devices | awk '$2 == "device" {print $1}')
+[[ "${#devices[@]}" == 1 && "${devices[0]}" =~ ^emulator-[0-9]+$ ]]
+export ANDROID_SERIAL="${devices[0]}"
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+[[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
+run_suite() {
+  local package="$1" minimum="$2" second="$3" result
+  result=$(adb shell am instrument -w -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
+  printf '%s\n' "$result"
+  [[ "$result" =~ OK\ \(([0-9]+)\ tests?\) && "${BASH_REMATCH[1]}" -ge "$minimum" ]]
+  ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed|Tests run: 0' <<<"$result"
+}
+adb install qa/build/outputs/apk/debug/*.apk
+adb install qa/build/outputs/apk/androidTest/debug/*.apk
+run_suite com.gernalix.settings.qa 3 false
+mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
+adb shell mkdir -p /sdcard/Documents/IndependentTest
+second=false
+for product in "${products[@]}"; do
+  package="$(sed -n 's/^id=//p' "$product/product.properties").qa"
+  [[ "$package" =~ ^[a-z][a-z0-9_.]+\.qa$ ]]
+  adb install "$product"/build/outputs/apk/personal/debug/*.apk
+  adb shell am start -W -n "$package/com.gernalix.common.settings.SettingsActivity"
+  ready=false
+  for _ in {1..60}; do
+    if adb shell run-as "$package" test -s no_backup/local-data/index.json; then
+      ready=true
+      break
+    fi
+    sleep 0.5
+  done
+  [[ "$ready" == true ]]
+  adb shell am force-stop "$package"
+  echo "$package opened its own profile catalog"
+  if [[ -d "$product/build/outputs/apk/androidTest/personal/debug" ]]; then
+    adb install "$product"/build/outputs/apk/androidTest/personal/debug/*.apk
+    run_suite "$package" 1 "$second"
+    second=true
+  fi
+done
+[[ "$second" == true ]]
