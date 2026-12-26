@@ -46,3 +46,24 @@ jobs:
           python3 tools/check_public_source.py
       - name: Scan the complete checkout history for credentials
         run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" .'
+      - name: Prepare the reviewed preview workflow lockfile in temporary storage
+        if: github.event_name == 'push' && github.ref == 'refs/heads/task/standalone-settings-20261226'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lock="$RUNNER_TEMP/gh-actions-lock"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 \
+            https://github.com/github/gh-actions-lock/releases/download/v0.5.1/linux-amd64 -o "$lock"
+          echo "94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a  $lock" | sha256sum --check
+          chmod 700 "$lock"
+          staged="$RUNNER_TEMP/preview-workflows"
+          mkdir "$staged"
+          git archive HEAD .github/workflows | tar -xf - -C "$staged"
+          git show b1d16720b07e7935702409dc451985f8d165a10c:.github/workflows/android-instrumentation-ci.yml > "$staged/.github/workflows/android-instrumentation-ci.yml"
+          printf '%s\n' '      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' >> "$staged/.github/workflows/explorer.yml"
+          cd "$staged"
+          "$lock"
+          echo START_GENERATED_LOCK
+          cat .github/workflows/actions.lock
+          echo END_GENERATED_LOCK
