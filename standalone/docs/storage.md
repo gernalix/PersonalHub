@@ -19,6 +19,12 @@ Leggere con `ProfileStore.read` e usare `change` per le scritture. Passare sempr
 
 La transazione aggiorna la generazione e la cronologia insieme ai dati. Il completamento segnala la modifica al pianificatore. L’assenza di accesso alla cartella lascia i dati disponibili sul dispositivo. I file di un profilo non vengono copiati durante una scrittura. Il proprietario chiude il database e usa il journal SQLite in modalità DELETE. Un file esterno incompleto, corrotto, con schema estraneo o identità incompatibile viene rifiutato.
 
+## Documenti e foto
+
+Per allegare un file usare `ProfileDocuments.add` nel blocco di scrittura del record proprietario. Il chiamante passa un flusso di byte, un nome visibile e il tipo MIME. Il profilo conserva l’originale in segmenti da 128 KiB e ne registra l’impronta. Un ripristino su un altro dispositivo non richiede l’URI del provider di origine. Ogni file entra nel limite del backup insieme agli altri dati.
+
+Per estrarre un allegato usare `ProfileDocuments.extract` durante una lettura, indicando una directory temporanea privata. Il chiamante riceve il file solo dopo averne verificato lunghezza e impronta ed elimina la copia temporanea dopo l’uso. I documenti reali devono essere acquisiti esplicitamente dal prodotto durante la conversione. Un URI preesistente non trasferisce il contenuto.
+
 ## Copie automatiche
 
 1. In **Database & backup** salvare un destinatario pubblico ibrido age, conservando separatamente la chiave segreta di recupero. Non incollare la chiave segreta nel campo pubblico. La cifratura è attiva inizialmente. Un destinatario mancante blocca la pubblicazione. Soltanto una conferma esplicita abilita l’esportazione in chiaro.

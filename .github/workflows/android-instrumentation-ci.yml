@@ -161,3 +161,11 @@ jobs:
           pre-emulator-launch-script: python3 tools/configure_ci_emulator.py
           disable-animations: true
           script: timeout --signal=TERM --kill-after=1m 15m bash "$RUNNER_TEMP/IndependentApps/ci/emulator.sh"
+      - name: Save synthetic settings screens for visual review
+        if: ${{ !cancelled() && github.event.repository.visibility == 'public' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-review
+          path: ${{ runner.temp }}/settings-review/*.png
+          retention-days: 1
+          if-no-files-found: warn

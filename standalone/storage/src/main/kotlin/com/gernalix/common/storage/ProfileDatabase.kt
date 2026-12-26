@@ -35,6 +35,7 @@ internal class ProfileDatabase(
                     id TEXT PRIMARY KEY NOT NULL, recorded_at INTEGER NOT NULL, description TEXT NOT NULL)""")
                 execSQL("CREATE INDEX history_time ON local_history(recorded_at DESC, id)")
                 execSQL("CREATE TABLE local_settings(name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+                ProfileDocuments.create(this)
                 schema.create(this)
                 version = schema.version
             }
@@ -92,6 +93,7 @@ internal class ProfileDatabase(
                 typeof(id) <> 'text' OR length(id) <> 36 OR typeof(recorded_at) <> 'integer' OR
                 recorded_at < 0 OR typeof(description) <> 'text' OR length(description) NOT BETWEEN 1 AND 512
                 LIMIT 1""", null).use { require(!it.moveToFirst()) }
+            ProfileDocuments.validate(db)
             schema.validate(db)
             identity(db)
         }

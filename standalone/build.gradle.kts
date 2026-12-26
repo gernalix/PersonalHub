@@ -71,6 +71,8 @@ subprojects {
         }
         dependencies.add("implementation", project(":settings-ui"))
         dependencies.add("personalImplementation", project(":personal"))
+        dependencies.add("androidTestImplementation", dependencies.platform("androidx.compose:compose-bom:2026.11.01"))
+        dependencies.add("androidTestImplementation", "androidx.compose.ui:ui-test-junit4")
         dependencies.add("androidTestImplementation", "androidx.test:runner:1.7.0")
         dependencies.add("androidTestImplementation", "androidx.test:core:1.7.0")
         dependencies.add("androidTestImplementation", "androidx.test.ext:junit:1.3.0")

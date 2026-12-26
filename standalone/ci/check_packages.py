@@ -12,14 +12,22 @@ def single(directory, pattern):
     return candidates[0]
 
 
-def verify_package(path, personal):
+def verify_package(path, personal, app_id):
     with ZipFile(path) as archive:
         dex = [file for file in archive.namelist() if file.endswith(".dex")]
         if not dex:
             raise SystemExit(f"No DEX in {path}")
         code = [archive.read(file) for file in dex]
-        if not any(b"Lcom/gernalix/common/settings/SettingsActivity;" in part for part in code):
-            raise SystemExit(f"Missing settings in {path}")
+        for component in ("settings/SettingsActivity", "backup/BackupEngine", "backup/AutoBackupWorker", "storage/ProfileStore"):
+            descriptor = f"Lcom/gernalix/common/{component};".encode()
+            if not any(descriptor in part for part in code):
+                raise SystemExit(f"Missing {component} in {path}")
+        for neighbor in ids - {app_id}:
+            for marker in (neighbor.encode(), neighbor.replace(".", "/").encode(), neighbor.encode("utf-16le")):
+                if any(marker in part for part in code) or any(
+                    marker in archive.read(name) for name in archive.namelist() if name.endswith("AndroidManifest.xml")
+                ):
+                    raise SystemExit(f"Application reference across packages in {path}")
         if not any(os.environ["GITHUB_SHA"].encode() in part for part in code):
             raise SystemExit(f"Missing source revision in {path}")
         if personal != any(b"Lcom/gernalix/personal/" in part for part in code):
@@ -35,10 +43,14 @@ def verify_package(path, personal):
 products = sorted(Path("apps").glob("*/product.properties"))
 if not products:
     raise SystemExit("No applications")
+identities = {item: next(line[3:] for line in item.read_text().splitlines() if line.startswith("id=")) for item in products}
+ids = set(identities.values())
+if len(ids) != len(products):
+    raise SystemExit("Product identities must be unique")
 for item in products:
     outputs = item.parent / "build/outputs"
-    verify_package(single(outputs, "apk/personal/debug/*.apk"), True)
-    verify_package(single(outputs, "bundle/playRelease/*.aab"), False)
+    verify_package(single(outputs, "apk/personal/debug/*.apk"), True, identities[item])
+    verify_package(single(outputs, "bundle/playRelease/*.aab"), False, identities[item])
     print(f"{item.parent.name}: shared settings in personal and Play, personal code excluded from Play")
 
 reports = list(Path("backup/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))

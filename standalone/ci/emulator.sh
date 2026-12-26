@@ -11,15 +11,17 @@ export ANDROID_SERIAL="${devices[0]}"
 [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
 run_suite() {
   local package="$1" minimum="$2" second="$3" result
-  result=$(adb shell am instrument -w -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
+  result=$(adb shell am instrument -w -e synthetic true -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
   printf '%s\n' "$result"
   [[ "$result" =~ OK\ \(([0-9]+)\ tests?\) && "${BASH_REMATCH[1]}" -ge "$minimum" ]] || return 1
   ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed|Tests run: 0' <<<"$result"
 }
+review="$RUNNER_TEMP/settings-review"
+mkdir -p "$review"
 adb install qa/build/outputs/apk/debug/*.apk
 adb install qa/build/outputs/apk/androidTest/debug/*.apk
 failed=0
-run_suite com.gernalix.settings.qa 7 false || failed=1
+run_suite com.gernalix.settings.qa 8 false || failed=1
 mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
 adb shell mkdir -p /sdcard/Documents/IndependentTest
 second=false
@@ -38,14 +40,27 @@ for product in "${products[@]}"; do
     sleep 0.5
   done
   [[ "$ready" == true ]]
+  label=$(sed -n 's/^name=//p' "$product/product.properties")
+  adb exec-out uiautomator dump /dev/tty > "$RUNNER_TEMP/current-ui.xml"
+  grep -Fq "package=\"$package\"" "$RUNNER_TEMP/current-ui.xml"
+  grep -Fq "text=\"$label\"" "$RUNNER_TEMP/current-ui.xml"
+  grep -Fq "Data setup guide" "$RUNNER_TEMP/current-ui.xml"
+  adb exec-out screencap -p > "$review/${product##*/}-01-settings.png"
   adb shell am force-stop "$package"
   echo "$package opened its own profile catalog"
   if [[ -d "$product/build/outputs/apk/androidTest/personal/debug" ]]; then
     adb install "$product"/build/outputs/apk/androidTest/personal/debug/*.apk
-    run_suite "$package" 1 "$second" || failed=1
+    run_suite "$package" 2 "$second" || failed=1
+    while IFS= read -r name; do
+      [[ "$name" =~ ^[0-9][0-9]-[a-z]+\.png$ ]] || continue
+      adb exec-out run-as "$package" cat "cache/review/$name" > "$review/${product##*/}-$name"
+    done < <(adb shell run-as "$package" ls cache/review | tr -d '\r')
     second=true
     ((suites+=1))
   fi
 done
 (( suites == (${#products[@]} > 1 ? 2 : 1) ))
 (( failed == 0 ))
+count=$(find "$review" -type f -name '*.png' -size +4k | wc -l)
+(( count >= ${#products[@]} + 15 ))
+echo "$count synthetic Android captures from ${#products[@]} independent packages"

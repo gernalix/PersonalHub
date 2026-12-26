@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gernalix.common.storage.ProductSchema
 import com.gernalix.common.storage.ProfileStore
+import com.gernalix.common.storage.ProfileDocuments
 import java.io.File
 import java.util.UUID
 import org.junit.Assert.*
@@ -151,5 +152,41 @@ class StorageTest {
         assertTrue(index.delete())
         assertThrows(IllegalStateException::class.java) { ProfileStore(ctx, schema) {}.profiles() }
         assertEquals(1, directory.listFiles()!!.count { it.extension == "sqlite" })
+    }
+
+    @Test fun detachedAttachmentsAreOwnedInspectedAndReversible() {
+        val ctx = isolated("sample.attachments")
+        val store = ProfileStore(ctx, schema) {}
+        val active = store.profiles().active.id
+        val data = ByteArray(2300000) { (it * 13).toByte() }
+        val doc = store.change(active, "Attachment") {
+            ProfileDocuments.add(this, "example.bin", "application/octet-stream", data.inputStream())
+        }
+        val revision = store.revision()
+        assertThrows(IllegalArgumentException::class.java) {
+            store.change(active, "Invalid name") {
+                ProfileDocuments.add(this, "../outside", "text/plain", data.inputStream())
+            }
+        }
+        assertEquals(revision, store.revision())
+        val detached = store.capture(ctx.root).files.single()
+        SQLiteDatabase.openDatabase(detached.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("UPDATE local_document_parts SET content=zeroblob(length(content)) WHERE part=1")
+        }
+        assertThrows(Exception::class.java) { store.importProfile(detached, true, active) }
+        assertEquals(revision, store.revision())
+        store.read(active) {
+            val (item, output) = ProfileDocuments.extract(this, doc.id, ctx.root)
+            assertEquals(doc, item)
+            assertArrayEquals(data, output.readBytes())
+            output.delete()
+        }
+        store.change(active, "Remove attachment") { ProfileDocuments.remove(this, doc.id) }
+        store.read(active) {
+            rawQuery("SELECT COUNT(*) FROM local_document_parts", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+        }
     }
 }

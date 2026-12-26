@@ -15,6 +15,7 @@ import com.gernalix.common.backup.BackupOwner
 import com.gernalix.common.backup.BackupProtectionMode
 import com.gernalix.common.backup.RestoreAction
 import com.gernalix.common.settings.SettingsActivity
+import com.gernalix.common.storage.ProfileDocuments
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
@@ -90,6 +91,10 @@ class SharedFolderTest {
             assertThrows(Exception::class.java) { engine.restore(uri, RestoreAction.ALL_PROFILES, initial.active.id, null) }
             assertEquals(initial, store.profiles())
         }
+        val original = ByteArray(320000) { (it * 127).toByte() }
+        val document = store.change(initial.active.id, "Attach fixture") {
+            ProfileDocuments.add(this, "sample.bin", "application/octet-stream", original.inputStream())
+        }
         store.create("Local copy", cloneActive = true)
         engine.encryption(false)
         val until = SystemClock.elapsedRealtime() + 45000
@@ -123,7 +128,19 @@ class SharedFolderTest {
         store.create("After protected copy")
         engine.restore(encrypted, RestoreAction.ALL_PROFILES, known.active.id, secret.encodeToString())
         assertEquals(known.all, store.profiles().all)
+        store.read(known.active.id) {
+            val (restored, temporary) = ProfileDocuments.extract(this, document.id, app.cacheDir)
+            try {
+                assertEquals(document, restored)
+                assertArrayEquals(original, temporary.readBytes())
+            } finally { temporary.delete() }
+        }
         others.forEach { (name, data) -> assertArrayEquals(data, bytes(documents(tree).getValue(name))) }
+        app.contentResolver.releasePersistableUriPermission(tree,
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        assertFalse(engine.status().accessible)
+        assertFalse(engine.exportNow())
+        assertEquals(known.all, store.profiles().all)
         engine.configureFolder(null)
         assertNull(engine.status().folder)
     }
