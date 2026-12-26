@@ -17,11 +17,15 @@ internal class ProfileDatabase(
     private fun open(path: File, mode: Int): SQLiteDatabase =
         SQLiteDatabase.openDatabase(path.path, null, mode or SQLiteDatabase.NO_LOCALIZED_COLLATORS, preserve)
 
+    private fun SQLiteDatabase.prepareWrite() {
+        rawQuery("PRAGMA journal_mode=DELETE", null).use { check(it.moveToFirst() && it.getString(0) == "delete") }
+        setForeignKeyConstraintsEnabled(true)
+    }
+
     private fun create(path: File, profile: Profile) {
         require(schema.version > 0 && !path.exists())
         open(path, SQLiteDatabase.CREATE_IF_NECESSARY).use { db ->
-            db.rawQuery("PRAGMA journal_mode=DELETE", null).use { check(it.moveToFirst() && it.getString(0) == "delete") }
-            db.setForeignKeyConstraintsEnabled(true)
+            db.prepareWrite()
             db.transaction {
                 execSQL("""CREATE TABLE local_identity(
                     singleton INTEGER PRIMARY KEY CHECK(singleton=1), product TEXT NOT NULL,
@@ -71,6 +75,10 @@ internal class ProfileDatabase(
             require(db.version == schema.version && structure(db) == reference)
             db.rawQuery("PRAGMA quick_check", null).use { require(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) }
             db.rawQuery("PRAGMA foreign_key_check", null).use { require(!it.moveToFirst()) }
+            db.rawQuery("""SELECT 1 FROM local_history WHERE
+                typeof(id) <> 'text' OR length(id) <> 36 OR typeof(recorded_at) <> 'integer' OR
+                recorded_at < 0 OR typeof(description) <> 'text' OR length(description) NOT BETWEEN 1 AND 512
+                LIMIT 1""", null).use { require(!it.moveToFirst()) }
             schema.validate(db)
             identity(db)
         }
@@ -91,7 +99,7 @@ internal class ProfileDatabase(
         resultProfile: Profile = expected,
         block: SQLiteDatabase.() -> T,
     ): T = open(path, SQLiteDatabase.OPEN_READWRITE).use { db ->
-        db.setForeignKeyConstraintsEnabled(true)
+        db.prepareWrite()
         db.transaction {
             require(description.isNotBlank() && description.length <= 512)
             val before = identity(this)

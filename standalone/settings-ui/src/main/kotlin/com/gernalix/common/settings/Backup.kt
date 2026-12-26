@@ -168,7 +168,7 @@ private fun Monitoring(status: BackupStatus, model: SettingsModel, busy: Boolean
     }
 }
 
-private fun BackupError.message() = when (this) {
+internal fun BackupError.message() = when (this) {
     BackupError.PERMISSION -> R.string.problem_permission
     BackupError.RECIPIENT -> R.string.problem_recipient
     BackupError.SNAPSHOT -> R.string.problem_snapshot

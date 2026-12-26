@@ -18,6 +18,7 @@ class ProfileStore(
     private val onCommit: () -> Unit,
 ) {
     companion object { const val MAX_PROFILES = 128 }
+    private val resources = context.resources
     private val root = File(context.noBackupFilesDir, "local-data")
     private val index = AtomicFile(File(root, "index.json"))
     private val db = ProfileDatabase(context.packageName, schema, root)
@@ -88,7 +89,7 @@ class ProfileStore(
         if (!index.baseFile.exists() && !File(root, "index.json.bak").exists()) {
             // A missing catalog is not permission to silently replace existing user databases.
             check(root.listFiles()?.none { it.extension == "sqlite" } == true)
-            val slot = Slot(Profile.create("Personal"))
+            val slot = Slot(Profile.create(resources.getString(R.string.profile_default_name)))
             db.initialize(file(slot), slot.profile)
             persist(Catalog(Layout(slot.profile.id, listOf(slot))))
         }
@@ -129,7 +130,7 @@ class ProfileStore(
         if (cloneActive) {
             val source = old.get(old.active)
             check(db.duplicate(file(source), file(next)).profile == source.profile)
-            db.write(file(next), source.profile, "Profile copied", next.profile) {}
+            db.write(file(next), source.profile, resources.getString(R.string.event_copy), next.profile) {}
         } else db.initialize(file(next), next.profile)
         publish(layout)
         return next.profile
@@ -142,7 +143,7 @@ class ProfileStore(
         if (before.profile == after.profile) return
         val layout = Layout(old.active, old.slots.map { if (it == before) after else it })
         db.duplicate(file(before), file(after))
-        db.write(file(after), before.profile, "Profile renamed", after.profile) {}
+        db.write(file(after), before.profile, resources.getString(R.string.event_rename), after.profile) {}
         publish(layout)
     }
 
@@ -187,16 +188,27 @@ class ProfileStore(
         return result
     }
 
-    @Synchronized fun history(profileId: String, before: HistoryEvent? = null, limit: Int = 50): List<HistoryEvent> =
-        read(profileId) {
-            require(limit in 1..100)
-            val filter = if (before == null) "" else "WHERE recorded_at < ? OR (recorded_at = ? AND id > ?)"
-            val args = before?.let { arrayOf(it.timestamp.toString(), it.timestamp.toString(), it.id) }
-            rawQuery("SELECT id, recorded_at, description FROM local_history " + filter +
-                " ORDER BY recorded_at DESC, id LIMIT " + limit, args).use { rows ->
-                buildList { while (rows.moveToNext()) add(HistoryEvent(rows.getString(0), rows.getLong(1), rows.getString(2))) }
-            }
+    @Synchronized fun history(
+        profileId: String, before: HistoryEvent? = null, limit: Int = 50, query: String = "",
+    ): List<HistoryEvent> = read(profileId) {
+        require(limit in 1..100 && query.length <= 512)
+        val filters = mutableListOf<String>()
+        val arguments = mutableListOf<String>()
+        if (before != null) {
+            filters += "(recorded_at < ? OR (recorded_at = ? AND id > ?))"
+            arguments += listOf(before.timestamp.toString(), before.timestamp.toString(), before.id)
         }
+        if (query.isNotBlank()) {
+            // Search literally, including percent signs and underscores from user text.
+            filters += "instr(lower(description),lower(?)) > 0"
+            arguments += query.trim()
+        }
+        val where = if (filters.isEmpty()) "" else filters.joinToString(" AND ", " WHERE ")
+        rawQuery("SELECT id, recorded_at, description FROM local_history" + where +
+            " ORDER BY recorded_at DESC, id LIMIT " + limit, arguments.toTypedArray()).use { rows ->
+            buildList { while (rows.moveToNext()) add(HistoryEvent(rows.getString(0), rows.getLong(1), rows.getString(2))) }
+        }
+    }
 
     @Synchronized fun capture(directory: File): Capture {
         val layout = current().now
@@ -236,32 +248,40 @@ class ProfileStore(
         publish(layout, destructive = replaceActive)
     }
 
+    private class NoHistoryChanges : RuntimeException()
+
     @Synchronized fun mergeHistory(source: File, expectedActive: String): Int {
         require(current().now.active == expectedActive)
         val original = db.inspect(source).profile
         check(original.id == expectedActive)
-        return change(expectedActive, "Local history imported") {
-            val target = this
-            db.read(source, original) {
-                rawQuery("SELECT id, recorded_at, description FROM local_history", null).use { rows ->
-                    var count = 0
-                    while (rows.moveToNext()) {
-                        val id = rows.getString(0)
-                        val at = rows.getLong(1)
-                        val text = rows.getString(2)
-                        require(Profile.isId(id) && text.length <= 512)
-                        target.rawQuery("SELECT recorded_at, description FROM local_history WHERE id=?", arrayOf(id)).use {
-                            if (it.moveToFirst()) {
-                                require(it.getLong(0) == at && it.getString(1) == text)
-                            } else {
-                                target.execSQL("INSERT INTO local_history VALUES (?,?,?)", arrayOf<Any>(id, at, text))
-                                count++
+        return try {
+            change(expectedActive, resources.getString(R.string.event_import)) {
+                val target = this
+                db.read(source, original) {
+                    rawQuery("SELECT id, recorded_at, description FROM local_history", null).use { rows ->
+                        var count = 0
+                        while (rows.moveToNext()) {
+                            val id = rows.getString(0)
+                            val at = rows.getLong(1)
+                            val text = rows.getString(2)
+                            require(Profile.isId(id) && text.length <= 512)
+                            target.rawQuery("SELECT recorded_at, description FROM local_history WHERE id=?", arrayOf(id)).use {
+                                if (it.moveToFirst()) {
+                                    require(it.getLong(0) == at && it.getString(1) == text)
+                                } else {
+                                    target.execSQL("INSERT INTO local_history VALUES (?,?,?)", arrayOf<Any>(id, at, text))
+                                    count++
+                                }
                             }
                         }
+                        if (count == 0) throw NoHistoryChanges()
+                        count
                     }
-                    count
                 }
             }
+        } catch (_: NoHistoryChanges) {
+            // A repeated import has no event of its own and must not schedule another export.
+            0
         }
     }
 }

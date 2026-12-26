@@ -18,6 +18,7 @@ import com.gernalix.common.settings.SettingsActivity
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
+import kage.crypto.mlkem.MlKem768X25519Identity
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +107,23 @@ class SharedFolderTest {
         assertEquals(expected.all, store.profiles().all)
         store.undoReplacement()
         assertEquals(3, store.profiles().all.size)
+        val secret = MlKem768X25519Identity.new()
+        engine.recipient(secret.recipient().encodeToString())
+        engine.encryption(true)
+        assertTrue("Encrypted publication failed", engine.exportNow())
+        val encrypted = documents(tree).filterKeys {
+            it.startsWith(app.packageName + "-copy-") && it.endsWith(".bundle.age")
+        }.values.first()
+        val known = store.profiles()
+        val wrong = MlKem768X25519Identity.new().encodeToString()
+        assertThrows(Exception::class.java) {
+            engine.restore(encrypted, RestoreAction.ALL_PROFILES, known.active.id, wrong)
+        }
+        assertEquals(known, store.profiles())
+        store.create("After protected copy")
+        engine.restore(encrypted, RestoreAction.ALL_PROFILES, known.active.id, secret.encodeToString())
+        assertEquals(known.all, store.profiles().all)
+        others.forEach { (name, data) -> assertArrayEquals(data, bytes(documents(tree).getValue(name))) }
         engine.configureFolder(null)
         assertNull(engine.status().folder)
     }

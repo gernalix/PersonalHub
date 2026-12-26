@@ -61,7 +61,7 @@ internal fun Route(title: Int, detail: String, onClick: () -> Unit) {
 
 @Composable
 internal fun Toggle(title: String, value: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(value, enabled, Role.Switch, onChange),
+    Row(Modifier.fillMaxWidth().toggleable(value, enabled, Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Switch(checked = value, enabled = enabled, onCheckedChange = null)

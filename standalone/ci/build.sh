@@ -10,7 +10,7 @@ tasks=()
 for product in "${products[@]:0:2}"; do
   tasks+=(":apps:${product##*/}:assemblePersonalDebugAndroidTest")
 done
-./gradlew --no-daemon --continue --max-workers=2 --console=plain \
+./gradlew --no-daemon --warning-mode=summary --continue --max-workers=2 --console=plain \
   :backup:testDebugUnitTest :storage:testDebugUnitTest :settings-ui:testDebugUnitTest \
   :qa:assembleDebug :qa:assembleDebugAndroidTest assemblePersonalDebug bundlePlayRelease \
   "${tasks[@]}" :storage:lintDebug :backup:lintDebug :settings-ui:lintDebug :personal:lintDebug

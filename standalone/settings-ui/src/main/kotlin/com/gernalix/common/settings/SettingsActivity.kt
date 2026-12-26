@@ -14,6 +14,12 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,7 +41,7 @@ import java.util.Date
 internal enum class Page(val title: Int) {
     HOME(R.string.settings_title), GUIDE(R.string.guide_title), PROFILES(R.string.profiles_title),
     BACKUP(R.string.backup_title), HISTORY(R.string.history_title), PRIVACY(R.string.privacy_title),
-    SHORTCUTS(R.string.shortcuts_title),
+    SHORTCUTS(R.string.shortcuts_title), DIAGNOSTICS(R.string.diagnostics),
 }
 
 class SettingsActivity : ComponentActivity() {
@@ -70,6 +76,7 @@ class SettingsActivity : ComponentActivity() {
         var page by rememberSaveable { mutableStateOf(if (openBackup) Page.BACKUP else Page.HOME) }
         val state by model.state.collectAsStateWithLifecycle()
         val data = state.snapshot
+        val historyScroll = key(data?.revision, state.historyQuery) { rememberLazyListState() }
         val messages = remember { SnackbarHostState() }
         val message = state.message?.let { stringResource(it) }
         LaunchedEffect(message) {
@@ -108,7 +115,7 @@ class SettingsActivity : ComponentActivity() {
                         if (!state.busy) Action(R.string.retry, onClick = model::refresh)
                     }
                 } else if (page == Page.HISTORY) {
-                    History(width, state, model)
+                    History(width, state, model, historyScroll)
                 } else key(page) {
                     Column(width.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -119,6 +126,7 @@ class SettingsActivity : ComponentActivity() {
                             Page.BACKUP -> Backup(product, data, model, state.busy)
                             Page.PRIVACY -> Privacy()
                             Page.SHORTCUTS -> Shortcuts()
+                            Page.DIAGNOSTICS -> Diagnostics(data, model, state.busy)
                             Page.HISTORY -> Unit
                         }
                     }
@@ -164,6 +172,7 @@ class SettingsActivity : ComponentActivity() {
         }
         Route(R.string.shortcuts_title, stringResource(R.string.shortcuts_summary)) { navigate(Page.SHORTCUTS) }
         Route(R.string.privacy_title, stringResource(R.string.privacy_summary)) { navigate(Page.PRIVACY) }
+        Route(R.string.diagnostics, stringResource(R.string.diagnostic_summary)) { navigate(Page.DIAGNOSTICS) }
     }
 
     @Composable
@@ -228,20 +237,42 @@ internal fun backupSummary(status: BackupStatus) = when {
 }
 
 @Composable
-private fun History(width: Modifier, state: ScreenState, model: SettingsModel) {
-    LaunchedEffect(state.busy, state.moreHistory) {
-        if (!state.busy && state.moreHistory && state.history.isEmpty() && state.message == null) model.history(true)
+private fun History(width: Modifier, state: ScreenState, model: SettingsModel, scroll: LazyListState) {
+    var search by rememberSaveable(state.historyQuery) { mutableStateOf(state.historyQuery) }
+    val focus = LocalFocusManager.current
+    fun submit() {
+        focus.clearFocus()
+        model.history(true, search.trim())
     }
-    LazyColumn(width, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (state.history.isEmpty() && !state.busy) item { Detail(stringResource(R.string.history_empty)) }
-        items(state.history, key = { it.id }) {
-            Column {
-                Detail(timestamp(it.timestamp))
-                Text(it.description, style = MaterialTheme.typography.bodyLarge)
-            }
+    LaunchedEffect(state.busy, state.loadedHistory) {
+        if (!state.busy && !state.loadedHistory && state.message == null) model.history(true)
+    }
+    Column(width) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = search, onValueChange = { if (it.length <= 512) search = it },
+                modifier = Modifier.weight(1f), singleLine = true,
+                label = { Text(stringResource(R.string.search_history)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submit() }),
+            )
+            TextButton(::submit, enabled = !state.busy) { Text(stringResource(R.string.search)) }
         }
-        if (state.moreHistory && state.history.isNotEmpty()) item {
-            Action(R.string.more, !state.busy) { model.history(false) }
+        LazyColumn(Modifier.fillMaxWidth(), state = scroll, contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (state.history.isEmpty() && !state.busy) item {
+                Detail(stringResource(if (state.historyQuery.isBlank()) R.string.history_empty else R.string.no_matches))
+            }
+            items(state.history, key = { it.id }) {
+                Column {
+                    Detail(timestamp(it.timestamp))
+                    Text(it.description, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            if (state.moreHistory && state.history.isNotEmpty()) item {
+                Action(R.string.more, !state.busy) { model.history(false) }
+            }
         }
     }
 }

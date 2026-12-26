@@ -1,4 +1,5 @@
 """Inspect real outputs for every product and make missing tests an error."""
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
@@ -19,6 +20,8 @@ def verify_package(path, personal):
         code = [archive.read(file) for file in dex]
         if not any(b"Lcom/gernalix/common/settings/SettingsActivity;" in part for part in code):
             raise SystemExit(f"Missing settings in {path}")
+        if not any(os.environ["GITHUB_SHA"].encode() in part for part in code):
+            raise SystemExit(f"Missing source revision in {path}")
         if personal != any(b"Lcom/gernalix/personal/" in part for part in code):
             raise SystemExit(f"Unexpected distribution in {path}")
         if not personal:

@@ -164,4 +164,23 @@
     <string name="history_imported">History imported.</string>
     <string name="file_picker_error">No compatible file picker is available.</string>
     <string name="retention_text">Keep the two newest copies and the newest for each recovery key or plaintext. Additional hourly and daily copies use a 512 MB storage budget when possible.</string>
+    <string name="search_history">Search this profile</string>
+    <string name="search">Search</string>
+    <string name="no_matches">No changes match your search.</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="diagnostic_summary">App version, shared source and backup status.</string>
+    <string name="diagnostic_intro">Select this summary when reporting a problem. It omits profile names, folder paths, keys and addresses.</string>
+    <string name="version_label">Version %1$s (%2$d)</string>
+    <string name="build_type">%1$s · Android API %2$d</string>
+    <string name="build_debug">QA build</string>
+    <string name="play_build">Play</string>
+    <string name="db_version">Database schema %1$d</string>
+    <string name="diagnostic_revision">Shared source</string>
+    <string name="no_revision">Unversioned build</string>
+    <string name="backup_state">Backup status</string>
+    <string name="backup_ok">Last backup verified</string>
+    <string name="waiting_copy">Pending changes</string>
+    <string name="pending_cleanup">Cleanup pending</string>
+    <string name="monitoring_label">Monitoring</string>
+    <string name="copy_not_configured">Disabled</string>
 </resources>

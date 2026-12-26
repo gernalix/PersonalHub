@@ -2,9 +2,18 @@ plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val revision = System.getenv("GITHUB_SHA")
+    ?: rootProject.file("source-revision.txt").takeIf { it.isFile }?.readText()?.trim().orEmpty()
+require(revision.isEmpty() || revision.matches(Regex("[a-f0-9]{40,64}")))
 android {
     namespace = "com.gernalix.common.settings"
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField("String", "SOURCE_REVISION", "\"$revision\"")
+    }
 }
 dependencies {
     api(project(":backup"))

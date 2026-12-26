@@ -39,11 +39,15 @@ subprojects {
                 versionName = product.getProperty("version")
                 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
                 resValue("string", "product_title", label)
+                resValue("color", "product_color", product.getProperty("color").also {
+                    require(it.matches(Regex("#[0-9A-Fa-f]{6}")))
+                })
             }
             buildFeatures { resValues = true }
             androidResources { localeFilters += listOf("en") }
             sourceSets.named("main") {
                 manifest.srcFile(rootProject.file("app-template/AndroidManifest.xml"))
+                res.srcDir(rootProject.file("app-template/res"))
             }
             sourceSets.named("androidTest") {
                 kotlin.srcDir(rootProject.file("app-template/androidTest"))

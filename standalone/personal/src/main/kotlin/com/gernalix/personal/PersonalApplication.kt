@@ -6,6 +6,7 @@ import com.gernalix.common.settings.ServiceOption
 
 /** Only this distribution can offer a product-specific, independently operable Data Bridge. */
 open class PersonalApplication : SettingsApplication() {
+    final override val distribution: String get() = getString(R.string.personal_build)
     protected open val dataBridge: LocalIntegration? = null
 
     final override fun services(): List<ServiceOption> = super.services() +

@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 
 internal data class SettingsSnapshot(
     val profiles: ProfileList,
+    val revision: String,
     val backup: BackupStatus,
     val services: Map<ServiceOption, Boolean>,
 )
@@ -26,6 +27,8 @@ internal data class ScreenState(
     val message: Int? = null,
     val history: List<HistoryEvent> = emptyList(),
     val moreHistory: Boolean = true,
+    val historyQuery: String = "",
+    val loadedHistory: Boolean = false,
 )
 
 internal class SettingsModel(app: Application) : AndroidViewModel(app) {
@@ -71,30 +74,32 @@ internal class SettingsModel(app: Application) : AndroidViewModel(app) {
             val snapshot = withContext(Dispatchers.IO) {
                 try {
                     val engine = host.backups
-                    SettingsSnapshot(engine.profiles.profiles(), engine.status(), host.options.associateWith { it.enabled(host) })
+                    SettingsSnapshot(engine.profiles.profiles(), engine.profiles.revision(), engine.status(), host.options.associateWith { it.enabled(host) })
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
             }
             val old = view.value
             view.value = if (snapshot == null) ScreenState(message = R.string.read_failed)
-                else if (old.snapshot?.profiles?.active != snapshot.profiles.active || success != null)
+                else if (old.snapshot?.revision != snapshot.revision)
                     ScreenState(snapshot, message = result)
                 else old.copy(snapshot = snapshot, message = result ?: old.message, busy = false)
         }
     }
 
-    fun history(reset: Boolean) {
+    fun history(reset: Boolean, query: String = view.value.historyQuery) {
         val current = view.value
         val id = current.snapshot?.profiles?.active?.id ?: return
         if (current.busy || (!reset && !current.moreHistory)) return
+        if (reset && current.loadedHistory && current.historyQuery == query) return
         view.value = current.copy(busy = true)
         viewModelScope.launch {
             val previous = if (reset) emptyList() else current.history
             try {
                 val rows = withContext(Dispatchers.IO) {
-                    host.backups.profiles.history(id, previous.lastOrNull(), 51)
+                    host.backups.profiles.history(id, previous.lastOrNull(), 50, query)
                 }
-                view.value = view.value.copy(busy = false, history = previous + rows.take(50), moreHistory = rows.size > 50)
+                view.value = view.value.copy(busy = false, history = previous + rows, moreHistory = rows.size == 50,
+                    historyQuery = query, loadedHistory = true)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { view.value = view.value.copy(busy = false, message = R.string.read_failed) }
         }

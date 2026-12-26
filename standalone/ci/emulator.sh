@@ -18,10 +18,11 @@ run_suite() {
 }
 adb install qa/build/outputs/apk/debug/*.apk
 adb install qa/build/outputs/apk/androidTest/debug/*.apk
-run_suite com.gernalix.settings.qa 3 false
+run_suite com.gernalix.settings.qa 5 false
 mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
 adb shell mkdir -p /sdcard/Documents/IndependentTest
 second=false
+suites=0
 for product in "${products[@]}"; do
   package="$(sed -n 's/^id=//p' "$product/product.properties").qa"
   [[ "$package" =~ ^[a-z][a-z0-9_.]+\.qa$ ]]
@@ -29,7 +30,7 @@ for product in "${products[@]}"; do
   adb shell am start -W -n "$package/com.gernalix.common.settings.SettingsActivity"
   ready=false
   for _ in {1..60}; do
-    if adb shell run-as "$package" test -s no_backup/local-data/index.json; then
+    if adb shell "run-as $package sh -c 'test -s no_backup/local-data/index.json'"; then
       ready=true
       break
     fi
@@ -42,6 +43,7 @@ for product in "${products[@]}"; do
     adb install "$product"/build/outputs/apk/androidTest/personal/debug/*.apk
     run_suite "$package" 1 "$second"
     second=true
+    ((suites+=1))
   fi
 done
-[[ "$second" == true ]]
+(( suites == (${#products[@]} > 1 ? 2 : 1) ))

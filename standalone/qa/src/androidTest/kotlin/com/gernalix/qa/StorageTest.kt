@@ -89,4 +89,46 @@ class StorageTest {
         assertEquals(active, one.profiles().active)
         assertEquals(before, two.profiles())
     }
+
+    @Test fun repeatedHistoryImportIsANoOpAndPagesHaveNoGaps() {
+        val ctx = isolated("sample.history")
+        val store = ProfileStore(ctx, schema) {}
+        val active = store.profiles().active.id
+        val before = store.capture(File(ctx.root, "before").apply { mkdir() })
+        // A single transaction creates a page boundary with equal timestamps.
+        store.change(active, "Batch") {
+            repeat(102) { i ->
+                execSQL("INSERT INTO local_history VALUES (?,?,?)",
+                    arrayOf<Any>(UUID.randomUUID().toString(), 5000L, "Change " + i + " 100%_"))
+            }
+        }
+        val first = store.history(active)
+        val second = store.history(active, first.last())
+        val third = store.history(active, second.last())
+        assertEquals(listOf(50, 50, 3), listOf(first.size, second.size, third.size))
+        assertEquals(103, (first + second + third).map { it.id }.toSet().size)
+        assertEquals(1, store.history(active, query = "cHANGE 17 ").size)
+        assertTrue(store.history(active, query = "_%").isEmpty())
+        val latest = store.capture(File(ctx.root, "latest").apply { mkdir() })
+        store.importProfile(before.files.single(), true, active)
+        assertTrue(store.history(active).isEmpty())
+        assertEquals(103, store.mergeHistory(latest.files.single(), active))
+        val revision = store.revision()
+        assertEquals(0, store.mergeHistory(latest.files.single(), active))
+        assertEquals(revision, store.revision())
+        assertEquals(1, store.history(active, query = "history imported").size)
+    }
+
+    @Test fun backupKeepsTheCapturedGenerationWhenAWriteFollows() {
+        val ctx = isolated("sample.generation")
+        val store = ProfileStore(ctx, schema) {}
+        val active = store.profiles().active.id
+        val capture = store.capture(ctx.root)
+        store.change(active, "After snapshot") { execSQL("INSERT INTO sample VALUES (42)") }
+        assertNotEquals(capture.revision, store.revision())
+        store.importProfile(capture.files.single(), true, active)
+        assertTrue(store.history(active).isEmpty())
+        store.undoReplacement()
+        assertEquals("After snapshot", store.history(active).single().description)
+    }
 }

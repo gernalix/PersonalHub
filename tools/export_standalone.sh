@@ -24,4 +24,5 @@ else
 fi
 git archive "$sha" -- gradlew gradlew.bat gradle/wrapper | tar -xf - -C "$dest"
 git archive --prefix=third_party/kage/ "$sha:core/database/third_party/kage" | tar -xf - -C "$dest"
+printf '%s\n' "$sha" > "$dest/source-revision.txt"
 printf 'Exported %s from %s\n' "${product:-all products}" "$sha"

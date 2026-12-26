@@ -41,6 +41,8 @@ class ServiceOption(val key: String, val title: String, val integration: LocalIn
 /** Products can supply a domain schema and self-contained adapters. There is no app registry. */
 open class SettingsApplication : Application(), BackupOwner {
     protected open val schema: ProductSchema = ProductSchema.SettingsOnly
+    internal val databaseVersion: Int get() = schema.version
+    open val distribution: String get() = getString(R.string.play_build)
     protected open val workflowy: LocalIntegration? = null
     protected open fun services(): List<ServiceOption> = listOfNotNull(
         workflowy?.let { ServiceOption("workflowy", getString(R.string.workflowy_title), it) }
