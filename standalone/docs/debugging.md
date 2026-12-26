@@ -39,6 +39,6 @@ Per esempio, se il provider tronca un archivio dopo la rinomina, simulare quel s
 
 ## Verifiche condivise
 
-I controlli pubblici usano dati sintetici e un emulatore effimero. Il compilatore produce entrambi i formati per ogni prodotto. Il controllo dei pacchetti verifica la presenza del codice delle impostazioni, la revisione e l’assenza del codice personale nella variante Play. La prova Android avvia i pacchetti di debug e usa il selettore SAF in due installazioni diverse sulla stessa cartella. Verifica sia la lettura delle copie proprie sia il rifiuto delle copie di un altro prodotto.
+I controlli pubblici usano dati sintetici e un emulatore effimero. Il compilatore produce entrambi i formati per ogni prodotto. Il controllo dei pacchetti verifica la presenza del codice delle impostazioni, la revisione e l’assenza del codice personale nella variante Play. La prova Android avvia i pacchetti di debug e usa il selettore SAF in ogni installazione sulla stessa cartella. Verifica sia la lettura delle copie proprie sia il rifiuto delle copie di altri prodotti, il ripristino degli allegati e la revoca del permesso.
 
 Usare runner standard `ubuntu-24.04`, permessi `contents: read`, azioni fissate a revisione e la condizione che il repository sia pubblico. Evitare di caricare APK, backup, dati personali o log di dispositivi reali. Tenere disattivate le Actions sui repository privati.

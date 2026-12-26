@@ -1,6 +1,9 @@
 package com.gernalix.qa
 
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import java.io.File
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.os.SystemClock
@@ -24,7 +27,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Runs in two different application sandboxes on one disposable Android 15 runner. */
+/** Runs in each independent application sandbox on one disposable Android 15 runner. */
 @RunWith(AndroidJUnit4::class)
 class SharedFolderTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -32,6 +35,26 @@ class SharedFolderTest {
     private val engine = (app as BackupOwner).backups
     private val root = "primary:Documents/IndependentTest"
     private val authority = "com.android.externalstorage.documents"
+
+    private fun screenshot(device: UiDevice, label: String) {
+        val dir = File(app.cacheDir, "review")
+        check(dir.isDirectory || dir.mkdirs())
+        val file = File(dir, label + ".png")
+        assertTrue(device.takeScreenshot(file) && file.length() > 4096L)
+    }
+
+    private fun verifiedStatus() {
+        val activity = Intent(app, SettingsActivity::class.java).setAction(app.packageName + ".BACKUP_SETTINGS")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ActivityScenario.launch<SettingsActivity>(activity).use {
+            val device = UiDevice.getInstance(instrumentation)
+            assertTrue(device.wait(Until.hasObject(By.textStartsWith("Last verified ")), 15000))
+            assertTrue(device.hasObject(By.text("IndependentTest")))
+            SystemClock.sleep(200)
+            check(device.currentPackageName == app.packageName)
+            screenshot(device, "23-verified")
+        }
+    }
 
     private fun chooseTree(): Uri {
         val device = UiDevice.getInstance(instrumentation)
@@ -48,6 +71,10 @@ class SharedFolderTest {
             fun click(label: String) {
                 val button = device.wait(Until.findObject(By.text(Pattern.compile(label, Pattern.CASE_INSENSITIVE))), 12000)
                 assertNotNull("Missing system picker action " + label, button)
+                if (label == "Use this folder" && InstrumentationRegistry.getArguments().getString("second") == "false") {
+                    SystemClock.sleep(200)
+                    screenshot(device, "24-tree")
+                }
                 requireNotNull(button).click()
             }
             click("Use this folder")
@@ -79,7 +106,9 @@ class SharedFolderTest {
     private fun bytes(file: Uri) = requireNotNull(app.contentResolver.openInputStream(file)).use { it.readBytes() }
 
     @Test fun verifiedCopiesDoNotCrossApplications() {
-        assertTrue(app.packageName.endsWith(".qa"))
+        check(app.packageName.endsWith(".qa"))
+        check(InstrumentationRegistry.getArguments().getString("synthetic") == "true")
+        check(Build.HARDWARE in setOf("ranchu", "goldfish") || Build.MODEL.contains("sdk", true))
         assertNull(engine.status().folder)
         assertEquals(BackupProtectionMode.ENCRYPTED, engine.status().choice.mode)
         assertFalse(engine.status().monitoring)
@@ -125,6 +154,7 @@ class SharedFolderTest {
         engine.recipient(secret.recipient().encodeToString())
         engine.encryption(true)
         assertTrue("Encrypted publication failed", engine.exportNow())
+        verifiedStatus()
         val encrypted = documents(tree).filterKeys {
             it.startsWith(app.packageName + "-copy-") && it.endsWith(".bundle.age")
         }.values.first()

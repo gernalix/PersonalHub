@@ -190,6 +190,24 @@ class StorageTest {
         }
     }
 
+    @Test fun deletingAnAttachmentDoesNotLeaveItsContentsInTheNextSqliteExport() {
+        val ctx = isolated("sample.deletion")
+        val store = ProfileStore(ctx, schema) {}
+        val active = store.profiles().active.id
+        val uniqueText = "example-deleted-" + UUID.randomUUID()
+        val contents = uniqueText.repeat(8200).encodeToByteArray()
+        val doc = store.change(active, "Added sample") {
+            ProfileDocuments.add(this, "example.txt", "text/plain", contents.inputStream())
+        }
+        fun export(label: String): String {
+            val capture = store.capture(File(ctx.root, label).apply { mkdirs() }).files.single()
+            return String(capture.readBytes(), Charsets.ISO_8859_1)
+        }
+        assertTrue(export("before").contains(uniqueText))
+        store.change(active, "Removed sample") { ProfileDocuments.remove(this, doc.id) }
+        assertFalse(export("after").contains(uniqueText))
+    }
+
     @Test fun timestampsUseIntegerEpochMillisecondsAndRejectIncompatibleDefinitions() {
         val ctx = isolated("sample.time")
         val store = ProfileStore(ctx, schema) {}

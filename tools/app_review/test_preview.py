@@ -594,7 +594,7 @@ def review_gallery(browser, width, dark=False):
 
     def fitting():
         assert not errors, errors
-        overflow = page.evaluate("""() => [...document.querySelectorAll('html,body,#studio,.studio-inner,.studio-nav,main,.studio-page,.studio-note,.nv-content,.nv-phone,.screen-menu,.shot-frame,.audit-box,.review-list button')]
+        overflow = page.evaluate("""() => [...document.querySelectorAll('html,body,#studio,.studio-inner,.studio-nav,main,.studio-page,.studio-note,.nv-content,.nv-phone,.screen-menu,.shot-frame,.audit-box,.review-list button,.review-heading,.study,.study figure,.study figcaption')]
             .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth+3).map(el=>[el.id||el.className,el.clientWidth,el.scrollWidth])""")
         assert not overflow, (width, overflow)
 
@@ -605,6 +605,10 @@ def review_gallery(browser, width, dark=False):
     fitting()
     assert page.locator(".review-list button").count() == len(APPS)
     for product in APPS:
+        page.locator("#walkthrough").select_option(product)
+        assert page.locator("#observations img").count() >= 4
+        assert f"proposal/{product}-" in page.locator("#observations img").first.get_attribute("src")
+        fitting()
         page.locator('[data-open="' + product + '"]').click()
         assert page.locator(".nv-phone").get_attribute("data-app") == product
         assert product in page.locator("#review-notes .overline").inner_text().lower()
@@ -619,10 +623,17 @@ def review_gallery(browser, width, dark=False):
         expected = "soldi-17-banks" if product == "soldi" else product + "-22-narrow"
         assert expected in page.locator("#shot").get_attribute("src")
         if product == "soldi":
-            assert page.locator("#shots button").count() == 22
+            assert page.locator("#shots button").count() == 24
             page.keyboard.press("ArrowRight")
             assert "soldi-20-consent" in page.locator("#shot").get_attribute("src")
         page.locator("#prev").click()
+        index = 16 if product == "soldi" else 11
+        if width < 400:
+            page.locator("#mini-shots").select_option(str(index))
+        else:
+            page.locator(f'[data-shot="{index}"]').click()
+        assert f"{product}-23-verified" in page.locator("#shot").get_attribute("src")
+        fitting()
         page.locator('[data-visit="prototype"]').click()
         assert page.locator(".nv-phone").get_attribute("data-app") == product
         page.locator('[data-section="audit"]').click()

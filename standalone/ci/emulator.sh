@@ -13,7 +13,7 @@ run_suite() {
   local package="$1" minimum="$2" second="$3" result
   local -a selector=()
   if [[ -n "${4:-}" ]]; then
-    [[ "$4" =~ ^[A-Za-z0-9._]+$ ]]
+    [[ "$4" =~ ^[A-Za-z0-9._]+(,[A-Za-z0-9._]+)*$ ]]
     selector=(-e class "$4")
   fi
   result=$(adb shell am instrument -w "${selector[@]}" -e synthetic true -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
@@ -50,19 +50,17 @@ mkdir -p "$review"
 adb install qa/build/outputs/apk/debug/*.apk
 adb install qa/build/outputs/apk/androidTest/debug/*.apk
 failed=0
-run_suite com.gernalix.settings.qa 9 false || failed=1
+run_suite com.gernalix.settings.qa 10 false || failed=1
 mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
 adb shell mkdir -p /sdcard/Documents/IndependentTest
 second=false
 suites=0
 special=0
 expected_special=0
-expected_common=0
+expected_common=${#products[@]}
 for i in "${!products[@]}"; do
   if grep -q '^deviceSuite=' "${products[$i]}/product.properties"; then
     ((expected_special+=1))
-  elif (( i < 2 )); then
-    ((expected_common+=1))
   fi
 done
 for product in "${products[@]}"; do
@@ -88,16 +86,17 @@ for product in "${products[@]}"; do
   echo "$package opened its own profile catalog"
   if [[ -d "$product/build/outputs/apk/androidTest/personal/debug" ]]; then
     adb install "$product"/build/outputs/apk/androidTest/personal/debug/*.apk
+    # All products exercise the same SAF destination. Run the common tests before any product fixtures.
+    common=com.gernalix.qa.SettingsPreviewTest,com.gernalix.qa.SharedFolderTest
+    run_suite "$package" 2 "$second" "$common" || failed=1
+    second=true
+    ((suites+=1))
     suite=$(sed -n 's/^deviceSuite=//p' "$product/product.properties")
     if [[ -n "$suite" ]]; then
       minimum=$(sed -n 's/^deviceTests=//p' "$product/product.properties")
       [[ "$minimum" =~ ^[1-9][0-9]*$ ]]
       run_suite "$package" "$minimum" false "$suite" || failed=1
       ((special+=1))
-    else
-      run_suite "$package" 2 "$second" || failed=1
-      second=true
-      ((suites+=1))
     fi
     while IFS= read -r name; do
       [[ "$name" =~ ^[0-9][0-9]-[a-z]+\.png$ ]] || continue
@@ -106,6 +105,7 @@ for product in "${products[@]}"; do
   fi
 done
 (( special == expected_special && suites == expected_common ))
+echo "Exercised independent automatic exports and restores for $suites packages on a common SAF tree"
 (( failed == 0 ))
 # A second pass uses logical 320dp, the system dark theme and larger text.
 # These overrides apply only on this disposable runner.
@@ -122,5 +122,9 @@ for product in "${products[@]}"; do
   adb shell am force-stop "$package"
 done
 count=$(find "$review" -type f -name '*.png' -size +4k | wc -l)
-(( count >= 2 * ${#products[@]} + (suites > 0 ? 15 : 0) ))
+for product in "${products[@]}"; do
+  test -s "$review/${product##*/}-23-verified.png"
+done
+test -s "$review/${products[0]##*/}-24-tree.png"
+(( count >= 3 * ${#products[@]} + 16 ))
 echo "$count synthetic Android captures from ${#products[@]} independent packages"

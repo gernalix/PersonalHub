@@ -44,6 +44,8 @@ Per estrarre un allegato usare `ProfileDocuments.extract` durante una lettura, i
 
 Il file `.bundle.age` è un archivio cifrato. Il file `.bundle.zip` è leggibile da chiunque vi abbia accesso. L’impronta confronta i byte ma non autentica un archivio in chiaro. Accettare soltanto backup di origine fidata. Un singolo database SQLite è esportabile separatamente con conferma esplicita. Contiene anche la cronologia del profilo.
 
+Le scritture usano `PRAGMA secure_delete=ON` per sovrascrivere in SQLite il contenuto delle righe eliminate o aggiornate. Le prove controllano l’assenza di un allegato eliminato nella successiva esportazione del profilo. Le copie di recupero precedenti, i backup già pubblicati e le copie esterne possono ancora contenere i dati originari. Questa impostazione non garantisce la cancellazione fisica dalla memoria del telefono.
+
 ## Recupero
 
 - **Restore all profiles** prepara e verifica tutti i file in uno spazio privato. Solo dopo l’esito positivo sostituisce il catalogo con una scrittura atomica.

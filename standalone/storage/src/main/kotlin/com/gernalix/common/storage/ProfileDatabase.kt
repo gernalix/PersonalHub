@@ -19,6 +19,8 @@ internal class ProfileDatabase(
 
     private fun SQLiteDatabase.prepareWrite() {
         rawQuery("PRAGMA journal_mode=DELETE", null).use { check(it.moveToFirst() && it.getString(0) == "delete") }
+        // Raw SQLite exports also copy free pages. Wipe removed payloads as each row is updated or deleted.
+        rawQuery("PRAGMA secure_delete=ON", null).use { check(it.moveToFirst() && it.getInt(0) == 1) }
         setForeignKeyConstraintsEnabled(true)
     }
 

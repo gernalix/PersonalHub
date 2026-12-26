@@ -10,9 +10,7 @@ tasks=()
 for i in "${!products[@]}"; do
   product=${products[$i]}
   name="${product##*/}"
-  if (( i < 2 )) || [[ -d "$product/src/androidTest" ]]; then
-    tasks+=(":apps:$name:assemblePersonalDebugAndroidTest")
-  fi
+  tasks+=(":apps:$name:assemblePersonalDebugAndroidTest")
   if [[ -d "$product/src/test" ]]; then
     tasks+=(":apps:$name:testPersonalDebugUnitTest" ":apps:$name:lintPersonalDebug")
   fi

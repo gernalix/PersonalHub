@@ -18,3 +18,14 @@ if grep -IRilE 'personal[ _-]?hub|\bPH\b|phbackup|hubcontext|hubmodule|:feature:
   exit 1
 fi
 bash ci/build.sh
+# Exercise the specialized product with the same libraries and no sibling application present.
+cd "$GITHUB_WORKSPACE"
+one="$RUNNER_TEMP/SingleFinanceApp"
+bash tools/export_standalone.sh "$one" soldi
+(
+  cd "$one"
+  test "$(find apps -name product.properties | wc -l)" -eq 1
+  test -s apps/soldi/product.properties
+  bash ci/build.sh
+)
+echo "Standalone product and collection independently built from the same commit"
