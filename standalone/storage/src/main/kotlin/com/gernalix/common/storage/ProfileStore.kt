@@ -254,7 +254,7 @@ class ProfileStore(
                             if (it.moveToFirst()) {
                                 require(it.getLong(0) == at && it.getString(1) == text)
                             } else {
-                                target.execSQL("INSERT INTO local_history VALUES (?,?,?)", arrayOf(id, at, text))
+                                target.execSQL("INSERT INTO local_history VALUES (?,?,?)", arrayOf<Any>(id, at, text))
                                 count++
                             }
                         }

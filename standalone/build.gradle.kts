@@ -41,6 +41,7 @@ subprojects {
                 resValue("string", "product_title", label)
             }
             buildFeatures { resValues = true }
+            androidResources { localeFilters += listOf("en") }
             sourceSets.named("main") {
                 manifest.srcFile(rootProject.file("app-template/AndroidManifest.xml"))
             }

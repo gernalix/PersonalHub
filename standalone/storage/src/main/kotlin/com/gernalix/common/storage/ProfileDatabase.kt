@@ -99,9 +99,9 @@ internal class ProfileDatabase(
             val result = block()
             check(inTransaction() && identity(this) == before)
             execSQL("UPDATE local_identity SET generation=?, profile=?, name=? WHERE singleton=1",
-                arrayOf(Math.addExact(before.generation, 1L), resultProfile.id, resultProfile.name))
+                arrayOf<Any>(Math.addExact(before.generation, 1L), resultProfile.id, resultProfile.name))
             execSQL("INSERT INTO local_history VALUES (?, ?, ?)",
-                arrayOf(UUID.randomUUID().toString(), System.currentTimeMillis(), description))
+                arrayOf<Any>(UUID.randomUUID().toString(), System.currentTimeMillis(), description))
             result
         }
     }

@@ -6,6 +6,9 @@ import android.content.Context
 import com.gernalix.common.backup.BackupEngine
 import com.gernalix.common.backup.BackupOwner
 import com.gernalix.common.storage.ProductSchema
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Implement only when this app can configure and use the service on its own.
@@ -44,4 +47,10 @@ open class SettingsApplication : Application(), BackupOwner {
     )
     val options by lazy { services().also { check(it.distinctBy { option -> option.key }.size == it.size) } }
     final override val backups by lazy { BackupEngine(this, schema).also { it.start() } }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Reconcile persisted work even when the first screen is a product feature.
+        CoroutineScope(Dispatchers.IO).launch { try { backups } catch (_: Exception) { /* Retried on access. */ } }
+    }
 }

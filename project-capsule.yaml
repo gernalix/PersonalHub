@@ -20,12 +20,17 @@ architecture:
   summary: The Android app composes feature capsules over shared contracts and core
     services; personalhub.db owns canonical module data, while the Notifications capsule
     retains its original private append-only archive.
+    A separate exportable Android build provides shared settings for independently
+    installable applications. It has no dependency on the host database or runtime.
   entrypoints:
+  - standalone/settings.gradle.kts
   - app/src/main/java/com/gernalix/personalhub/MainActivity.kt
   - settings.gradle.kts
   - tools/ph_data_bridge.py
   - explorer/app.py
   important_paths:
+  - standalone/README.md
+  - tools/export_standalone.sh
   - app
   - contracts
   - core
@@ -146,6 +151,8 @@ acceptance:
   Data Bridge, migrations, delivery, Android, Explorer and backups using synthetic data.
   Never start Gradle, emulators or test suites on the workstation as a fallback.
 - Every tracked path must map to the Actions reader. New unmapped paths fail CI.
+- The independent settings job exports committed sources, verifies both distributions
+  on a public hosted runner and uses only synthetic profiles on a disposable Android 15 emulator.
 - Check packaged QA and preview sources against the same feature boundaries as main.
 - Verify Explorer on synthetic snapshots. A browser or live export requires separate evidence.
 - The full Android Gradle check, Room migration on a device and final APK installation
@@ -156,6 +163,7 @@ references:
 freshness:
   reviewed_commit: 139f80b3a65f52c95e273ceb558e507f18a60569
   watch_paths:
+  - standalone
   - app
   - contracts
   - core
@@ -226,6 +234,7 @@ change_verification:
 
 - paths:
   - app/**
+  - standalone/**
   - benchmark/**
   - contracts/**
   - core/**

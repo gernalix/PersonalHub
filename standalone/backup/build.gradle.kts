@@ -3,8 +3,8 @@ android {
     namespace = "com.gernalix.common.backup"
     testOptions { unitTests.isIncludeAndroidResources = true }
     // The exported project contains the pinned upstream tree, including its licenses.
-    val vendor = rootProject.file("third_party/kage/src/kotlin").takeIf { it.isDirectory }
-        ?: rootProject.file("../core/database/third_party/kage/src/kotlin")
+    val vendor = rootProject.file("third_party/kage/src/kotlin")
+    check(vendor.isDirectory) { "Use the exported project with the pinned kage sources and licenses." }
     sourceSets.named("main") { kotlin.srcDir(vendor) }
 }
 dependencies {

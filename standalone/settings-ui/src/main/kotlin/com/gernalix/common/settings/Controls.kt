@@ -1,5 +1,8 @@
 package com.gernalix.common.settings
 
+import android.view.View
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -97,6 +100,11 @@ internal fun Prompt(
         onDismissRequest = dismiss,
         title = { Text(title) },
         text = {
+            val view = LocalView.current
+            SideEffect {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                (window?.decorView ?: view.rootView).importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (detail != null) Detail(detail)
                 OutlinedTextField(

@@ -49,19 +49,21 @@ class ActionsPolicyTests(unittest.TestCase):
         self.assertEqual((['managed-cli'],), child.call_args.args)
         self.assertEqual({'GH_PROMPT_DISABLED': '1'}, child.call_args.kwargs['env'])
 
-    def test_both_in_place_widget_upgrade_paths_are_required(self):
+    def test_every_instrumentation_job_is_required(self):
         import yaml
         self.name = "android-instrumentation-ci"
         path = f".github/workflows/{self.name}.yml"
         jobs = yaml.load((checks.ROOT / path).read_text(), Loader=yaml.BaseLoader)["jobs"]
         run = dict(self.run, path=path)
-        expected = ["instrumentation", "widget-upgrade", "widget-retained"]
+        expected = ["instrumentation", "widget-upgrade", "widget-retained", "standalone-settings"]
+        self.assertEqual(set(expected), set(jobs))
         complete = [dict(self.jobs[0], name=name) for name in expected]
         self.jobs = complete
         self.assertEqual(0, self.verify(run))
-        for route in expected[1:]:
+        for route in expected:
             with self.subTest(route=route):
-                self.assertEqual(route, jobs[route]["env"]["WIDGET_ROUTE"])
+                if route.startswith("widget-"):
+                    self.assertEqual(route, jobs[route]["env"]["WIDGET_ROUTE"])
                 self.jobs = [job for job in complete if job["name"] != route]
                 self.assertEqual(1, self.verify(run))
                 self.jobs = [dict(job, conclusion="skipped") if job["name"] == route else job for job in complete]

@@ -69,6 +69,7 @@ class BackupEngine(context: Context, schema: ProductSchema) {
             tree != null && !accessible -> BackupError.PERMISSION
             tree != null && choice.mode == BackupProtectionMode.ENCRYPTED && choice.recipient == null -> BackupError.RECIPIENT
             else -> preferences.getString("failure", null)?.let { BackupError.valueOf(it) }
+                ?.takeUnless { it == BackupError.RECIPIENT && choice.mode == BackupProtectionMode.PLAINTEXT }
         }
         return BackupStatus(tree, accessible, choice, versions.lastOrNull()?.createdAtMs, versions.size,
             versions.sumOf { it.bytes }, tree != null && BackupVersionInventory.warning(app, tree.toString()),
@@ -130,6 +131,8 @@ class BackupEngine(context: Context, schema: ProductSchema) {
 
     private fun request() {
         if (folder == null) return
+        val choice = BackupExportSettings.capture(app)
+        if (choice.mode == BackupProtectionMode.ENCRYPTED && choice.recipient == null) return
         try {
             WorkManager.getInstance(app).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<AutoBackupWorker>().setInitialDelay(1200, TimeUnit.MILLISECONDS).build())
@@ -157,6 +160,7 @@ class BackupEngine(context: Context, schema: ProductSchema) {
         val result = synchronized(transfer) {
             val tree = folder?.toString() ?: return true
             val choice = BackupExportSettings.capture(app)
+            if (choice.mode == BackupProtectionMode.ENCRYPTED && choice.recipient == null) return true
             val last = BackupVersionInventory.load(app, tree).lastOrNull()
             val now = System.currentTimeMillis()
             if (stopped()) return false
