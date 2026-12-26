@@ -35,8 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gernalix.common.backup.BackupStatus
-import java.text.DateFormat
-import java.util.Date
+import com.gernalix.common.storage.EpochMillis
 
 internal enum class Page(val title: Int) {
     HOME(R.string.settings_title), GUIDE(R.string.guide_title), PROFILES(R.string.profiles_title),
@@ -227,15 +226,15 @@ private fun Privacy() {
     Detail(stringResource(R.string.privacy_service_text))
 }
 
-internal fun timestamp(millis: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+internal fun timestamp(millis: Long): String = EpochMillis.display(millis)
 
 @Composable
 internal fun backupSummary(status: BackupStatus) = when {
     status.folder == null -> stringResource(R.string.backup_off)
     status.error != null -> stringResource(R.string.backup_error)
-    status.lastSuccess == null -> stringResource(R.string.backup_needed)
+    status.lastSuccessAtMs == null -> stringResource(R.string.backup_needed)
     status.pending -> stringResource(R.string.backup_pending)
-    else -> stringResource(R.string.backup_date, timestamp(requireNotNull(status.lastSuccess)))
+    else -> stringResource(R.string.backup_date, timestamp(requireNotNull(status.lastSuccessAtMs)))
 }
 
 @Composable
@@ -268,7 +267,7 @@ private fun History(width: Modifier, state: ScreenState, model: SettingsModel, s
             }
             items(state.history, key = { it.id }) {
                 Column {
-                    Detail(timestamp(it.timestamp))
+                    Detail(timestamp(it.timestampMs))
                     Text(it.description, style = MaterialTheme.typography.bodyLarge)
                 }
             }

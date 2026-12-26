@@ -13,6 +13,14 @@ Ogni identificativo Android ha il proprio spazio privato. Ogni profilo ha un sol
 
 Usare un solo `BackupEngine` per processo. L’applicazione lo inizializza anche se il primo accesso proviene da un worker. Per un prodotto concreto implementare `ProductSchema` con versione positiva, DDL riproducibile e controllo delle invarianti. La versione installata deve corrispondere a quella del file, senza modifiche implicite dei dati importati. Prima di cambiare versione, predisporre una conversione verificata su copia e una prova di ritorno alla versione precedente.
 
+## Timestamp
+
+Tutti gli istanti sono millisecondi dall’epoch Unix UTC del 1º gennaio 1970. Usare `EpochMillis.now()` oppure `EpochMillis.from(instant)`, memorizzare un `Long`, una colonna `INTEGER` con suffisso `_ms` oppure un numero intero JSON con suffisso `Ms`. Le preferenze di dispositivo usano `putLong`. Nel manifesto la chiave è `createdAtMs`, nella cronologia SQLite è `recorded_at_ms`. Il fuso orario viene applicato solo nella presentazione.
+
+Alla creazione dello schema la libreria controlla i nomi e i tipi delle colonne e genera vincoli per inserimenti e aggiornamenti. L’importazione verifica sia lo schema sia i valori reali. Questo evita di rileggere tutte le righe ad ogni modifica. Il controllo dei tipi distingue testo, frazioni e interi. Per distinguere un intero in secondi da uno in millisecondi serve il contratto del dato.
+
+Un convertitore deve conoscere l’unità dichiarata dall’origine. Usare `fromSeconds` soltanto per istanti dichiarati in secondi. Evitare conversioni fondate sul numero di cifre, scritture ISO testuali e arrotondamenti in virgola mobile. Un timestamp precedente all’epoch può essere negativo. Una data di nascita priva di orario, le 08:00 di un promemoria quotidiano o una durata non identificano un istante. L’effettiva esecuzione del promemoria conserva comunque i millisecondi Unix.
+
 ## Scritture e revisioni
 
 Leggere con `ProfileStore.read` e usare `change` per le scritture. Passare sempre il profilo atteso. Passare anche la revisione letta all’apertura dell’editor se un’operazione potrebbe sovrascrivere una modifica concorrente. Eseguire il lavoro su un thread di I/O e chiudere ogni cursore nel blocco. Evitare handle persistenti, transazioni annidate o scritture da un secondo processo.

@@ -18,7 +18,7 @@ def verify_package(path, personal, app_id):
         if not dex:
             raise SystemExit(f"No DEX in {path}")
         code = [archive.read(file) for file in dex]
-        for component in ("settings/SettingsActivity", "backup/BackupEngine", "backup/AutoBackupWorker", "storage/ProfileStore"):
+        for component in ("settings/SettingsActivity", "backup/BackupEngine", "backup/AutoBackupWorker", "storage/ProfileStore", "storage/EpochMillis"):
             descriptor = f"Lcom/gernalix/common/{component};".encode()
             if not any(descriptor in part for part in code):
                 raise SystemExit(f"Missing {component} in {path}")
@@ -53,7 +53,12 @@ for item in products:
     verify_package(single(outputs, "bundle/playRelease/*.aab"), False, identities[item])
     print(f"{item.parent.name}: shared settings in personal and Play, personal code excluded from Play")
 
-reports = list(Path("backup/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+reports = []
+for module in ("storage", "backup"):
+    module_reports = list(Path(module, "build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+    if not module_reports:
+        raise SystemExit(f"Missing test reports from {module}")
+    reports.extend(module_reports)
 count = 0
 for report in reports:
     suite = ET.parse(report).getroot()

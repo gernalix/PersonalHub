@@ -32,11 +32,12 @@ internal class ProfileDatabase(
                     profile TEXT NOT NULL, name TEXT NOT NULL, generation INTEGER NOT NULL CHECK(generation>=0))""")
                 execSQL("INSERT INTO local_identity VALUES (1, ?, ?, ?, 0)", arrayOf(appId, profile.id, profile.name))
                 execSQL("""CREATE TABLE local_history(
-                    id TEXT PRIMARY KEY NOT NULL, recorded_at INTEGER NOT NULL, description TEXT NOT NULL)""")
-                execSQL("CREATE INDEX history_time ON local_history(recorded_at DESC, id)")
+                    id TEXT PRIMARY KEY NOT NULL, recorded_at_ms INTEGER NOT NULL CHECK(typeof(recorded_at_ms)='integer'), description TEXT NOT NULL)""")
+                execSQL("CREATE INDEX history_time ON local_history(recorded_at_ms DESC, id)")
                 execSQL("CREATE TABLE local_settings(name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
                 ProfileDocuments.create(this)
                 schema.create(this)
+                TimestampColumns.validate(this, installGuards = true)
                 version = schema.version
             }
         }
@@ -90,9 +91,10 @@ internal class ProfileDatabase(
             db.rawQuery("PRAGMA quick_check", null).use { require(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) }
             db.rawQuery("PRAGMA foreign_key_check", null).use { require(!it.moveToFirst()) }
             db.rawQuery("""SELECT 1 FROM local_history WHERE
-                typeof(id) <> 'text' OR length(id) <> 36 OR typeof(recorded_at) <> 'integer' OR
-                recorded_at < 0 OR typeof(description) <> 'text' OR length(description) NOT BETWEEN 1 AND 512
+                typeof(id) <> 'text' OR length(id) <> 36 OR typeof(recorded_at_ms) <> 'integer' OR
+                typeof(description) <> 'text' OR length(description) NOT BETWEEN 1 AND 512
                 LIMIT 1""", null).use { require(!it.moveToFirst()) }
+            TimestampColumns.validate(db)
             ProfileDocuments.validate(db)
             schema.validate(db)
             identity(db)
@@ -124,7 +126,7 @@ internal class ProfileDatabase(
             execSQL("UPDATE local_identity SET generation=?, profile=?, name=? WHERE singleton=1",
                 arrayOf<Any>(Math.addExact(before.generation, 1L), resultProfile.id, resultProfile.name))
             execSQL("INSERT INTO local_history VALUES (?, ?, ?)",
-                arrayOf<Any>(UUID.randomUUID().toString(), System.currentTimeMillis(), description))
+                arrayOf<Any>(UUID.randomUUID().toString(), EpochMillis.now(), description))
             result
         }
     }

@@ -1,5 +1,7 @@
 package com.gernalix.common.backup
 
+import com.gernalix.common.storage.EpochMillis
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,7 +24,7 @@ enum class RestoreAction { ALL_PROFILES, ACTIVE_DATABASE, INACTIVE_DATABASE, HIS
 enum class BackupError { PERMISSION, RECIPIENT, SNAPSHOT, PUBLICATION, RECEIPT, SCHEDULING }
 data class BackupStatus(
     val folder: Uri?, val accessible: Boolean, val choice: BackupExportChoice,
-    val lastSuccess: Long?, val copies: Int, val retainedBytes: Long, val cleanupPending: Boolean,
+    val lastSuccessAtMs: Long?, val copies: Int, val retainedBytes: Long, val cleanupPending: Boolean,
     val error: BackupError?, val monitoring: Boolean, val pending: Boolean,
 )
 
@@ -46,7 +48,7 @@ class BackupEngine(context: Context, schema: ProductSchema) {
             val prefs = context.getSharedPreferences(PREFS, 0)
             val tree = prefs.getString("tree", null) ?: return null
             if (prefs.getString("last_tree", null) != tree || prefs.contains("failure")) return null
-            val age = System.currentTimeMillis() - prefs.getLong("committed_at", 0)
+            val age = EpochMillis.now() - prefs.getLong("committed_at_ms", 0)
             return if (age in 0 until BackupRetentionPolicy.DAY_MS) prefs.getString("last_name", null) else null
         }
     }
@@ -164,7 +166,7 @@ class BackupEngine(context: Context, schema: ProductSchema) {
             val choice = BackupExportSettings.capture(app)
             if (choice.mode == BackupProtectionMode.ENCRYPTED && choice.recipient == null) return true
             val last = BackupVersionInventory.load(app, tree).lastOrNull()
-            val now = System.currentTimeMillis()
+            val now = EpochMillis.now()
             if (stopped()) return false
             if (!pending(tree, choice) && !BackupMonitoring.due(app, last?.createdAtMs ?: 0L, now)) return@synchronized true
             if (last != null && now - last.createdAtMs in 0 until BackupRetentionPolicy.automaticInterval(last.bytes))
@@ -201,10 +203,10 @@ class BackupEngine(context: Context, schema: ProductSchema) {
                 val saved = previous + BackupVersion(result.name, result.identity, result.createdAtMs, result.bytes,
                     result.sha256, BackupVersionInventory.recoveryGroup(choice))
                 val edit = preferences.edit().putString("last_tree", tree).putString("last_name", result.name)
-                    .putLong("committed_at", System.currentTimeMillis()).remove("failure")
+                    .putLong("committed_at_ms", EpochMillis.now()).remove("failure")
                     .putString("fingerprint", fingerprint(choice, snapshot.revision))
                 check(BackupVersionInventory.store(edit, tree, saved, pending = true).commit())
-                BackupVersionInventory.prune(app, tree, publisher, saved, System.currentTimeMillis())
+                BackupVersionInventory.prune(app, tree, publisher, saved, EpochMillis.now())
                 true
             }
         } catch (e: CancellationException) { throw e }

@@ -1,5 +1,7 @@
 package com.gernalix.common.backup
 
+import com.gernalix.common.storage.EpochMillis
+
 import android.content.Context
 import android.util.Log
 import org.json.JSONObject
@@ -34,7 +36,7 @@ object BackupMonitoring {
         }
     }
 
-    internal fun due(context: Context, lastExport: Long, now: Long = System.currentTimeMillis()): Boolean =
+    internal fun due(context: Context, lastExport: Long, now: Long = EpochMillis.now()): Boolean =
         configured(context) && (lastExport <= 0 || lastExport > now || now - lastExport >= BackupRetentionPolicy.DAY_MS)
 
     // Serializes the two existing WorkManager entry points without taking the database vault lock.

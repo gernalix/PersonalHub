@@ -31,7 +31,7 @@ data class Profile(val id: String, val name: String) {
 }
 
 data class ProfileList(val active: Profile, val all: List<Profile>, val canUndoReplacement: Boolean)
-data class HistoryEvent(val id: String, val timestamp: Long, val description: String)
+data class HistoryEvent(val id: String, val timestampMs: Long, val description: String)
 data class Capture(val active: String, val revision: String, val files: List<File>)
 data class SnapshotInfo(val profile: Profile, val generation: Long)
 

@@ -25,7 +25,7 @@ internal fun Diagnostics(data: SettingsSnapshot, model: SettingsModel, busy: Boo
     val state = when {
         backup.folder == null -> R.string.backup_off
         backup.error != null -> requireNotNull(backup.error).message()
-        backup.lastSuccess == null -> R.string.backup_needed
+        backup.lastSuccessAtMs == null -> R.string.backup_needed
         else -> R.string.backup_ok
     }
     val source = BuildConfig.SOURCE_REVISION.ifBlank { app.getString(R.string.no_revision) }

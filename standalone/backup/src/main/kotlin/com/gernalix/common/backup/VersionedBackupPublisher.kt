@@ -1,5 +1,7 @@
 package com.gernalix.common.backup
 
+import com.gernalix.common.storage.EpochMillis
+
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -25,10 +27,10 @@ internal fun backupSha256(input: InputStream, expectedBytes: Long): ByteArray? {
 internal object VersionedBackupPublisher {
     fun publish(product: String, publisher: ExportPublisher, stage: ProtectedBackupStage): PublishedBackup {
         val id = UUID.randomUUID().toString()
-        val createdAt = System.currentTimeMillis()
+        val createdAtMs = EpochMillis.now()
         val partial = ".${product}-copy-$id.partial"
         val suffix = if (stage.mode == BackupProtectionMode.ENCRYPTED) "age" else "zip"
-        val name = "${product}-copy-$createdAt-$id.bundle.$suffix"
+        val name = "${product}-copy-$createdAtMs-$id.bundle.$suffix"
         val bytes = stage.file.length()
         val expected = checkNotNull(stage.file.inputStream().use { backupSha256(it, bytes) }) {
             "Backup staging file changed"
@@ -48,7 +50,7 @@ internal object VersionedBackupPublisher {
             verify(created, partial)
             completed = publisher.rename(created, name)
             verify(completed, name)
-            return PublishedBackup(name, completed.identity, createdAt, bytes, expected.joinToString("") { "%02x".format(it) })
+            return PublishedBackup(name, completed.identity, createdAtMs, bytes, expected.joinToString("") { "%02x".format(it) })
         } catch (error: Throwable) {
             // UUID names belong only to this attempt. Never retire an older valid backup.
             runCatching { completed?.delete() }

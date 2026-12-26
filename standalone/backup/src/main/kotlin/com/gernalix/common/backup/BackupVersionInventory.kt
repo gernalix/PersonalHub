@@ -1,5 +1,7 @@
 package com.gernalix.common.backup
 
+import com.gernalix.common.storage.EpochMillis
+
 import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
@@ -75,7 +77,7 @@ internal object BackupVersionInventory {
         val array = root.getJSONArray("files")
         require(array.length() <= MAX_RECORDS)
         return (0 until array.length()).map { i -> array.getJSONObject(i).let {
-            BackupVersion(it.getString("name"), it.getString("identity"), it.getLong("created"),
+            BackupVersion(it.getString("name"), it.getString("identity"), EpochMillis.requireInteger(it.get("createdAtMs")),
                 it.getLong("bytes"), it.getString("sha256"), it.getString("group"))
         } }.also(::validate)
     }
@@ -84,7 +86,7 @@ internal object BackupVersionInventory {
         validate(records)
         val array = JSONArray()
         records.forEach { array.put(JSONObject().put("name", it.name).put("identity", it.identity)
-            .put("created", it.createdAtMs).put("bytes", it.bytes).put("sha256", it.sha256).put("group", it.recoveryGroup)) }
+            .put("createdAtMs", it.createdAtMs).put("bytes", it.bytes).put("sha256", it.sha256).put("group", it.recoveryGroup)) }
         val raw = JSONObject().put("version", 1).put("files", array).toString()
         require(raw.length <= 4 * 1024 * 1024)
         return editor.putString(key(folder), raw).putBoolean(key(folder) + "_pending", pending)

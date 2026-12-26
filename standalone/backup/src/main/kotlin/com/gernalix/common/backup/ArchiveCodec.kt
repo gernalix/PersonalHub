@@ -1,5 +1,7 @@
 package com.gernalix.common.backup
 
+import com.gernalix.common.storage.EpochMillis
+
 import com.gernalix.common.storage.Capture
 import com.gernalix.common.storage.ProfileStore
 import java.io.File
@@ -53,7 +55,7 @@ internal object ArchiveCodec {
                 remaining -= file.length()
             }
             val metadata = JSONObject().put("format", 1).put("product", product)
-                .put("active", snapshot.active).put("profiles", files)
+                .put("createdAtMs", EpochMillis.now()).put("active", snapshot.active).put("profiles", files)
             output.putNextEntry(ZipEntry(MANIFEST))
             output.write(metadata.toString().toByteArray())
             output.closeEntry()
@@ -72,6 +74,7 @@ internal object ArchiveCodec {
             JSONObject(sink.toString("UTF-8"))
         }
         require(metadata.getInt("format") == 1 && metadata.getString("product") == product)
+        EpochMillis.requireInteger(metadata.get("createdAtMs"))
         val list = metadata.getJSONArray("profiles")
         require(list.length() == entries.size - 1)
         var remaining = MAX_BYTES

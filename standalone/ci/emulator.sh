@@ -21,7 +21,7 @@ mkdir -p "$review"
 adb install qa/build/outputs/apk/debug/*.apk
 adb install qa/build/outputs/apk/androidTest/debug/*.apk
 failed=0
-run_suite com.gernalix.settings.qa 8 false || failed=1
+run_suite com.gernalix.settings.qa 9 false || failed=1
 mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
 adb shell mkdir -p /sdcard/Documents/IndependentTest
 second=false

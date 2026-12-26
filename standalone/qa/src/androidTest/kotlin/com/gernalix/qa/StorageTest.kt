@@ -189,4 +189,58 @@ class StorageTest {
             }
         }
     }
+
+    @Test fun timestampsUseIntegerEpochMillisecondsAndRejectIncompatibleDefinitions() {
+        val ctx = isolated("sample.time")
+        val store = ProfileStore(ctx, schema) {}
+        val active = store.profiles().active.id
+        val earliest = System.currentTimeMillis()
+        store.change(active, "Time check") { execSQL("INSERT INTO sample VALUES (1)") }
+        val recorded = store.history(active).single().timestampMs
+        assertTrue(recorded in earliest..System.currentTimeMillis())
+        store.read(active) {
+            rawQuery("SELECT typeof(recorded_at_ms),recorded_at_ms FROM local_history", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("integer", it.getString(0))
+                assertEquals(recorded, it.getLong(1))
+            }
+        }
+        assertThrows(Exception::class.java) {
+            store.change(active, "Text is invalid") {
+                execSQL("UPDATE local_history SET recorded_at_ms='2026-12-27T00:00:00Z'")
+            }
+        }
+        val timed = object : ProductSchema {
+            override val version = 1
+            override fun create(database: SQLiteDatabase) {
+                database.execSQL("CREATE TABLE sample(sent_at_ms INTEGER)")
+            }
+            override fun validate(database: SQLiteDatabase) = Unit
+        }
+        val events = ProfileStore(isolated("sample.events"), timed) {}
+        val owner = events.profiles().active.id
+        events.change(owner, "Valid instants") {
+            execSQL("INSERT INTO sample VALUES (NULL),(-1),(0),(4102444800123)")
+        }
+        val version = events.revision()
+        for (statement in listOf(
+            "INSERT INTO sample VALUES ('2026-01-02')",
+            "UPDATE sample SET sent_at_ms=1710000000000.5",
+        )) {
+            assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+                events.change(owner, "Invalid instant") { execSQL(statement) }
+            }
+            assertEquals(version, events.revision())
+        }
+        for (declaration in listOf("sent_at_ms TEXT", "recorded_at DATETIME", "created_at_s INTEGER", "timestamp REAL")) {
+            val invalid = object : ProductSchema {
+                override val version = 1
+                override fun create(database: SQLiteDatabase) { database.execSQL("CREATE TABLE sample($declaration)") }
+                override fun validate(database: SQLiteDatabase) = Unit
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ProfileStore(isolated("sample.invalid"), invalid) {}.profiles()
+            }
+        }
+    }
 }

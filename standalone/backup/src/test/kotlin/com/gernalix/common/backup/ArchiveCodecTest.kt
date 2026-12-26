@@ -7,6 +7,7 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +41,33 @@ class ArchiveCodecTest {
         snapshot.files.forEach { file ->
             val extracted = decoded.profiles.getValue(file.nameWithoutExtension)
             assertArrayEquals(file.readBytes(), extracted.readBytes())
+        }
+    }
+
+    @Test fun manifestRequiresIntegerMilliseconds() {
+        val start = System.currentTimeMillis()
+        val (_, original) = archive()
+        val end = System.currentTimeMillis()
+        for (replacement in listOf("2026-12-26T14:00:00Z", "123", 1350.5)) {
+            val altered = folder.newFile()
+            ZipFile(original).use { input ->
+                ZipOutputStream(altered.outputStream()).use { output ->
+                    input.entries().asSequence().forEach { entry ->
+                        val bytes = input.getInputStream(entry).use { it.readBytes() }
+                        output.putNextEntry(ZipEntry(entry.name))
+                        if (entry.name == "manifest.json") {
+                            val metadata = JSONObject(String(bytes, Charsets.UTF_8))
+                            assertTrue(metadata.get("createdAtMs") is Long)
+                            assertTrue(metadata.getLong("createdAtMs") in start..end)
+                            output.write(metadata.put("createdAtMs", replacement).toString().toByteArray())
+                        } else output.write(bytes)
+                        output.closeEntry()
+                    }
+                }
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ArchiveCodec.decode("sample.product", altered, folder.newFolder())
+            }
         }
     }
 

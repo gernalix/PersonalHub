@@ -53,10 +53,16 @@ class SharedFolderTest {
             click("Use this folder")
             click("Allow")
             assertTrue("No tree grant returned", accepted.await(15, TimeUnit.SECONDS))
+            val tree = requireNotNull(selected)
+            assertEquals(authority, tree.authority)
+            assertEquals(root, DocumentsContract.getTreeDocumentId(tree))
+            // The picker grant belongs to the activity until the app persists it.
+            engine.configureFolder(tree)
         }
         val tree = requireNotNull(selected)
-        assertEquals(authority, tree.authority)
-        assertEquals(root, DocumentsContract.getTreeDocumentId(tree))
+        assertTrue(app.contentResolver.persistedUriPermissions.any {
+            it.uri == tree && it.isReadPermission && it.isWritePermission
+        })
         return tree
     }
 
@@ -81,7 +87,6 @@ class SharedFolderTest {
         val others = documents(tree).mapValues { bytes(it.value) }
         val second = InstrumentationRegistry.getArguments().getString("second") == "true"
         assertEquals(second, others.isNotEmpty())
-        engine.configureFolder(tree)
         assertTrue(engine.status().accessible)
         assertFalse("Missing key must not downgrade", engine.exportNow())
         assertEquals(others.keys, documents(tree).keys)
@@ -96,11 +101,15 @@ class SharedFolderTest {
             ProfileDocuments.add(this, "sample.bin", "application/octet-stream", original.inputStream())
         }
         store.create("Local copy", cloneActive = true)
+        val earliest = System.currentTimeMillis()
         engine.encryption(false)
         val until = SystemClock.elapsedRealtime() + 45000
-        while (engine.status().lastSuccess == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(250)
-        assertNotNull("Automatic copy did not run: " + engine.status().error, engine.status().lastSuccess)
+        while (engine.status().lastSuccessAtMs == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(250)
+        assertNotNull("Automatic copy did not run: " + engine.status().error, engine.status().lastSuccessAtMs)
         repeat(3) { assertTrue("Manual publication failed", engine.exportNow()) }
+        val receipt = app.getSharedPreferences("local_transfer", 0).all.getValue("committed_at_ms")
+        assertTrue(receipt is Long && receipt in earliest..System.currentTimeMillis())
+        assertTrue(requireNotNull(engine.status().lastSuccessAtMs) in earliest..System.currentTimeMillis())
         val files = documents(tree)
         others.forEach { (name, data) -> assertArrayEquals(data, bytes(files.getValue(name))) }
         val own = files.filterKeys { it.startsWith(app.packageName + "-copy-") && it.endsWith(".bundle.zip") }

@@ -236,8 +236,8 @@ class ProfileStore(
         val filters = mutableListOf<String>()
         val arguments = mutableListOf<String>()
         if (before != null) {
-            filters += "(recorded_at < ? OR (recorded_at = ? AND id > ?))"
-            arguments += listOf(before.timestamp.toString(), before.timestamp.toString(), before.id)
+            filters += "(recorded_at_ms < ? OR (recorded_at_ms = ? AND id > ?))"
+            arguments += listOf(before.timestampMs.toString(), before.timestampMs.toString(), before.id)
         }
         if (query.isNotBlank()) {
             // Search literally, including percent signs and underscores from user text.
@@ -245,8 +245,8 @@ class ProfileStore(
             arguments += query.trim()
         }
         val where = if (filters.isEmpty()) "" else filters.joinToString(" AND ", " WHERE ")
-        rawQuery("SELECT id, recorded_at, description FROM local_history" + where +
-            " ORDER BY recorded_at DESC, id LIMIT " + limit, arguments.toTypedArray()).use { rows ->
+        rawQuery("SELECT id, recorded_at_ms, description FROM local_history" + where +
+            " ORDER BY recorded_at_ms DESC, id LIMIT " + limit, arguments.toTypedArray()).use { rows ->
             buildList { while (rows.moveToNext()) add(HistoryEvent(rows.getString(0), rows.getLong(1), rows.getString(2))) }
         }
     }
@@ -305,14 +305,14 @@ class ProfileStore(
             change(expectedActive, resources.getString(R.string.event_import), expectedRevision) {
                 val target = this
                 db.read(source, original) {
-                    rawQuery("SELECT id, recorded_at, description FROM local_history", null).use { rows ->
+                    rawQuery("SELECT id, recorded_at_ms, description FROM local_history", null).use { rows ->
                         var count = 0
                         while (rows.moveToNext()) {
                             val id = rows.getString(0)
                             val at = rows.getLong(1)
                             val text = rows.getString(2)
                             require(Profile.isId(id) && text.length <= 512)
-                            target.rawQuery("SELECT recorded_at, description FROM local_history WHERE id=?", arrayOf(id)).use {
+                            target.rawQuery("SELECT recorded_at_ms, description FROM local_history WHERE id=?", arrayOf(id)).use {
                                 if (it.moveToFirst()) {
                                     require(it.getLong(0) == at && it.getString(1) == text)
                                 } else {

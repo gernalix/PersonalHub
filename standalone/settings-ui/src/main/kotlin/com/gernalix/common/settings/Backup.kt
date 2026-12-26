@@ -67,8 +67,8 @@ internal fun Backup(product: String, data: SettingsSnapshot, model: SettingsMode
         if (status.folder != null) {
             val name = runCatching { DocumentsContract.getTreeDocumentId(status.folder).substringAfterLast('/') }.getOrNull()
             if (!name.isNullOrBlank()) Detail(name)
-            if (status.lastSuccess != null && (status.pending || status.error != null))
-                Detail(stringResource(R.string.backup_date, timestamp(requireNotNull(status.lastSuccess))))
+            if (status.lastSuccessAtMs != null && (status.pending || status.error != null))
+                Detail(stringResource(R.string.backup_date, timestamp(requireNotNull(status.lastSuccessAtMs))))
             Detail(stringResource(R.string.backup_versions, status.copies, Formatter.formatFileSize(context, status.retainedBytes)))
             if (status.cleanupPending) Detail(stringResource(R.string.backup_cleanup), warning = true)
             status.error?.let { Detail(stringResource(it.message()), warning = true) }
