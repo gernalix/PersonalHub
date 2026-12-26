@@ -36,6 +36,7 @@ internal fun Backup(product: String, data: SettingsSnapshot, model: SettingsMode
     val dismiss = { question = null }
     var requested by rememberSaveable { mutableStateOf<Import?>(null) }
     var expected by rememberSaveable { mutableStateOf<String?>(null) }
+    var expectedRevision by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Uri?>(null) }
     val chooseTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.execute(R.string.folder_linked, R.string.folder_failed) { configureFolder(uri) }
@@ -57,6 +58,7 @@ internal fun Backup(product: String, data: SettingsSnapshot, model: SettingsMode
     }
     fun select(input: Import) {
         expected = current.id
+        expectedRevision = data.revision
         requested = input
         openPicker { chooseInput.launch(arrayOf("*/*")) }
     }
@@ -142,10 +144,11 @@ internal fun Backup(product: String, data: SettingsSnapshot, model: SettingsMode
     val source = selected ?: return
     val kind = requested ?: return
     val id = expected ?: return
-    fun clear() { selected = null; requested = null; expected = null }
+    val revision = expectedRevision ?: return
+    fun clear() { selected = null; requested = null; expected = null; expectedRevision = null }
     fun restore(secret: String?) {
         val success = if (kind == Import.HISTORY) R.string.history_imported else R.string.restore_ok
-        model.execute(success, R.string.restore_error) { restore(source, kind.operation, id, secret) }
+        model.execute(success, R.string.restore_error) { restore(source, kind.operation, id, secret, revision) }
     }
     if (kind == Import.ALL || kind == Import.HISTORY) Prompt(
         stringResource(kind.title), R.string.restore_key, kind.action, ::clear,

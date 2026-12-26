@@ -7,7 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -19,9 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -86,15 +85,17 @@ internal fun Confirm(title: String, detail: String, action: Int, dismiss: () -> 
 }
 
 /** Sensitive fields are ephemeral, hidden in screenshots and never written to saved instance state. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Prompt(
     title: String, label: Int, action: Int, dismiss: () -> Unit, initial: String = "",
     detail: String? = null, secret: Boolean = false, error: Int? = null,
     valid: (String) -> Boolean = { true }, accept: (String) -> Unit,
 ) {
-    var value by remember { mutableStateOf(initial) }
-    val trimmed = value.trim()
-    val allowed = valid(trimmed)
+    val field = remember { TextFieldState(initial) }
+    val value = field.text
+    val trimmed = value.toString().trim()
+    val allowed = value.length <= 16384 && valid(trimmed)
     AlertDialog(
         properties = DialogProperties(securePolicy = if (secret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
         onDismissRequest = dismiss,
@@ -107,21 +108,25 @@ internal fun Prompt(
             }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (detail != null) Detail(detail)
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { if (it.length <= 16384) value = it },
-                    label = { Text(stringResource(label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    isError = value.isNotEmpty() && !allowed,
-                    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
-                        else KeyboardOptions.Default,
-                )
+                if (secret) {
+                    OutlinedSecureTextField(
+                        state = field, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(label)) },
+                        textObfuscationMode = TextObfuscationMode.Hidden,
+                        isError = value.isNotEmpty() && !allowed,
+                    )
+                } else {
+                    OutlinedTextField(
+                        state = field, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(label)) },
+                        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+                        isError = value.isNotEmpty() && !allowed,
+                    )
+                }
                 if (value.isNotEmpty() && !allowed && error != null) Detail(stringResource(error), warning = true)
             }
         },
-        confirmButton = { TextButton({ value = ""; dismiss(); accept(trimmed) }, enabled = allowed) {
+        confirmButton = { TextButton({ field.clearText(); dismiss(); accept(trimmed) }, enabled = allowed) {
             Text(stringResource(action))
         } },
         dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } },

@@ -69,6 +69,19 @@ internal class ProfileDatabase(
         check(inspect(path).profile == profile)
     }
 
+    /** Only a file selected by the private catalog may need SQLite crash recovery. External
+     * candidates are always detached and opened read-only by inspect(). */
+    fun inspectManaged(path: File): SnapshotInfo {
+        require(path.parentFile == directory && path.isFile)
+        if (File(path.path + "-journal").exists()) {
+            open(path, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                identity(db)
+                db.prepareWrite()
+            }
+        }
+        return inspect(path)
+    }
+
     fun inspect(path: File): SnapshotInfo {
         requireStandalone(path)
         return open(path, SQLiteDatabase.OPEN_READONLY).use { db ->

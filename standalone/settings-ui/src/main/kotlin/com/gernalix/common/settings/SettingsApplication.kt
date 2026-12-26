@@ -23,14 +23,22 @@ interface LocalIntegration {
 class ServiceOption(val key: String, val title: String, val integration: LocalIntegration) {
     private fun preferences(context: Context) = context.getSharedPreferences("optional_services", Context.MODE_PRIVATE)
 
-    fun enabled(context: Context) = preferences(context).getBoolean(key, false)
+    private fun scope(context: Context) = (context.applicationContext as BackupOwner).backups.profiles.serviceScope()
 
-    fun setEnabled(context: Context, enabled: Boolean) {
+    /** Called at every entry point, including scheduled or resumed service work. Never exported. */
+    fun enabled(context: Context): Boolean {
+        val granted = preferences(context).getString(key, null) ?: return false
+        return granted == scope(context)
+    }
+
+    @Synchronized fun setEnabled(context: Context, enabled: Boolean, expectedScope: String) {
+        require(scope(context) == expectedScope)
         val prefs = preferences(context)
         if (enabled == this.enabled(context)) return
-        check(prefs.edit().putBoolean(key, enabled).commit())
+        check(prefs.edit().putString(key, if (enabled) expectedScope else null).commit())
         try {
             integration.onConsentChanged(enabled)
+            if (enabled) check(scope(context) == expectedScope)
         } catch (error: Exception) {
             if (enabled) prefs.edit().remove(key).commit()
             throw error

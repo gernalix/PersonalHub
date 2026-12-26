@@ -21,12 +21,17 @@ class ProfileStore(
     private val resources = context.resources
     private val root = File(context.noBackupFilesDir, "local-data")
     private val index = AtomicFile(File(root, "index.json"))
+    private val creating = AtomicFile(File(root, "first-profile.json"))
     private val db = ProfileDatabase(context.packageName, schema, root)
     private var loaded: Catalog? = null
     private var inUse = false
 
-    private data class Slot(val profile: Profile, val token: String = UUID.randomUUID().toString()) {
-        init { require(Profile.isId(token)) }
+    private data class Slot(
+        val profile: Profile,
+        val token: String = UUID.randomUUID().toString(),
+        val scope: String = UUID.randomUUID().toString(),
+    ) {
+        init { require(Profile.isId(token) && Profile.isId(scope)) }
     }
 
     private data class Layout(val active: String, val slots: List<Slot>, val version: String = UUID.randomUUID().toString()) {
@@ -34,11 +39,13 @@ class ProfileStore(
             require(Profile.isId(version))
             slots.map { it.profile }.requireValid(active)
             require(slots.distinctBy { it.token }.size == slots.size)
+            require(slots.distinctBy { it.scope }.size == slots.size)
         }
         fun get(id: String) = slots.single { it.profile.id == id }
         fun json() = JSONObject().put("active", active).put("version", version).put("slots",
             JSONArray().apply { slots.forEach { slot ->
-                put(JSONObject().put("profile", slot.profile.id).put("name", slot.profile.name).put("file", slot.token))
+                put(JSONObject().put("profile", slot.profile.id).put("name", slot.profile.name).put("file", slot.token)
+                    .put("scope", slot.scope))
             } })
     }
 
@@ -50,7 +57,8 @@ class ProfileStore(
         require(array.length() in 1..MAX_PROFILES)
         return Layout(json.getString("active"), List(array.length()) { i ->
             val item = array.getJSONObject(i)
-            Slot(Profile(item.getString("profile"), item.getString("name")), item.getString("file"))
+            Slot(Profile(item.getString("profile"), item.getString("name")), item.getString("file"),
+                item.optString("scope", item.getString("file")))
         }, json.getString("version"))
     }
 
@@ -60,19 +68,51 @@ class ProfileStore(
         return Catalog(parse(data.getJSONObject("now")), data.optJSONObject("previous")?.let(::parse))
     }
 
+    private fun write(target: AtomicFile, value: JSONObject) {
+        val content = value.toString().toByteArray()
+        val stream = target.startWrite()
+        try {
+            stream.write(content)
+            stream.fd.sync()
+            target.finishWrite(stream)
+        } catch (error: Throwable) {
+            target.failWrite(stream)
+            throw error
+        }
+        check(target.readFully().contentEquals(content))
+    }
+
     private fun persist(value: Catalog) {
         val json = JSONObject().put("format", 1).put("now", value.now.json()).put("previous", value.previous?.json())
-        val stream = index.startWrite()
-        try {
-            stream.write(json.toString().toByteArray())
-            stream.fd.sync()
-            index.finishWrite(stream)
-        } catch (error: Throwable) {
-            index.failWrite(stream)
-            throw error
-        } finally { loaded = null }
+        try { write(index, json) } finally { loaded = null }
         check(load() == value)
         loaded = value
+    }
+
+    private fun AtomicFile.present() = baseFile.exists() || File(baseFile.path + ".bak").exists()
+
+    /** The first launch can be interrupted between creating a database and publishing its catalog.
+     * Only the recorded empty bootstrap candidate may be adopted, never an arbitrary existing file. */
+    private fun initialize() {
+        val existing = checkNotNull(root.listFiles()).filter { it.extension == "sqlite" }
+        val layout = if (creating.present()) {
+            parse(JSONObject(creating.readFully().toString(Charsets.UTF_8)))
+        } else {
+            check(existing.isEmpty())
+            val slot = Slot(Profile.create(resources.getString(R.string.profile_default_name)))
+            Layout(slot.profile.id, listOf(slot)).also { write(creating, it.json()) }
+        }
+        val slot = layout.slots.single()
+        val target = file(slot)
+        check(existing.all { it == target })
+        if (!target.exists()) {
+            val stage = File(root, "first-profile.pending")
+            if (stage.exists()) check(SQLiteDatabase.deleteDatabase(stage))
+            db.initialize(stage, slot.profile)
+            check(stage.renameTo(target))
+        }
+        check(db.inspect(target) == SnapshotInfo(slot.profile, 0))
+        persist(Catalog(layout))
     }
 
     private fun cleanup(value: Catalog) {
@@ -86,15 +126,10 @@ class ProfileStore(
         check(!inUse) { "Nested storage operations are not allowed" }
         loaded?.let { return it }
         check(root.isDirectory || root.mkdirs())
-        if (!index.baseFile.exists() && !File(root, "index.json.bak").exists()) {
-            // A missing catalog is not permission to silently replace existing user databases.
-            check(root.listFiles()?.none { it.extension == "sqlite" } == true)
-            val slot = Slot(Profile.create(resources.getString(R.string.profile_default_name)))
-            db.initialize(file(slot), slot.profile)
-            persist(Catalog(Layout(slot.profile.id, listOf(slot))))
-        }
+        if (!index.present()) initialize()
         val value = load()
-        value.now.slots.forEach { check(db.inspect(file(it)).profile == it.profile) }
+        if (creating.present()) creating.delete()
+        value.now.slots.forEach { check(db.inspectManaged(file(it)).profile == it.profile) }
         loaded = value
         cleanup(value)
         return value
@@ -116,6 +151,9 @@ class ProfileStore(
     @Synchronized fun profiles(): ProfileList = current().let {
         ProfileList(it.now.get(it.now.active).profile, it.now.slots.map { slot -> slot.profile }, it.previous != null)
     }
+
+    /** Device-only consent boundary. A clone, imported file or replacement always receives a fresh scope. */
+    @Synchronized fun serviceScope(): String = current().now.let { it.get(it.active).scope }
 
     @Synchronized fun revision(): String {
         val layout = current().now
@@ -139,7 +177,7 @@ class ProfileStore(
     @Synchronized fun rename(id: String, name: String) {
         val old = current().now
         val before = old.get(id)
-        val after = Slot(Profile(id, name.trim()))
+        val after = Slot(Profile(id, name.trim()), scope = before.scope)
         if (before.profile == after.profile) return
         val layout = Layout(old.active, old.slots.map { if (it == before) after else it })
         db.duplicate(file(before), file(after))
@@ -164,7 +202,7 @@ class ProfileStore(
     /** Restore the entire previous layout, retaining the current layout so the operation is reversible. */
     @Synchronized fun undoReplacement() {
         val previous = requireNotNull(current().previous)
-        previous.slots.forEach { check(db.inspect(file(it)).profile == it.profile) }
+        previous.slots.forEach { check(db.inspectManaged(file(it)).profile == it.profile) }
         publish(Layout(previous.active, previous.slots), destructive = true)
     }
 
@@ -179,7 +217,10 @@ class ProfileStore(
         db.read(file(slot), slot.profile, block)
     }
 
-    @Synchronized fun <T> change(profileId: String, description: String, block: SQLiteDatabase.() -> T): T {
+    @Synchronized fun <T> change(
+        profileId: String, description: String, expectedRevision: String? = null, block: SQLiteDatabase.() -> T,
+    ): T {
+        if (expectedRevision != null) require(expectedRevision == revision())
         val result = exclusive { slot ->
             require(slot.profile.id == profileId)
             db.write(file(slot), slot.profile, description, block = block)
@@ -224,8 +265,11 @@ class ProfileStore(
     /** All imports consume detached, app-private files only. Every file passes schema and product checks. */
     @Synchronized fun inspectDetached(file: File): Profile = db.inspect(file).profile
 
-    @Synchronized fun replaceAll(active: String, sources: List<File>, expectedActive: String) {
+    @Synchronized fun replaceAll(
+        active: String, sources: List<File>, expectedActive: String, expectedRevision: String? = null,
+    ) {
         require(current().now.active == expectedActive)
+        if (expectedRevision != null) require(expectedRevision == revision())
         require(sources.size in 1..MAX_PROFILES)
         val slots = sources.map { source ->
             val slot = Slot(db.inspect(source).profile)
@@ -235,7 +279,10 @@ class ProfileStore(
         publish(Layout(active, slots), destructive = true)
     }
 
-    @Synchronized fun importProfile(source: File, replaceActive: Boolean, expectedActive: String) {
+    @Synchronized fun importProfile(
+        source: File, replaceActive: Boolean, expectedActive: String, expectedRevision: String? = null,
+    ) {
+        if (expectedRevision != null) require(expectedRevision == revision())
         val old = current().now
         require(old.active == expectedActive)
         val profile = db.inspect(source).profile
@@ -250,12 +297,12 @@ class ProfileStore(
 
     private class NoHistoryChanges : RuntimeException()
 
-    @Synchronized fun mergeHistory(source: File, expectedActive: String): Int {
+    @Synchronized fun mergeHistory(source: File, expectedActive: String, expectedRevision: String? = null): Int {
         require(current().now.active == expectedActive)
         val original = db.inspect(source).profile
         check(original.id == expectedActive)
         return try {
-            change(expectedActive, resources.getString(R.string.event_import)) {
+            change(expectedActive, resources.getString(R.string.event_import), expectedRevision) {
                 val target = this
                 db.read(source, original) {
                     rawQuery("SELECT id, recorded_at, description FROM local_history", null).use { rows ->

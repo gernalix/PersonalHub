@@ -2,6 +2,8 @@
     <application
         android:name="${settingsOwner}"
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/local_only"
         android:usesCleartextTraffic="false"
         android:label="@string/product_title"
         android:icon="@mipmap/ic_launcher"

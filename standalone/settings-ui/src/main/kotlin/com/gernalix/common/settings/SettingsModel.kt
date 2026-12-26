@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 internal data class SettingsSnapshot(
     val profiles: ProfileList,
     val revision: String,
+    val serviceScope: String,
     val backup: BackupStatus,
     val services: Map<ServiceOption, Boolean>,
 )
@@ -74,7 +75,8 @@ internal class SettingsModel(app: Application) : AndroidViewModel(app) {
             val snapshot = withContext(Dispatchers.IO) {
                 try {
                     val engine = host.backups
-                    SettingsSnapshot(engine.profiles.profiles(), engine.profiles.revision(), engine.status(), host.options.associateWith { it.enabled(host) })
+                    SettingsSnapshot(engine.profiles.profiles(), engine.profiles.revision(),
+                        engine.profiles.serviceScope(), engine.status(), host.options.associateWith { it.enabled(host) })
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
             }

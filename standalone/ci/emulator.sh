@@ -13,12 +13,13 @@ run_suite() {
   local package="$1" minimum="$2" second="$3" result
   result=$(adb shell am instrument -w -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
   printf '%s\n' "$result"
-  [[ "$result" =~ OK\ \(([0-9]+)\ tests?\) && "${BASH_REMATCH[1]}" -ge "$minimum" ]]
+  [[ "$result" =~ OK\ \(([0-9]+)\ tests?\) && "${BASH_REMATCH[1]}" -ge "$minimum" ]] || return 1
   ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed|Tests run: 0' <<<"$result"
 }
 adb install qa/build/outputs/apk/debug/*.apk
 adb install qa/build/outputs/apk/androidTest/debug/*.apk
-run_suite com.gernalix.settings.qa 5 false
+failed=0
+run_suite com.gernalix.settings.qa 7 false || failed=1
 mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
 adb shell mkdir -p /sdcard/Documents/IndependentTest
 second=false
@@ -41,9 +42,10 @@ for product in "${products[@]}"; do
   echo "$package opened its own profile catalog"
   if [[ -d "$product/build/outputs/apk/androidTest/personal/debug" ]]; then
     adb install "$product"/build/outputs/apk/androidTest/personal/debug/*.apk
-    run_suite "$package" 1 "$second"
+    run_suite "$package" 1 "$second" || failed=1
     second=true
     ((suites+=1))
   fi
 done
 (( suites == (${#products[@]} > 1 ? 2 : 1) ))
+(( failed == 0 ))

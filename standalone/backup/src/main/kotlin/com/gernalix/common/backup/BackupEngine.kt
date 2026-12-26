@@ -153,7 +153,9 @@ class BackupEngine(context: Context, schema: ProductSchema) {
     /** The policy is captured before waiting for a running transfer. No plaintext fallback. */
     fun exportNow(): Boolean {
         val choice = BackupExportSettings.capture(app)
-        return synchronized(transfer) { export(choice) }
+        val verified = synchronized(transfer) { export(choice) }
+        if (verified && BackupMonitoring.configured(app)) request()
+        return verified
     }
 
     internal fun automatic(stopped: () -> Boolean): Boolean {
@@ -210,7 +212,10 @@ class BackupEngine(context: Context, schema: ProductSchema) {
     }
 
     /** Restore is always explicit. Inputs are first detached into private storage. */
-    fun restore(uri: Uri, action: RestoreAction, expectedActive: String, key: String?) {
+    fun restore(
+        uri: Uri, action: RestoreAction, expectedActive: String, key: String?,
+        expectedRevision: String = profiles.revision(),
+    ) {
         require(uri.scheme == "content")
         synchronized(transfer) {
             staged { directory ->
@@ -220,14 +225,14 @@ class BackupEngine(context: Context, schema: ProductSchema) {
                 }
                 fun install(file: File) {
                     if (action == RestoreAction.INACTIVE_DATABASE || action == RestoreAction.ACTIVE_DATABASE) {
-                        profiles.importProfile(file, action == RestoreAction.ACTIVE_DATABASE, expectedActive)
+                        profiles.importProfile(file, action == RestoreAction.ACTIVE_DATABASE, expectedActive, expectedRevision)
                         return
                     }
                     val decoded = ArchiveCodec.decode(product, file, directory)
                     decoded.profiles.forEach { (id, database) -> require(profiles.inspectDetached(database).id == id) }
                     if (action == RestoreAction.HISTORY) {
-                        profiles.mergeHistory(decoded.profiles.getValue(expectedActive), expectedActive)
-                    } else profiles.replaceAll(decoded.active, decoded.profiles.values.toList(), expectedActive)
+                        profiles.mergeHistory(decoded.profiles.getValue(expectedActive), expectedActive, expectedRevision)
+                    } else profiles.replaceAll(decoded.active, decoded.profiles.values.toList(), expectedActive, expectedRevision)
                 }
                 if (key.isNullOrBlank()) install(selected)
                 else selected.inputStream().use { source ->

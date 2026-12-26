@@ -86,6 +86,8 @@ class SettingsActivity : ComponentActivity() {
             }
         }
         fun navigate(destination: Page) {
+            messages.currentSnackbarData?.dismiss()
+            model.clearMessage()
             page = destination
             if (destination == Page.HISTORY) model.history(true)
         }
@@ -157,7 +159,7 @@ class SettingsActivity : ComponentActivity() {
             fun toggle(next: Boolean) {
                 val app = applicationContext
                 model.execute(if (next) R.string.service_enabled else R.string.service_disabled, R.string.service_failed) {
-                    service.setEnabled(app, next)
+                    service.setEnabled(app, next, data.serviceScope)
                 }
             }
             Panel {

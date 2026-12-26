@@ -126,9 +126,30 @@ class StorageTest {
         val capture = store.capture(ctx.root)
         store.change(active, "After snapshot") { execSQL("INSERT INTO sample VALUES (42)") }
         assertNotEquals(capture.revision, store.revision())
+        assertThrows(IllegalArgumentException::class.java) {
+            store.importProfile(capture.files.single(), true, active, capture.revision)
+        }
+        assertEquals("After snapshot", store.history(active).single().description)
         store.importProfile(capture.files.single(), true, active)
         assertTrue(store.history(active).isEmpty())
         store.undoReplacement()
         assertEquals("After snapshot", store.history(active).single().description)
+    }
+
+    @Test fun anInterruptedFirstOpenAdoptsOnlyItsRecordedEmptyDatabase() {
+        val ctx = isolated("sample.bootstrap")
+        val initial = ProfileStore(ctx, schema) {}.profiles()
+        val directory = File(ctx.root, "local-data")
+        val index = File(directory, "index.json")
+        val marker = File(directory, "first-profile.json")
+        val layout = org.json.JSONObject(index.readText()).getJSONObject("now")
+        marker.writeText(layout.toString())
+        assertTrue(index.delete())
+        val reopened = ProfileStore(ctx, schema) {}
+        assertEquals(initial, reopened.profiles())
+        assertFalse(marker.exists())
+        assertTrue(index.delete())
+        assertThrows(IllegalStateException::class.java) { ProfileStore(ctx, schema) {}.profiles() }
+        assertEquals(1, directory.listFiles()!!.count { it.extension == "sqlite" })
     }
 }

@@ -1,7 +1,7 @@
 package com.gernalix.qa
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gernalix.common.settings.SettingsActivity
 import com.gernalix.common.settings.SettingsApplication
@@ -16,7 +16,7 @@ class SettingsSmokeTest {
 
     private fun click(label: String) {
         ui.waitUntil(15000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText(label).performScrollTo().performClick()
+        ui.onNodeWithText(label).performScrollTo().assertIsEnabled().assertIsDisplayed().performClick()
     }
 
     private fun back() = ui.onNodeWithContentDescription("Back").performClick()
@@ -37,9 +37,15 @@ class SettingsSmokeTest {
         ui.onNodeWithText("No folder selected").assertExists()
         ui.onNodeWithText("Add recipient").assertExists()
         click("Export active database")
-        ui.onNodeWithText("Cancel").performClick()
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Cancel").fetchSemanticsNodes().size == 1 }
+        ui.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Cancel").assertDoesNotExist()
         back()
         click("Privacy")
         ui.onNodeWithText("Private storage").assertExists()
+        back()
+        click("Diagnostics")
+        ui.onNodeWithText("Synthetic", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Shared source", substring = true).assertExists()
     }
 }
