@@ -269,6 +269,22 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
     private val used = hashSetOf<String>()
     private val childOrder = linkedMapOf<String, MutableList<String>>()
     private val touched = hashSetOf<String>()
+    private val transferred = hashSetOf<String>()
+
+    // An earlier transfer can have both directions on the server while the local
+    // index still lacks the custom field. A section title alone is not evidence.
+    fun recoverContact(source: String, target: String, part: VisiblePart) {
+        fun child(parent: String, name: String) = children(parent).singleOrNull {
+            it.mirrorOrigin == null && !it.completed && it.name == name && it.note.isBlank()
+        }
+        val group = child(source, checkNotNull(part.group)) ?: return
+        val link = child(group.id, part.title) ?: return
+        val reverse = child(target, "People") ?: return
+        val mirror = children(reverse.id).singleOrNull { it.mirrorOrigin == source } ?: return
+        transferred.addAll(listOf(group.id, link.id, reverse.id, mirror.id))
+    }
+
+    fun isTransferred(id: String) = id in transferred
 
     fun detail(parent: String, key: String, label: String, inspect: Boolean, priorLink: String? = null): String {
         val hash = syncHash("detail/$key")
@@ -286,7 +302,9 @@ internal class WorkflowyManagedNodes(val tree: ProjectionTree, private val scope
             val matches = children(parent).filter { it.mirrorOrigin == null && index.forId(it.id) == null &&
                 (titleHash(it.name) == stamp || it.name == priorLink) && it.note.isBlank() }
             check(matches.size <= 1) { MANUAL_CHANGE }
-            if (matches.isNotEmpty() && (index.recovering || parent in recovered || inspect)) {
+            if (matches.size == 1 && isTransferred(matches.single().id)) {
+                matches.single()
+            } else if (matches.isNotEmpty() && (index.recovering || parent in recovered || inspect)) {
                 matches.single().also { recovered.add(it.id) }
             }
             else creates.create(parent, hash, "A", label)

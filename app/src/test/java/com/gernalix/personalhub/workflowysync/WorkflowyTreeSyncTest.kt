@@ -14,6 +14,48 @@ class WorkflowyTreeSyncTest {
     private val firstDay = "2026-12-23"
     private val nextDay = "2026-12-24"
 
+    @Test fun incrementalUpgradeReusesAnExactContactPairOutsideTheOldIndex() {
+        val tree = FakeTree()
+        val other = person.copy(id = "other", title = "Other")
+        val ids = tree.sync(person, other)
+        val source = ids.getValue(person.key)
+        val target = ids.getValue(other.key)
+        val details = tree.create(source, "Contact details", "").id
+        val url = WorkflowyLinkPolicy.deepLink(target)
+        val link = tree.create(details, "Contact · <a href=\"$url\">Other</a>", "").id
+        val section = tree.create(target, "People", "").id
+        val back = tree.mirror(source, section)
+        val manual = tree.mirror(source, "unrelated")
+        val note = tree.create(details, "My note", "").id
+        val existing = tree.nodes.keys.toSet()
+        val linked = person.copy(related = listOf(other.key))
+        assertEquals(ids, tree.sync(linked, other))
+        assertEquals(existing, tree.nodes.keys)
+        assertEquals(back, tree.children(section).single().id)
+        tree.noChanges(linked, other)
+        val renamed = other.copy(title = "Renamed")
+        assertEquals(ids, tree.sync(linked, renamed))
+        assertTrue(tree.title(link).contains(">Renamed</a>"))
+        tree.sync(person, renamed)
+        assertEquals(listOf(note), tree.children(details).map { it.id })
+        assertEquals(listOf(manual), tree.mirrors().map { it.id })
+        tree.noChanges(person, renamed)
+    }
+
+    @Test fun matchingSectionTitlesWithoutThePairDoNotClaimUserContent() {
+        val tree = FakeTree()
+        val other = person.copy(id = "other", title = "Other")
+        val ids = tree.sync(person, other)
+        val section = tree.create(ids.getValue(other.key), "People", "").id
+        val manual = tree.mirror(ids.getValue(person.key), section)
+        val linked = person.copy(related = listOf(other.key))
+        tree.sync(linked, other)
+        tree.sync(person, other)
+        assertEquals(manual, tree.children(section).single().id)
+        assertEquals(listOf(manual), tree.mirrors().map { it.id })
+        assertEquals("People", tree.title(section))
+    }
+
     @Test fun initialTreeAndCalendarMirrorAreIdempotent() {
         val tree = FakeTree()
         val progress = mutableListOf<Pair<Int, Int>>()

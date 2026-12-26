@@ -66,9 +66,10 @@ internal class WorkflowyPlacements(
                 }
                 // V1/V2 placed copies under a managed per-module container.
                 parent in former -> Placement(parent, node.id, calendar = true)
-                // A clean rebuild may reattach the sole matching location in a verified
-                // profile day / inverse section. Never take ownership of extra user mirrors.
-                parent in desired -> Placement(parent, node.id, calendar, owned = nodes.index.recovering)
+                // Reattach a verified pair or rebuild the sole matching location on recovery.
+                // Never take ownership of extra user mirrors.
+                parent in desired -> Placement(parent, node.id, calendar,
+                    owned = nodes.index.recovering || nodes.isTransferred(node.id))
                 else -> null
             }
         }.sortedBy { it.parent }

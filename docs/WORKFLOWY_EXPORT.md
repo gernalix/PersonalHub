@@ -4,7 +4,7 @@ Enable **Integrate Workflowy**, select a fixed first event date and start **Auto
 
 ## What appears in Workflowy
 
-- **People** includes all non-deleted contacts, grouped contact details and dated initiatives. An exact link to another saved contact opens that person's original. Related contacts use links in place of nested mirrors when a chain could become recursive.
+- **People** includes all non-deleted contacts, grouped contact details and dated initiatives. An exact link to another saved contact opens that person's original. Standard links and custom Link fields work for both individual and universal definitions. A custom field must match its definition and belong to the current contact or be universal. Generic fields, private fields and self-links do not create relationships. Related contacts use links in place of nested mirrors when a chain could become recursive.
 - **Places** includes intentionally saved, non-archived places and their visits. A saved address can open a map. PH pairs a check-in and check-out only when the session and place agree and the pair is unambiguous.
 - **Timer** includes sessions and quick events. An actual end and duration appear in the title. An open session shows *In progress* and can have an expected end in the details.
 - **Finance** includes transactions, signed amounts, currencies and item lines.

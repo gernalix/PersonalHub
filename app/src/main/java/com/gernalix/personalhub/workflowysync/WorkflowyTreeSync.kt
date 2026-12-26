@@ -60,6 +60,16 @@ internal class WorkflowyTreeSync(
             val node = originals.getValue(entry.key)
             val days = entry.days(zone)
             val presentation = renderer.render(entry, days.associateWith { views.day(it).dayId })
+            for (part in presentation.parts) {
+                if (!part.key.startsWith("contact/")) continue
+                val target = part.key.removePrefix("contact/")
+                if (byKey.getValue(target).related.any { byKey[it]?.kind == "person" }) continue
+                val section = index.get(syncHash("detail/$target/related/person"))
+                val prior = index.forId(node.id)
+                if (section == null || prior?.placements.orEmpty().none { it.parent == section.id }) {
+                    nodes.recoverContact(node.id, ids.getValue(target), part)
+                }
+            }
             val sections = mutableMapOf<String, String>()
             for (part in presentation.parts) {
                 val parent = part.group?.let { label ->

@@ -24,7 +24,7 @@ class WorkflowyProjectionTest {
         assertNotEquals(projectionFingerprint(listOf(entry),date,zone),projectionFingerprint(listOf(split),date,zone))
         assertNotEquals(projectionFingerprint(listOf(entry),date,zone),projectionFingerprint(listOf(entry.copy(endTimestamp=1234L)),date,zone))
     }
-    @Test fun directoriesUnboundedButEventsHaveFixedLocalCutoff() {
+    private fun withDatabase(block: (SupportSQLiteDatabase) -> Unit) {
         val context=ApplicationProvider.getApplicationContext<Context>()
         val helper=FrameworkSQLiteOpenHelperFactory().create(SupportSQLiteOpenHelper.Configuration.builder(context)
             .name(null).callback(object : SupportSQLiteOpenHelper.Callback(1) {
@@ -32,7 +32,7 @@ class WorkflowyProjectionTest {
                     listOf(
                         "contacts(id,public_id,created_at,updated_at,archived_at,deleted_at)",
                         "contact_fields(id,contact_id,field_type,value,custom_definition_id,position,source)",
-                        "contact_custom_field_definitions(id,title)",
+                        "contact_custom_field_definitions(id,title,kind,owner_contact_id)",
                         "contact_tags(contact_id,tag_id)", "tags(id,name)",
                         "contact_initiatives(id,contact_id,timestamp_utc,initiative_type)",
                         "places(uuid,nickname,address,lat,lon,radius_m,notes,created_at,updated_at,archived)",
@@ -53,8 +53,53 @@ class WorkflowyProjectionTest {
                 }
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
             }).build())
-        helper.use {
-            val db=helper.writableDatabase
+        helper.use { block(it.writableDatabase) }
+    }
+
+    @Test fun onlyMatchingCustomLinksCreateRelationships() = withDatabase { db ->
+        val date = LocalDate.parse("2026-12-23")
+        db.execSQL("INSERT INTO contacts VALUES (1,'a',1,1,NULL,NULL),(2,'b',1,1,NULL,NULL),(3,'c',1,1,NULL,NULL)")
+        db.execSQL("INSERT INTO contact_fields VALUES (1,1,'name','Source',NULL,0,'manual')," +
+            "(2,2,'name','Twin',NULL,0,'manual'),(3,3,'name','Twin',NULL,0,'manual')")
+        db.execSQL("INSERT INTO contact_custom_field_definitions VALUES " +
+            "('custom:local','Family','LINK',1),('custom:all','Friends','LINK',NULL)," +
+            "('custom:text','Other','GENERIC',1),('custom:other','Other','LINK',2)," +
+            "('custom:hidden','Private key','LINK',1)")
+        var id = 3
+        fun field(definition: String, target: String, type: String = definition) {
+            id++
+            db.execSQL("INSERT INTO contact_fields VALUES (?,1,?,?,?,?,'manual')",
+                arrayOf<Any>(id, type, "supercontacts://contact/$target", definition, id))
+        }
+        fun rows() = WorkflowyProjection.read(db, date, zone)
+        val initial = rows()
+        for (invalid in listOf("custom:text", "custom:other", "custom:hidden", "custom:missing")) {
+            field(invalid, "c")
+        }
+        field("custom:local", "c", "custom:all")
+        field("custom:text", "c", "link")
+        for (invalid in listOf("a", "missing", "c?edit", "c#note", "c/subpath")) field("custom:local", invalid)
+        assertEquals(initial, rows())
+        field("custom:local", "b")
+        val local = rows()
+        assertEquals(listOf("people/person/b"), local.single { it.id == "a" }.related)
+        field("custom:all", "b")
+        val linked = rows()
+        assertEquals(local, linked)
+        val source = linked.single { it.id == "a" }
+        assertEquals(listOf("people/person/b"), source.related)
+        assertTrue(source.details.isEmpty())
+        assertNotEquals(projectionFingerprint(initial, date, zone), projectionFingerprint(linked, date, zone))
+        db.execSQL("UPDATE contact_custom_field_definitions SET kind='GENERIC' WHERE id='custom:local'")
+        assertEquals(linked, rows())
+        db.execSQL("UPDATE contact_fields SET value='supercontacts://contact/c' WHERE field_type='custom:all'")
+        assertEquals(listOf("people/person/c"), rows().single { it.id == "a" }.related)
+        db.execSQL("UPDATE contacts SET deleted_at=1 WHERE id=3")
+        assertTrue(rows().single { it.id == "a" }.related.isEmpty())
+    }
+
+    @Test fun directoriesUnboundedButEventsHaveFixedLocalCutoff() {
+        withDatabase { db ->
             val zone=ZoneId.of("Europe/Copenhagen")
             val cutoff=LocalDate.parse("2026-12-23").atStartOfDay(zone).toInstant().toEpochMilli()
             db.execSQL("INSERT INTO contacts VALUES (1,'p',1,1,NULL,NULL)")
@@ -107,7 +152,7 @@ class WorkflowyProjectionTest {
                     arrayOf<Any>(9 + i, "supercontacts://contact/$target", 6 + i))
             }
             db.execSQL("INSERT INTO contact_fields VALUES (19,1,'link','sample://opaque/private',NULL,9,'manual')")
-            db.execSQL("INSERT INTO contact_custom_field_definitions VALUES (1,'Private key')")
+            db.execSQL("INSERT INTO contact_custom_field_definitions VALUES (1,'Private key','LINK',1)")
             db.execSQL("INSERT INTO contact_fields VALUES (20,1,'link','supercontacts://contact/third',1,10,'manual')")
             fun contacts() = WorkflowyProjection.read(db, LocalDate.parse("2026-12-23"), zone).filter { it.kind == "person" }
             val projected = contacts()

@@ -95,8 +95,8 @@ internal object WorkflowyProjection {
 
     // Only the exact navigation form published by PeopleHubAdapter identifies a contact.
     private fun Row.linkedPerson(owner: String): String? {
-        val type = text("field_type")
-        if (type !in setOf("u", "url", "link") || privateField.containsMatchIn(text("custom_title"))) return null
+        val standard = this["custom_definition_id"] == null && text("field_type") in setOf("u", "url", "link")
+        if ((!standard && text("custom_link") != "1") || privateField.containsMatchIn(text("custom_title"))) return null
         val value = text("value")
         val prefix = "supercontacts://contact/"
         if (!value.startsWith(prefix)) return null
@@ -190,7 +190,10 @@ internal object WorkflowyProjection {
     internal fun read(db: SupportSQLiteDatabase, since: LocalDate, zone: ZoneId): List<SyncEntry> {
         val cutoff = since.atStartOfDay(zone).toInstant().toEpochMilli()
         val peopleFields = db.rows("""
-            SELECT f.id,f.contact_id,f.field_type,f.source,f.value,d.title AS custom_title FROM contact_fields f
+            SELECT f.id,f.contact_id,f.field_type,f.source,f.value,f.custom_definition_id,d.title AS custom_title,
+                CASE WHEN d.kind='LINK' AND f.field_type=d.id
+                    AND (d.owner_contact_id IS NULL OR d.owner_contact_id=f.contact_id) THEN 1 ELSE 0 END AS custom_link
+            FROM contact_fields f
             JOIN contacts c ON c.id=f.contact_id AND c.deleted_at IS NULL
             LEFT JOIN contact_custom_field_definitions d ON d.id=f.custom_definition_id
             ORDER BY f.contact_id,f.position,f.id
