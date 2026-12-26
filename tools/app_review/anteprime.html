@@ -326,6 +326,7 @@ const $=q=>root.querySelector(q);
 const phone=$(".nv-phone"), body=$(".nv-content"), tabs=$(".nv-tabs"), bar=$(".nv-bar");
 const safe=t=>String(t??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 const paths={
+ bank:"M3 9 12 3l9 6zM5 10v8M10 10v8M14 10v8M19 10v8M3 19h18M2 22h20",
  timer:"M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0M10 2h4M12 2v3M18 7l2-2M12 10v4l3 2",
  soldi:"M4 6h15q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V6q0-2 3-2l10-2 1 4M21 11h-5a2.5 2.5 0 0 0 0 5h5M17 13.5h.2",
  people:"M15 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21v-2a6 5 0 0 1 6-5h4a6 5 0 0 1 6 5v2M18 4a4 4 0 0 1 0 7M20 15q2 1 2 5",
@@ -530,10 +531,91 @@ const categories=["Groceries","Travel","Dining","Shopping","Home","Income","Othe
 const accounts=["Everyday","Cash","Savings"];
 const moneyIcon=r=>({"Groceries":"shop","Travel":"train","Dining":"coffee","Shopping":"shipments","Income":"down","Home":"home"}[r[1]]||"card");
 const moneyRow=(r,i)=>row("item:"+i,stamp(moneyIcon(r),number(r[2])>0?"pale":"neutral"),r[0],r[1]+" · "+r[3],'<b class="'+(number(r[2])>0?"positive":"")+'">'+(number(r[2])>0?"+":"")+cash(number(r[2]))+'</b>');
+const bankRows=[
+ {name:"River Bank",end:"4210",currency:"EUR",booked:2212.70,available:2204.2,history:[
+  ["Cafe terrace",-8.50,at(20,9,38),"Pending"],["Local market",-38.40,at(20,9,14),"Booked"],["Book club",-25,at(20,9,8),"Booked"],["Train ticket",-12,at(20,8,8),"Booked"],["Studio income",1680,at(18),"Booked"]]},
+ {name:"City Bank",end:"6702",currency:"DKK",booked:900,available:848,history:[
+  ["Metro pass",-52,at(20,8,11),"Pending"],["North studio",240,at(19),"Booked"]]}
+];
+const bankMoney=(n,currency)=>new Intl.NumberFormat("en-IE",{style:"currency",currency,currencyDisplay:"code"}).format(n);
+function bankOverview(){
+ const s=data.settings, connected=!!s.linked, auto=!!s.bankAuto;
+ const last=data.readAtMs, first=!!last;
+ const next=s.bankDueMs||0, canRead=now()>=next;
+ let h=panel('<div class="spread">'+stamp("bank")+'<div class="grow"><h2>'+(connected?"Read-only connection":"Bank access is off")+'</h2><small>'+safe(data.profiles[data.profile])+' · '+(connected?"Connected":"Optional")+'</small></div></div>'+
+  (connected?desc("All linked accounts. Payments and transfers are unavailable.")+link("bankDisconnect","Disconnect"):desc("Read balances and movements from a dedicated service. This preview uses fictional banks.")+action("bankConnect","Connect sample banks","bank")),"focus");
+ h+=panel((connected?toggle("bankAuto","Automatic pull","Read every linked account in the background.",auto):'<div class="spread"><strong class="grow">Automatic pull</strong>'+pill("Off","dim")+'</div>'+desc("Connect a service to turn on automatic reads."))+
+  desc("Manual and automatic reads share 4 attempts in 24 hours, at least 6 hours apart.")+
+  (connected?(canRead?action("bankNow","Read all banks now","repeat"):titlePair("Next eligible check",instantText(next))+desc("Android may delay background work.")):""));
+ if(first){
+  h+=line("Saved bank data")+desc((connected?"Last read":"Offline copy")+" · "+instantText(last));
+  h+=group(bankRows.map((bank,i)=>row("bankAccount:"+i,stamp("bank"),bank.name,"•• "+bank.end+" · "+bank.currency,ico("arrow",16))).join(""));
+  h+=action("bankHistory","All movements","list","")+(connected?"":action("bankClear","Delete saved bank data","trash","bad"));
+ }else h+=empty("No bank data saved yet.","archive");
+ return h;
+}
+function bankAccount(n){
+ const bank=bankRows[n], match=data.matches?.[n];
+ const local=match!=null?available(match):null;
+ const diff=local!=null?Math.round((bank.booked-local)*100)/100:null;
+ const heading='<div class="spread"><h2>'+safe(bank.name)+'</h2>'+pill("•• "+bank.end)+'</div>';
+ const totals=panel(heading+titlePair("Booked",bankMoney(bank.booked,bank.currency))+titlePair("Available",bankMoney(bank.available,bank.currency)),"focus");
+ const mapping=bank.currency!=="EUR"?desc("No local account in "+bank.currency+". Different currencies are kept separate."):panel((local==null?desc("Link an account in the same currency to compare booked balances."):titlePair(accounts[match],cash(local))+titlePair("Difference",cash(diff))+desc(diff===0?"Booked balances match.":"Review the two records. Pending movements are separate."))+action("bankMap",local==null?"Link a local account":"Change linked account","repeat",""));
+ return totals+action("bankHistory:"+n,"View movements","list")+line("Reconciliation")+mapping+desc("Comparing balances never changes your opening balance.");
+}
+function bankHistory(){
+ const currencyOrAll=chosen>=0?bankRows[chosen].name:"All accounts";
+ const rows=bankRows.flatMap((bank,i)=>bank.history.map((entry,j)=>({i,j,entry,bank}))).sort((a,b)=>b.entry[2]-a.entry[2]);
+ const visible=rows.filter(({i,entry})=>(chosen<0||i===chosen)&&(!data.bankStatus||entry[3]===["All","Booked","Pending"][data.bankStatus]));
+ return searchbox("Search movements")+filters("bankStatus",["All","Booked","Pending"],data.bankStatus||0)+line(currencyOrAll)+
+  group(visible.map(({i,j,entry,bank})=>row("bankMovement:"+i+":"+j,"",entry[0],bank.name+" · "+entry[3],'<b>'+safe(bankMoney(entry[1],bank.currency))+'</b>')).join("")||empty("No matching movements."))+emptySearch();
+}
+function bankDetail(n,j){
+ const bank=bankRows[n],r=bank.history[j],local=data.matches?.[n];
+ const peers=records.filter(t=>t[3]===accounts[local]&&number(t[2])===r[1]&&Math.floor(t[4]/86400000)===Math.floor(r[2]/86400000));
+ const already=peers.length===1;
+ const detail=r[3]==="Pending"?"Pending movements stay separate from the local ledger.":local==null?"Link an account to compare this movement.":already?"Matches one local entry.":peers.length>1?"More than one possible match. Review your ledger.":"No matching local entry.";
+ return panel('<h2>'+safe(r[0])+'</h2><div class="big">'+safe(bankMoney(r[1],bank.currency))+'</div>'+pill(r[3]),"focus")+group(titlePair("Bank",bank.name)+titlePair("Account","•• "+bank.end)+titlePair("Reading",instantText(data.readAtMs))+titlePair("Date",dateLabel(r[2])))+line("Local ledger")+panel(desc(detail)+(local!=null&&r[3]==="Booked"&&!peers.length&&data.settings.linked?action("bankImport","Add to "+accounts[local],"plus"):""));
+}
+function pullSample(){
+ const s=data.settings,t=now();
+ if(!s.linked||s.bankDueMs>t){notify("A read is not available yet.");return}
+ data.readAtMs=t;s.bankDueMs=t+21600000;
+ changed("Updated bank data");render(false);notify("2 banks · 2 accounts updated.");
+}
+function bankAction(act,n,raw){
+ const s=data.settings;
+ switch(act){
+ case "banks":go("banks");break;
+ case "bankConnect":question("Connect sample banks?","Use a fictional read-only service. Data copies include downloaded balances and movements.","Connect",()=>{s.linked=true;s.bankAuto=false;render(false)});break;
+ case "bankDisconnect":question("Disconnect?","Automatic pull stops and your offline copy is kept.","Disconnect",()=>{s.linked=false;s.bankAuto=false;render(false)},true);break;
+ case "bankClear":question("Delete saved data?","Remove saved balances and movements in this profile. Local transactions will stay.","Delete",()=>{data.readAtMs=0;data.matches={};changed("Removed bank data");render(false)},true);break;
+ case "bankAuto":
+  if(s.bankAuto){s.bankAuto=false;render(false);return}
+  question("Enable automatic pull?","Download balances and movements for all linked banks when this profile is active. The service controls when banks are contacted.","Enable",()=>{s.bankAuto=true;if(!s.bankDueMs||s.bankDueMs<=now())pullSample();else render(false)});break;
+ case "bankNow":pullSample();break;
+ case "bankAccount":go("bankAccount",n);break;
+ case "bankHistory":data.bankStatus=0;go("bankHistory",Number.isFinite(n)?n:-1);break;
+ case "bankStatus":data.bankStatus=n;render(false);break;
+ case "bankMovement":go("bankMovement",n,raw.split(":")[2]);break;
+ case "bankMap":go("bankMap");break;
+ case "bankMatch":
+  data.matches??={};
+  if(n<0)delete data.matches[chosen];else data.matches[chosen]=n;
+  changed("Account mapping updated");back();break;
+ case "bankImport":{
+  const local=data.matches[chosen],r=bankRows[chosen].history[Number(sub)];
+  question("Add this movement?","Save "+cash(r[1])+" in "+accounts[local]+". This records a local transaction only.","Add",()=>{
+   const saved=[r[0],r[1]<0?"Other":"Income",r[1].toFixed(2),accounts[local],r[2]];
+   records.unshift(saved);changed("Added a booked movement");render();notify("Saved locally.",()=>{records.splice(records.indexOf(saved),1);changed("Import undone")});
+  });break;
+ }
+ }
+}
 function moneyContent(){
  const inc=records.reduce((n,r)=>n+Math.max(0,number(r[2])),0),spent=records.reduce((n,r)=>n-Math.min(0,number(r[2])),0);
  const total=inc-spent+(data.emptyAccount?0:2130.25);
- if(data.tab===1)return line("My accounts")+group(accounts.map((a,i)=>row("account:"+i,stamp(["card","soldi","archive"][i]),a,"EUR",'<b>'+cash(available(i))+'</b>')).join(""))+action("transfer","Transfer between accounts","repeat")+line("Recent transfers")+(data.traces.length?group(data.traces.map(t=>titlePair(t[0],timeText(t[1]))).join("")):empty("No transfers yet.","repeat"));
+ if(data.tab===1)return group(row("banks",stamp("bank"),"Home banking",data.settings.bankAuto?"Automatic pull on":data.settings.linked?"Read-only · Pull off":"Optional · Off"))+line("My accounts")+group(accounts.map((a,i)=>row("account:"+i,stamp(["card","soldi","archive"][i]),a,"EUR",'<b>'+cash(available(i))+'</b>')).join(""))+action("transfer","Transfer between accounts","repeat")+line("Recent transfers")+(data.traces.length?group(data.traces.map(t=>titlePair(t[0],timeText(t[1]))).join("")):empty("No transfers yet.","repeat"));
  if(data.tab===2)return line("Recurring payments")+group(data.recurring.map(([name,detail,on],i)=>toggle("recurring:"+i,name,detail,on)).join(""))+action("newRepeat","Add recurring payment","plus");
  if(data.tab===3){
   const month=records.filter(r=>r[4]>=at(1,0)&&r[4]<at(32,0));
@@ -542,7 +624,7 @@ function moneyContent(){
   return line("December",link("limit","Edit budget"))+panel('<div class="big">'+cash(monthSpent)+'</div>'+desc("of "+cash(data.budget)+" this month")+progress(monthSpent/data.budget*100),"focus")+line("By category")+(summary.length?panel(summary.map(([c,v])=>'<div>'+titlePair(c,cash(v))+progress(v/monthSpent*100)+'</div>').join("")):empty("No expenses yet."));
  }
  const arcs='<div class="arc" aria-hidden="true">'+Array.from({length:11},(_,n)=>'<i style="transform:translateY('+n*7+'px) rotate('+n*5+'deg)"></i>').join("")+'</div>';
- return panel(arcs+'<span>Available balance</span><div class="big">'+cash(total)+'</div><div class="cashflow"><div><span>'+ico("down",15)+' Income</span><b>'+cash(inc)+'</b></div><div><span>'+ico("up",15)+' Expenses</span><b>'+cash(spent)+'</b></div></div>',"balance")+options(action("new","Expense","minus"),action("income","Income","plus",""))+line("Transactions")+listRows(moneyRow);
+ return panel(arcs+'<span>Available balance</span><div class="big">'+cash(total)+'</div><div class="cashflow"><div><span>'+ico("down",15)+' Income</span><b>'+cash(inc)+'</b></div><div><span>'+ico("up",15)+' Expenses</span><b>'+cash(spent)+'</b></div></div>',"balance")+options(action("new","Expense","minus"),action("income","Income","plus",""))+line("Transactions",link("banks","Home banking"))+listRows(moneyRow);
 }
 const personRow=(r,i)=>row("item:"+i,avatar(r[0],i),r[0],r[1],r[5]?'<span class="eyebrow">'+ico("star",17)+'</span>':ico("arrow",16));
 function peopleContent(){
@@ -718,7 +800,7 @@ function editor(){
 }
 const srcNames=()=>[...new Set(records.map(r=>r[1]))];
 const groupNames=()=>srcNames().sort();
-const microNames={custom:"Custom dose",intakeEdit:"Edit entry",newRun:"Set up timer",quickDetail:"Quick event",newChain:"New chain",account:"Account",transfer:"Transfer",limit:"Monthly budget",newRepeat:"Recurring payment",group:"Group",occasion:"Add an event",adjust:"Adjust stock",recordNotes:"Local notes",source:"Source",filterSources:"Excluded sources",practice:"Type the text",practiceLog:"Session details",reaction:"Reaction time",dayDetail:"Daily entries",find:"Search",item:"Details",trial:"Trial result",edit:"Edit",finish:"Finish session",corrections:"Review session"};
+const microNames={banks:"Home banking",bankAccount:"Bank account",bankMap:"Link account",bankHistory:"Bank movements",bankMovement:"Movement",custom:"Custom dose",intakeEdit:"Edit entry",newRun:"Set up timer",quickDetail:"Quick event",newChain:"New chain",account:"Account",transfer:"Transfer",limit:"Monthly budget",newRepeat:"Recurring payment",group:"Group",occasion:"Add an event",adjust:"Adjust stock",recordNotes:"Local notes",source:"Source",filterSources:"Excluded sources",practice:"Type the text",practiceLog:"Session details",reaction:"Reaction time",dayDetail:"Daily entries",find:"Search",item:"Details",trial:"Trial result",edit:"Edit",finish:"Finish session",corrections:"Review session"};
 function domainPage(){
  const r=records[chosen];
  if(view==="item")return details(r);
@@ -741,6 +823,11 @@ function domainPage(){
  case "newRepeat":return form("newRepeat",nameInput("Payment")+amount("amount","Amount in euros")+pick("interval","Repeat",["Weekly","Monthly","Yearly"],"Monthly")+pick("account","Account",accounts,"Everyday")+whenInput("next","First payment","2027-01-01"));
  case "group":return line(groupNames()[chosen]||sub)+listRows(personRow,t=>t[1]===groupNames()[chosen]);
  case "occasion":return records.length?form("occasion",pick("owner","Contact",records.map((t,i)=>(i+1)+" · "+t[0]),(chosen+1)+" · "+r[0])+nameInput("Event","Birthday")+whenInput("when","Date","2027-01-08")):empty("Add a contact first.")+action("new","New contact","plus");
+ case "banks":return bankOverview();
+ case "bankAccount":return bankAccount(chosen);
+ case "bankHistory":return bankHistory();
+ case "bankMap":return intro(bankRows[chosen].name,"Select one account in the same currency.")+group(accounts.map((a,i)=>row("bankMatch:"+i,stamp("card"),a,cash(available(i)),data.matches?.[chosen]===i?ico("check"):ico("arrow"))).join(""))+(data.matches?.[chosen]!=null?action("bankMatch:-1","Remove link","","bad"):"");
+ case "bankMovement":return bankDetail(chosen,Number(sub));
  case "custom":case "intakeEdit":return doseEditor(r,view==="intakeEdit");
  case "adjust":return form("adjust",intro(r[0],measure(r[4],r[3])+" in stock")+pick("mode","Adjustment",["Add","Remove","Set stock to"],"Add")+amount("quantity","Quantity","1","0","0.001")+short("reason","Reason"));
  case "recordNotes":return form("recordNotes",area("body","Note for this profile",data.notes)+desc("The note stays with this profile."));
@@ -782,7 +869,7 @@ function commonPage(){
  const s=data.settings, name=data.profiles[data.profile];
  switch(view){
  case "settings":
-  return panel('<div class="spread">'+mark(id)+'<div class="grow"><h2>'+app.name+'</h2><small>'+safe(name)+' · Active profile</small></div></div>'+desc("Only this app can open its private database."),"focus")+group(row("guide",stamp("book"),shared.guide,"Choose how to protect your data, step by step."))+line("On this device")+group(row("profiles",stamp("people"),shared.profiles,"Create, copy, rename or switch databases.")+row("backup",stamp("folder"),shared.backup,backupLabel())+row("local",stamp("history"),shared.local,"Review changes to the active profile."))+group(row("shortcuts",stamp("home"),shared.shortcuts,"Pin settings or backups.")+row("privacy",stamp("lock"),shared.privacy,"Storage, permissions and optional connections.")+row("diagnostics",stamp("info"),shared.diagnostics,"App version, shared source and backup status."));
+  return panel('<div class="spread">'+mark(id)+'<div class="grow"><h2>'+app.name+'</h2><small>'+safe(name)+' · Active profile</small></div></div>'+desc("Only this app can open its private database."),"focus")+group(row("guide",stamp("book"),shared.guide,"Choose how to protect your data, step by step."))+line("On this device")+group(row("profiles",stamp("people"),shared.profiles,"Create, copy, rename or switch databases.")+row("backup",stamp("folder"),shared.backup,backupLabel())+row("local",stamp("history"),shared.local,"Review changes to the active profile."))+(id==="soldi"?line("Optional services")+group(row("banks",stamp("bank"),"Home banking","Balances, movements and automatic reads.")):"")+group(row("shortcuts",stamp("home"),shared.shortcuts,"Pin settings or backups.")+row("privacy",stamp("lock"),shared.privacy,"Storage, permissions and optional connections.")+row("diagnostics",stamp("info"),shared.diagnostics,"App version, shared source and backup status."));
  case "guide":
   return [["Choose a profile","Start empty or copy the active profile.","Manage profiles","profiles"],["Protect your data","Save a public age recipient and choose a folder. Store your recovery key separately.","Set up backups","backup"],["Review local history","The active profile keeps its changes inside its own database.","Open history","local"]].map(([a,b,c,k],i)=>panel('<div class="spread"><span class="stamp">'+(i+1)+'</span><div class="grow"><h2>'+a+'</h2></div></div>'+desc(b)+action(k,c,"",i?"":"primary"))).join("");
  case "profiles":return profileView();
@@ -806,6 +893,7 @@ function emptyDomain(){
  return {...clear,items:[],quick:fresh.quick.map(([v])=>[v,0]),stats:Array(7).fill(0),days:0,attempts:[],elapsed:0,stopped:true,focus:"New timer",chains:[],recurring:[],emptyAccount:true};
 }
 function loadProfile(n){
+ if(id==="soldi"){data.settings.linked=false;data.settings.bankAuto=false}
  for(const key of Object.keys(data))if(!deviceKeys.has(key))delete data[key];
  Object.assign(data,copy(data.vault[n]));
  records=data.items;data.profile=n;data.tab=0;data.filter=0;data.locked=true;data.signal=null;
@@ -1093,6 +1181,7 @@ function triggerTrial(){
 }
 function actionHandler(input){
  const [act,arg]=input.split(":"),n=Number(arg),r=records[chosen];
+ if(id==="soldi"&&act.startsWith("bank")){hideMessage();bankAction(act,n,input);return}
  if(act==="undo"){const reverse=undo;if(reverse){reverse();render(false);notify("Undone.")}return}
  hideMessage();
  switch(act){

@@ -176,6 +176,73 @@ class Review:
         self.action("back")
         self.action("back")
 
+    def banking(self, capture=False):
+        a = self.action
+        self.select("soldi")
+        a("tab:0")
+        a("banks", "banks")
+        assert "Bank access is off" in self.phone.inner_text()
+        if capture:
+            self.capture("05-banks")
+        a("bankConnect", "confirm")
+        a("back", "banks")
+        a("bankConnect")
+        a("accept", "banks")
+        switch = self.phone.locator('[data-act="bankAuto"]')
+        assert switch.get_attribute("aria-checked") == "false"
+        a("bankAuto", "confirm")
+        a("accept", "banks")
+        assert switch.get_attribute("aria-checked") == "true"
+        assert not self.phone.locator('[data-act="bankNow"]').count()
+        assert "2 banks" in self.phone.inner_text() and "Next eligible check" in self.phone.inner_text()
+        assert self.phone.locator('[data-act^="bankAccount:"]').count() == 2
+        a("hide")
+        if capture:
+            self.capture("06-automatic")
+        a("bankAccount:1", "bankAccount")
+        assert "DKK" in self.phone.inner_text()
+        assert not self.phone.locator('[data-act="bankMap"]').count()
+        a("back")
+        a("bankAccount:0")
+        a("bankMap")
+        a("bankMatch:0")
+        assert "Difference" in self.phone.inner_text()
+        if capture:
+            self.capture("07-mapping")
+        a("bankHistory:0")
+        a("bankStatus:2")
+        a("bankMovement:0:0")
+        assert not self.phone.locator('[data-act="bankImport"]').count()
+        a("back")
+        a("bankStatus:1")
+        a("bankMovement:0:2")
+        a("bankImport")
+        a("accept")
+        assert "Matches one local entry" in self.phone.inner_text()
+        a("undo")
+        a("back")
+        a("back")
+        a("back")
+        a("bankHistory")
+        if capture:
+            self.capture("08-movements")
+        search = self.phone.locator("[data-search]")
+        search.fill("Metro pass")
+        assert self.phone.locator(".entry:visible").count() == 1
+        a("back")
+        a("bankAuto")
+        a("bankDisconnect")
+        a("accept")
+        assert "Offline copy" in self.phone.inner_text()
+        a("bankClear")
+        a("accept")
+        assert not self.phone.locator('[data-act^="bankAccount:"]').count()
+        a("back")
+        a("settings")
+        a("banks")
+        a("back")
+        a("back")
+
     def journeys(self):
         a, f = self.action, self.form
         self.select("timer")
@@ -255,6 +322,26 @@ class Review:
         f({"quantity": "2"}, "item")
         a("take:0")
         assert "2.5 unit" in self.phone.inner_text()
+        a("custom")
+        f({"dose": "0"}, "custom")
+        assert "positive" in self.phone.inner_text()
+        f({"dose": "3,5"}, "item")
+        a("back")
+        a("tab:2")
+        assert "3.5 units" in self.phone.inner_text()
+        a("intakeEdit:0:0")
+        field = self.phone.locator('[name="when"]')
+        previous = field.get_attribute("data-epoch-ms")
+        f({}, "home")
+        a("intakeEdit:0:0")
+        assert field.get_attribute("data-epoch-ms") == previous
+        f({"dose": "1.25"}, "home")
+        a("intakeEdit:0:0")
+        a("deleteIntake")
+        a("accept", "home")
+        a("undo")
+        a("intakeEdit:0:0")
+        assert "1.25" == self.phone.locator('[name="dose"]').input_value()
         a("back")
 
         self.select("notifications")
@@ -317,6 +404,70 @@ class Review:
         assert not self.errors, self.errors
 
 
+def review_gallery(browser, width, dark=False):
+    """Test the personal review shell using offline placeholder image URLs, never a bank session."""
+    import re
+    mock = re.sub(r'^  if\(window.openai\?\.sendFollowUpMessage\).*?$\n  else ', "  ", FRAGMENT, flags=re.MULTILINE)
+    mock = mock.replace('window.openai?.sendFollowUpMessage?"Invia il giudizio in chat":', "")
+    assert "sendFollowUpMessage" not in mock
+    template = (BASE / "review.html").read_text(encoding="utf-8")
+    page = browser.new_page(viewport={"width": width, "height": 996}, offline=True,
+                            is_mobile=width < 400, has_touch=width < 400,
+                            color_scheme="dark" if dark else "light")
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.on("request", lambda req: errors.append("Unexpected outside request") if req.url.startswith(("http:", "https:")) else None)
+    page.set_default_timeout(3700)
+    page.set_content(template.replace("<!-- PROTOTYPES -->", mock))
+
+    def fitting():
+        assert not errors, errors
+        overflow = page.evaluate("""() => [...document.querySelectorAll('html,body,#studio,.studio-inner,.studio-nav,main,.studio-page,.studio-note,.nv-content,.nv-phone,.screen-menu,.shot-frame,.audit-box,.review-list button')]
+            .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth+3).map(el=>[el.id||el.className,el.clientWidth,el.scrollWidth])""")
+        assert not overflow, (width, overflow)
+
+    fitting()
+    page.locator("#theme").click()
+    page.locator("#theme").click()
+    page.locator('[data-section="audit"]').click()
+    fitting()
+    assert page.locator(".review-list button").count() == len(APPS)
+    for product in APPS:
+        page.locator('[data-open="' + product + '"]').click()
+        assert page.locator(".nv-phone").get_attribute("data-app") == product
+        assert product in page.locator("#review-notes .overline").inner_text().lower()
+        page.locator('[data-visit="flow"]').click()
+        fitting()
+        if product == "soldi":
+            assert page.locator(".nv-phone").get_attribute("data-view") == "banks"
+        page.locator('[data-visit="native"]').click()
+        assert page.locator("#shot").get_attribute("src") == f"android/{product}-01-settings.webp"
+        fitting()
+        page.locator("#next").click()
+        expected = "soldi-17-banks" if product == "soldi" else product + "-22-narrow"
+        assert expected in page.locator("#shot").get_attribute("src")
+        if product == "soldi":
+            assert page.locator("#shots button").count() == 22
+            page.keyboard.press("ArrowRight")
+            assert "soldi-20-consent" in page.locator("#shot").get_attribute("src")
+        page.locator("#prev").click()
+        page.locator('[data-visit="prototype"]').click()
+        assert page.locator(".nv-phone").get_attribute("data-app") == product
+        page.locator('[data-section="audit"]').click()
+    page.locator('[data-open="soldi"]').click()
+    page.locator('[data-visit="flow"]').click()
+    page.locator('.nv-phone [data-act="bankConnect"]').click()
+    page.locator('.nv-phone [data-act="accept"]').click()
+    page.locator('.nv-phone [data-act="bankAuto"]').click()
+    page.locator('.nv-phone [data-act="accept"]').click()
+    page.locator('.nv-phone [data-act="hide"]').click()
+    fitting()
+    page.screenshot(path=OUT / ("soldi-10-mobile.png" if width < 400 else "soldi-09-studio.png"),
+                    animations="disabled")
+    page.close()
+    print(f"Review gallery passed at {width}px", flush=True)
+
+
 def main():
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["repository"]["visibility"] != "public":
         raise RuntimeError("Requires a standard public hosted run")
@@ -329,10 +480,15 @@ def main():
             narrow = Review(browser, 320, dark=True, coarse=True)
             narrow.screens(mobile=True)
             print(f"Checked {len(normal.visited)} distinct app screens in both conditions", flush=True)
+            normal.banking(capture=True)
+            narrow.banking()
+            print("Bank connection, consent, rate limit, matching and offline review passed", flush=True)
             detail = Review(browser, 716)
             detail.profiles_and_backups()
             detail.journeys()
             print("All 9 synthetic product journeys passed, including profile and backup simulations", flush=True)
+            review_gallery(browser, 1240)
+            review_gallery(browser, 320, dark=True)
         finally:
             browser.close()
 

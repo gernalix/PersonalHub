@@ -17,6 +17,7 @@ internal class BankAccess(context: Context, private val base: String, storage: S
     private val prefs = context.getSharedPreferences(storage, Context.MODE_PRIVATE)
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    val serviceHost: String? = base.takeIf(String::isNotEmpty)?.let { java.net.URI(it).host }
     val session get() = prefs.getString("session", null)
     val scope get() = prefs.getString("scope", null)
     val enabled get() = prefs.getBoolean("automatic", false) && session != null && scope != null

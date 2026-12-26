@@ -1,5 +1,13 @@
 package com.gernalix.soldi
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.*
@@ -34,7 +42,7 @@ class BankDeviceTest {
     private val name = "fixture-" + UUID.randomUUID()
     private val token = UUID.randomUUID().toString()
     private fun access() = BankAccess(app, "https://example.invalid/api/v1", name)
-    private var schedule = false
+    @Volatile private var schedule = false
     private var count = 0
     private var hook: ((BankQuery) -> BankResponse?)? = null
     private val api = BankApi { query, credential ->
@@ -190,19 +198,59 @@ class BankDeviceTest {
         assertTrue(jobs().isEmpty())
     }
 
+
+    private fun show(label: String): SemanticsNodeInteraction {
+        ui.waitUntil(10000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        return ui.onAllNodesWithText(label)[0].performScrollTo().assertIsDisplayed()
+    }
+    private fun capture(step: String) {
+        val device = UiDevice.getInstance(instrumentation)
+        ui.waitForIdle()
+        SystemClock.sleep(160)
+        check(device.currentPackageName == app.packageName)
+        val directory = File(app.cacheDir, "review").apply { mkdirs() }
+        assertTrue(device.takeScreenshot(File(directory, step + ".png")))
+    }
+
+    @Test fun screenSeparatesConnectionFromConsentAndSupportsImmediateStop() {
+        val banks = controller()
+        banks.connect(scope, token)
+        time = EpochMillis.now()
+        ui.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                MaterialTheme {
+                    androidx.compose.material3.Surface {
+                        Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Home banking", style = MaterialTheme.typography.headlineSmall)
+                            BankScreen(banks, profile, scope)
+                        }
+                    }
+                }
+            }
+        }
+        show("Automatic pull").assertIsOff().performClick()
+        ui.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        assertFalse(schedule)
+        show("Automatic pull").assertIsOff().performClick()
+        capture("20-consent")
+        ui.onNodeWithText("Enable").assertIsDisplayed().performClick()
+        ui.waitUntil(10000) { access().enabled }
+        ui.waitUntil(10000) { ui.onAllNodes(isOn()).fetchSemanticsNodes().isNotEmpty() }
+        show("Automatic pull").assertIsOn()
+        assertTrue(schedule)
+        assertEquals(0, count)
+        assertEquals(BankResult.SAVED, banks.pull(true))
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Saved a complete copy.").fetchSemanticsNodes().isNotEmpty() }
+        show("Automatic pull").assertIsOn()
+        capture("21-connected")
+        show("Automatic pull").performClick()
+        ui.waitUntil(10000) { !access().enabled && !schedule }
+        assertFalse(schedule)
+        assertEquals(BankResult.CANCELLED, banks.pull(true))
+    }
+
     @Test fun nativeBankScreenAndOfflineData() {
-        fun show(label: String): SemanticsNodeInteraction {
-            ui.waitUntil(10000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
-            return ui.onAllNodesWithText(label)[0].performScrollTo().assertIsDisplayed()
-        }
-        fun capture(step: String) {
-            val device = UiDevice.getInstance(instrumentation)
-            ui.waitForIdle()
-            SystemClock.sleep(160)
-            check(device.currentPackageName == app.packageName)
-            val directory = File(app.cacheDir, "review").apply { mkdirs() }
-            assertTrue(device.takeScreenshot(File(directory, step + ".png")))
-        }
         show("Home banking").performClick()
         show("Automatic pull").assertIsNotEnabled()
         capture("17-banks")
@@ -221,7 +269,7 @@ class BankDeviceTest {
         ui.waitUntil(6000) { ui.onAllNodesWithText("Paper shop").fetchSemanticsNodes().isEmpty() }
         show("Metro pass")
         show("Delete saved bank data").performClick()
-        show("Cancel").performClick()
+        ui.onNodeWithText("Cancel").assertIsDisplayed().performClick()
         assertEquals(2, profiles.bankOverview(profile, BankFilter()).movements.size)
     }
 }

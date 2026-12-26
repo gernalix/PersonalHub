@@ -21,6 +21,30 @@ run_suite() {
   [[ "$result" =~ OK\ \(([0-9]+)\ tests?\) && "${BASH_REMATCH[1]}" -ge "$minimum" ]] || return 1
   ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed|Tests run: 0' <<<"$result"
 }
+wait_for_settings() {
+  local package="$1" product="$2" label visible attempt
+  label=$(sed -n 's/^name=//p' "$product/product.properties")
+  # Catalog creation can finish while Compose still shows its loading state.
+  # Wait for the correct product and the guide in the same accessibility tree.
+  visible=false
+  for attempt in {1..8}; do
+    if adb exec-out uiautomator dump /dev/tty > "$RUNNER_TEMP/current-ui.xml" &&
+        grep -Fq "package=\"$package\"" "$RUNNER_TEMP/current-ui.xml" &&
+        grep -Fq "text=\"$label\"" "$RUNNER_TEMP/current-ui.xml" &&
+        grep -Fq "Data setup guide" "$RUNNER_TEMP/current-ui.xml"; then
+      visible=true
+      break
+    fi
+    echo "Waiting for $label settings ($attempt)"
+    sleep 0.5
+  done
+  if [[ "$visible" != true ]]; then
+    echo "Settings failed to appear for $package" >&2
+    grep -oE 'Opening settings|could not be opened safely|Try again|Data setup guide' "$RUNNER_TEMP/current-ui.xml" || true
+    exit 1
+  fi
+}
+
 review="$RUNNER_TEMP/settings-review"
 mkdir -p "$review"
 adb install qa/build/outputs/apk/debug/*.apk
@@ -58,26 +82,7 @@ for product in "${products[@]}"; do
     echo "$package did not initialize its private storage" >&2
     exit 1
   fi
-  label=$(sed -n 's/^name=//p' "$product/product.properties")
-  # Catalog creation can finish while Compose still shows its loading state.
-  # Wait for the correct product and the guide in the same accessibility tree.
-  visible=false
-  for attempt in {1..8}; do
-    if adb exec-out uiautomator dump /dev/tty > "$RUNNER_TEMP/current-ui.xml" &&
-        grep -Fq "package=\"$package\"" "$RUNNER_TEMP/current-ui.xml" &&
-        grep -Fq "text=\"$label\"" "$RUNNER_TEMP/current-ui.xml" &&
-        grep -Fq "Data setup guide" "$RUNNER_TEMP/current-ui.xml"; then
-      visible=true
-      break
-    fi
-    echo "Waiting for $label settings ($attempt)"
-    sleep 0.5
-  done
-  if [[ "$visible" != true ]]; then
-    echo "Settings failed to appear for $package" >&2
-    grep -oE 'Opening settings|could not be opened safely|Try again|Data setup guide' "$RUNNER_TEMP/current-ui.xml" || true
-    exit 1
-  fi
+  wait_for_settings "$package" "$product"
   adb exec-out screencap -p > "$review/${product##*/}-01-settings.png"
   adb shell am force-stop "$package"
   echo "$package opened its own profile catalog"
@@ -102,6 +107,20 @@ for product in "${products[@]}"; do
 done
 (( special == expected_special && suites == expected_common ))
 (( failed == 0 ))
+# A second pass uses logical 320dp, the system dark theme and larger text.
+# These overrides apply only on this disposable runner.
+adb shell cmd uimode night yes
+adb shell wm size 640x1440
+adb shell wm density 320
+adb shell settings put system font_scale 1.30
+for product in "${products[@]}"; do
+  package="$(sed -n 's/^id=//p' "$product/product.properties").qa"
+  adb shell am force-stop "$package"
+  adb shell am start -W -n "$package/com.gernalix.common.settings.SettingsActivity"
+  wait_for_settings "$package" "$product"
+  adb exec-out screencap -p > "$review/${product##*/}-22-narrow.png"
+  adb shell am force-stop "$package"
+done
 count=$(find "$review" -type f -name '*.png' -size +4k | wc -l)
-(( count >= ${#products[@]} + (suites > 0 ? 15 : 0) ))
+(( count >= 2 * ${#products[@]} + (suites > 0 ? 15 : 0) ))
 echo "$count synthetic Android captures from ${#products[@]} independent packages"

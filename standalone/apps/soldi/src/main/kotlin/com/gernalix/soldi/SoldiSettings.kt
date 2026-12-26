@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,7 +21,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gernalix.common.settings.*
 import com.gernalix.common.storage.EpochMillis
 import com.gernalix.common.storage.ProfileStore
-import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -49,8 +47,8 @@ object SoldiSettings : ProductSettings {
             val window = (view.context as? Activity)?.window
             val flag = WindowManager.LayoutParams.FLAG_SECURE
             val secure = window != null && window.attributes.flags and flag == 0 && BuildConfig.BANK_SERVICE.isNotEmpty()
-            if (secure) window?.addFlags(flag)
-            onDispose { if (secure) window?.clearFlags(flag) }
+            if (secure) window.addFlags(flag)
+            onDispose { if (secure) window.clearFlags(flag) }
         }
         BankScreen(controller, profileId, scope)
     }
@@ -106,10 +104,10 @@ internal fun BankScreen(controller: BankCoordinator, profile: String, scope: Str
         Text(stringResource(if (data.connected) R.string.bank_on else R.string.bank_off),
             style = MaterialTheme.typography.titleLarge)
         if (!data.connected) Detail(stringResource(R.string.bank_help))
-        if (BuildConfig.BANK_SERVICE.isEmpty()) {
+        if (controller.serviceHost == null) {
             Detail(stringResource(R.string.bank_unavailable_build))
         } else {
-            Detail(stringResource(R.string.bank_host, URI(BuildConfig.BANK_SERVICE).host))
+            Detail(stringResource(R.string.bank_host, controller.serviceHost))
             if (!data.connected) Action(R.string.bank_connect, !busy, primary = true) { dialog = Dialog.CONNECT }
         }
         if (data.result == BankResult.RECONNECT) Detail(stringResource(R.string.bank_auth), true)

@@ -31,6 +31,7 @@ internal class BankCoordinator(
 ) {
     private val context = context.applicationContext
     private val updates = MutableStateFlow(0L)
+    val serviceHost = access.serviceHost
     val version = updates.asStateFlow()
     private var running = false
     private var consent = 0L

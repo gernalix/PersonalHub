@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>Revisione app</title>
+<style>
+:root{color-scheme:light dark;--paperstone:light-dark(#f5f6f5,#111517);--sheet:light-dark(white,#1d2226);--ink:light-dark(#192124,#ecf0f3);--dim:light-dark(#576366,#b5c2c7);--rule:light-dark(#dce2e1,#333c42);--studio:light-dark(#116754,#96e2cb);--focusring:light-dark(#007253,#92eccf);--tip:light-dark(#e9f4ed,#1c312b)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paperstone);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.55}
+button,select{cursor:pointer;color:inherit;font:inherit}
+button{border:none;background:none;line-height:1.3}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--focusring);outline-offset:3px}
+#studio{background:var(--sheet);border-bottom:1px solid var(--rule)}
+.studio-inner{display:flex;gap:22px;align-items:center;justify-content:space-between;margin:auto;max-width:1150px;padding:13px 30px}
+.studio-brand{display:flex;align-items:center;gap:11px;font-size:17px;font-weight:690;letter-spacing:-.55px;white-space:nowrap;line-height:1.2}
+.studio-brand i{display:grid;grid-template-columns:repeat(3,7px);gap:3px}
+.studio-brand i b{height:7px;background:var(--studio);border-radius:2px}
+.studio-brand i b:nth-child(3n){border-radius:50%;background:var(--ink)}
+.studio-nav{display:flex;gap:6px;align-items:center}
+.studio-nav button,#theme{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-weight:590;font-size:14px;padding:0 15px;border-radius:12px}
+.studio-nav button[aria-pressed=true]{background:var(--ink);color:var(--sheet)}
+#theme{min-width:44px;padding:0 10px;color:var(--dim);font-weight:550}
+#theme svg{width:20px;height:20px}
+.studio-nav button[aria-pressed=false]:hover,#theme:hover,.review-list button:hover,#shots button:hover{background:var(--paperstone)}
+.studio-page{max-width:1150px;margin:0 auto;padding:24px 30px 32px}
+#proposals{display:grid;grid-template-columns:minmax(0,685px) minmax(262px,1fr);column-gap:clamp(12px,4.2vw,66px);align-items:start}
+#proposals #nove-app .nv-stage{justify-content:space-between;padding:0;gap:clamp(20px,5cqw,65px);grid-template-columns:minmax(190px,212px) minmax(0,390px)}
+#proposals #nove-app .nv-phone{height:clamp(648px,calc(100dvh - 132px),774px)}
+#proposals #nove-app .nv-picker button{min-height:43px;padding-block:6px}
+#proposals #nove-app .nv-rail{gap:13px}
+#proposals #nove-app .nv-feedback{font-size:13px}
+#proposals #nove-app .nv-choices button{min-height:44px}
+#proposals #nove-app .nv-feedback textarea{min-height:59px}
+.studio-note{min-width:0;padding:16px 0 0;max-width:430px}
+.studio-note h1,#real h1,#audit h1{font-size:clamp(26px,3vw,34px);line-height:1.14;font-weight:690;letter-spacing:-1.15px;margin:9px 0 13px}
+.studio-note p,#real p,#audit p{line-height:1.57;margin:0 0 15px;text-wrap:pretty}
+.studio-note h2,#real h2,#audit h2{font-size:17px;font-weight:655;letter-spacing:-.35px;line-height:1.35;margin:0 0 9px}
+.overline{display:flex;align-items:center;gap:9px;font-size:12px;line-height:1.35;color:var(--studio);font-weight:710;letter-spacing:1.2px;text-transform:uppercase}
+.overline i{height:7px;width:7px;background:var(--studio);border-radius:50%}
+.note-part{border-top:1px solid var(--rule);padding:21px 0 7px;margin-top:8px}
+.studio-note .note-part p,.helper{color:var(--dim);font-size:14px}
+.try,.outline{display:flex;justify-content:space-between;text-align:left;width:100%;gap:16px;align-items:center;font-size:14px;min-height:47px;font-weight:610;background:var(--tip);color:var(--studio);padding:12px 15px;border-radius:13px}
+.outline{color:var(--ink);background:var(--sheet);border:1px solid var(--rule)}
+.try svg,.outline svg{width:18px;height:18px;flex-shrink:0}
+.try:hover,.outline:hover{box-shadow:0 0 0 1px var(--studio)}
+.smallprint{font-size:13px;color:var(--dim)}
+.studio-note .smallprint{margin-top:19px;border-top:1px solid var(--rule);padding-top:17px}
+#real{display:grid;grid-template-columns:minmax(190px,235px) minmax(300px,425px) minmax(240px,1fr);gap:clamp(18px,4vw,55px);align-items:start}
+#real .studio-note{padding-top:12px}
+#real figure{margin:0;display:grid;gap:11px}
+#real .shot-frame{display:flex;justify-content:center;min-height:352px}
+#shot-link{display:block;cursor:zoom-in}
+#shot{display:block;height:auto;width:auto;max-height:clamp(565px,calc(100dvh - 190px),880px);aspect-ratio:9/20;max-width:100%;object-fit:contain;object-position:top;border-radius:23px;background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 9px 30px #0001}
+#real figcaption{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;letter-spacing:.1px;font-weight:580;font-variant-numeric:tabular-nums}
+#real figcaption button{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border-radius:50%;background:var(--sheet);color:var(--ink);font-size:21px;border:1px solid var(--rule)}
+#real button:disabled{opacity:.42;cursor:default}
+#real .screen-menu h2{margin:6px 0 12px;font-size:21px}
+#real select{display:block;border:1px solid var(--rule);border-radius:12px;color:var(--ink);background:var(--sheet);padding:10px 13px;font-size:16px;width:100%;min-height:44px}
+#real #mini-shots{display:none}
+#real .screen-menu .helper{font-size:13px;margin:8px 0 14px}
+#shots{display:grid;gap:3px;max-height:calc(100dvh - 270px);overflow-y:auto;padding:5px;margin:0 -4px;scrollbar-width:thin}
+#shots button{border-radius:11px;color:var(--dim);display:flex;gap:10px;justify-content:start;align-items:center;text-align:left;font-size:14px;min-height:40px;padding:6px 10px;line-height:1.35}
+#shots button[aria-current=page]{background:var(--sheet);font-weight:640;box-shadow:0 0 0 1px var(--rule);color:var(--ink)}
+#shots button span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--studio)}
+#real .test-note{background:var(--sheet);border-radius:16px;padding:18px;margin:19px 0}
+#real .test-note p{font-size:14px;margin:0;color:var(--dim)}
+#audit{max-width:920px}
+#audit .lead{max-width:730px;padding:9px 0 6px}
+#audit h1{font-size:32px}
+.audit-box{background:var(--sheet);border-radius:20px;padding:22px 24px;margin-top:17px}
+.audit-box ol{display:grid;gap:14px;padding-left:22px;margin:16px 0 0}
+.audit-box li{padding-left:6px}
+.audit-box li::marker{font-weight:600;color:var(--studio)}
+.audit-box p:last-child{margin-bottom:0!important}
+.review-list{display:grid;margin-top:16px;border-top:1px solid var(--rule)}
+.review-list button{display:grid;align-items:center;grid-template-columns:145px 1fr 22px;gap:16px;text-align:left;font-size:14px;padding:15px 7px;line-height:1.55;border-bottom:1px solid var(--rule)}
+.review-list button span{color:var(--dim)}
+.review-list button b{font-size:15px}
+.review-list button svg{width:18px;height:18px}
+@media (max-width:1010px){
+ #proposals{max-width:780px;grid-template-columns:minmax(0,1fr)}
+ #proposals .studio-note{max-width:670px;justify-self:center;padding-top:28px}
+ #real{grid-template-columns:minmax(200px,255px) minmax(0,1fr);max-width:805px}
+ #real .studio-note{grid-column:1/-1;max-width:none}
+ #real figure{grid-column:2;grid-row:1}
+}
+@media (max-width:700px){
+ .studio-inner{flex-wrap:wrap;gap:6px;padding:10px 16px}
+ .studio-brand{font-size:16px}
+ #theme{order:1}
+ .studio-nav{order:2;width:100%;gap:2px}
+ .studio-nav button{flex:1;padding:3px 4px;font-size:13px}
+ .studio-page{padding:16px}
+ #real{grid-template-columns:minmax(0,1fr);max-width:460px;gap:14px}
+ #real figure{grid-column:1;grid-row:auto}
+ #shots{display:none}
+ #real #mini-shots{display:block;font-size:15px}
+ #real .screen-menu{display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);gap:8px}
+ #real .screen-menu h2,#real .screen-menu .helper{display:none}
+ #real select{min-width:0;font-size:15px;padding-inline:8px}
+ #real .studio-note{padding-top:0}
+ #real img#shot{max-height:68dvh}
+ .audit-box{padding:18px}
+ .review-list button{grid-template-columns:1fr 22px;gap:2px}
+ .review-list button span{grid-row:2}
+ .review-list button svg{grid-column:2;grid-row:1/3}
+ #proposals #nove-app .nv-stage{display:grid;grid-template-columns:minmax(0,390px);justify-content:center;row-gap:11px}
+ #proposals #nove-app .nv-rail{display:contents}
+ #proposals #nove-app .nv-small-picker{display:block;grid-row:1}
+ #proposals #nove-app .nv-picker,#proposals #nove-app .nv-side-head h2{display:none}
+ #proposals #nove-app .nv-side-head{grid-row:2}
+ #proposals #nove-app .nv-feedback{grid-row:4}
+ #proposals #nove-app .nv-phone{height:clamp(554px,77dvh,740px)}
+ #proposals .studio-note{max-width:390px}
+}
+@media (max-width:360px){.studio-page{padding:12px 6px}.studio-note{padding-inline:7px}}
+</style>
+<script>
+(() => {
+ let widgetState;
+ try{widgetState=JSON.parse(sessionStorage.getItem('review-v1'))}catch{}
+ window.openai={widgetState,async setWidgetState(value){window.openai.widgetState=value;try{sessionStorage.setItem('review-v1',JSON.stringify(value))}catch{}}};
+})();
+</script>
+</head>
+<body>
+<header id="studio">
+ <div class="studio-inner">
+  <div class="studio-brand"><i aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></i>Revisione app</div>
+  <nav class="studio-nav" aria-label="Tipo di anteprima">
+   <button data-section="proposals" aria-pressed="true">Proposte</button>
+   <button data-section="real" aria-pressed="false">Android</button>
+   <button data-section="audit" aria-pressed="false">Verifiche</button>
+  </nav>
+  <button id="theme" type="button" aria-label="Cambia tema">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18A9 9 0 0 0 12 3" fill="currentColor"/></svg>
+   <span>Tema</span>
+  </button>
+ </div>
+</header>
+<main>
+ <section class="studio-page" id="proposals" aria-label="Proposte interattive">
+  <!-- PROTOTYPES -->
+  <aside class="studio-note" id="review-notes" aria-live="polite"></aside>
+ </section>
+ <section class="studio-page" id="real" aria-label="Prove Android" hidden>
+  <nav class="screen-menu" aria-label="Scegli una schermata">
+   <h2>Schermate Android</h2>
+   <select id="real-app" aria-label="App Android"></select>
+   <p class="helper">La prima schermata proviene dall’app selezionata. Le funzioni comuni sono mostrate una sola volta.</p>
+   <div id="shots"></div>
+   <select id="mini-shots" aria-label="Schermata Android"></select>
+  </nav>
+  <figure>
+   <div class="shot-frame"><a id="shot-link" href="#" target="_blank" rel="noopener" aria-label="Apri la schermata alla risoluzione disponibile"><img id="shot" alt="" width="480" height="1067"></a></div>
+   <figcaption><button id="prev" aria-label="Schermata precedente">←</button><span id="counter"></span><button id="next" aria-label="Schermata successiva">→</button></figcaption>
+  </figure>
+  <aside class="studio-note" id="evidence" aria-live="polite"></aside>
+ </section>
+ <section class="studio-page" id="audit" aria-label="Resoconto della revisione" hidden>
+<div class="lead">
+   <div class="overline"><i></i> Criteri e limiti</div>
+   <h1>Come leggere le anteprime</h1>
+   <p>Scegli un’app, prova le azioni principali e annota cosa cambieresti. Con <b>Riepilogo</b> puoi copiare i tuoi giudizi e riportarli in chat. Le note restano nella scheda del browser. Usa solo dati inventati.</p>
+  </div>
+  <div class="audit-box">
+   <h2>Cosa è già su Android</h2>
+   <p>Le impostazioni hanno un solo sorgente e sono compilate in ogni app. Il database, i permessi e la cronologia restano separati. Le catture mostrano la pagina iniziale di ciascuna app e un percorso completo delle impostazioni comuni. Soldi ha anche schermate specifiche per le banche.</p>
+   <p class="helper">La verifica utilizza un emulatore Android 15 e contenuti sintetici. Le build di prova non contengono una destinazione bancaria reale. Nessuna chiamata a istituti o corrieri, nessuna lettura di messaggi o file personali.</p>
+  </div>
+  <div class="audit-box">
+   <h2>Tre criteri per la revisione</h2>
+   <ol>
+    <li><b>Orientamento.</b> Il nome dell’app, il profilo e la scheda attiva devono restare riconoscibili. Ho controllato colori, gerarchia e testi su schermi larghi e stretti, in chiaro e in scuro.</li>
+    <li><b>Conseguenze delle azioni.</b> Una modifica deve essere annullabile quando possibile. Una sostituzione o un’esportazione in chiaro richiede una conferma che descriva quali dati coinvolge.</li>
+    <li><b>Autonomia.</b> Ogni percorso deve poter funzionare con i propri dati. Le funzioni opzionali devono indicare a cosa accedono, quando partono e come si disattivano.</li>
+   </ol>
+  </div>
+  <div class="audit-box">
+   <h2>Le proposte per le singole app</h2>
+   <p class="helper">Queste interfacce sono navigabili con dati fittizi. La migrazione delle funzioni specifiche e dei vecchi database resta da completare. Le proposte usano le etichette inglesi delle app. Tocca una riga per provarla.</p>
+   <div class="review-list"></div>
+  </div>
+  <div class="audit-box">
+   <h2>Prove ancora necessarie</h2>
+   <p>Le anteprime aiutano a giudicare il flusso. Il collaudo finale richiederà le schermate di dominio native, il recupero dei dati convertiti, TalkBack, caratteri ingranditi, un dispositivo fisico e servizi autorizzati. La grafica e le identità per lo store sono proposte da valutare.</p>
+  </div>
+  <!-- AUDIT -->
+ </section>
+</main>
+<script>
+(() => {
+ "use strict";
+const $=selector=>document.querySelector(selector);
+ const all=selector=>Array.from(document.querySelectorAll(selector));
+ const arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>';
+ const apps={
+  timer:{
+   name:"Timer",title:"Un cronometro sempre leggibile",
+   flow:"Riprendi la sessione, registra un evento rapido e chiudi il timer. Prova ad annullare il salvataggio.",
+   decision:"Tempo e azione successiva restano insieme. Il riepilogo settimanale si calcola dalle sessioni, anche dopo una modifica.",
+   check:"Il cronometro deve restare leggibile con nomi lunghi. Gli eventi rapidi hanno una conferma reversibile e non fermano il conteggio.",
+   limit:"Le catene illustrano la sequenza dei passaggi. Gli avvisi a schermo spento e i widget richiedono una prova Android.",
+   label:"Prova una catena",route:["tab:2"]
+  },
+  soldi:{
+   name:"Soldi",title:"Saldi e movimenti sotto controllo",
+   flow:"Apri Home banking, collega le banche di esempio e abilita Automatic pull. Confronta il saldo contabilizzato e quello disponibile. Disconnetti il servizio e consulta la copia offline.",
+   decision:"Entrate e spese hanno comandi distinti. La lettura bancaria è facoltativa e separa banche, valute e movimenti in sospeso. I trasferimenti manuali non cambiano il saldo totale.",
+   check:"Controlla se è chiaro quando è consentita la prossima lettura. Una differenza di saldo da sola non modifica i conti.",
+   limit:"Servizio simulato. Il confronto con i conti locali e l’inserimento nel registro sono proposte. Le schermate Android documentano la build di prova.",
+   label:"Apri Home banking",route:["tab:0","banks"]
+  },
+  people:{
+   name:"People",title:"Prima i contatti che cerchi di più",
+   flow:"Cerca un numero, apri la scheda e aggiungi un evento. Torna alla lista per vedere se riesci a ritrovare quel contatto senza scorrere.",
+   decision:"La ricerca resta in alto e ha un testo breve anche a 320 pixel. Iniziali e nome distinguono i preferiti senza fotografie.",
+   check:"Prova un contatto con un campo personalizzato. Il nome del gruppo è locale e la ricerca funziona anche con il telefono.",
+   limit:"I contatti sono inventati. La demo non accede alla rubrica o alle chiamate del dispositivo.",
+   label:"Esplora i gruppi",route:["tab:2"]
+  },
+  places:{
+   name:"Places",title:"Registrare una visita anche senza GPS",
+   flow:"Seleziona un punto, registra una visita e annullala. Prova anche l’elenco dei luoghi e cambia il raggio nelle impostazioni di un luogo.",
+   decision:"I numeri sulla mappa distinguono i punti anche senza colore. Il luogo scelto e il comando per registrare la visita si trovano vicini.",
+   check:"Valuta se riesci a capire quale luogo è selezionato. L’inserimento manuale resta disponibile senza autorizzazioni.",
+   limit:"La mappa è uno schema inventato. Posizione reale, precisione dei confini e consumi del GPS restano da verificare su Android.",
+   label:"Apri i luoghi salvati",route:["tab:1"]
+  },
+  shipments:{
+   name:"Shipments",title:"Prima la prossima consegna",
+   flow:"Segui il pacco in primo piano e segnalo come consegnato. Controlla l’archivio, poi apri i ritiri e prova ad aggiungere un pacco.",
+   decision:"Una sola azione aggiunge una spedizione. La sequenza testuale indica ogni passaggio e distingue il ritiro dalla consegna.",
+   check:"Se inserisci due volte lo stesso codice per lo stesso corriere, l’editor deve spiegare l’errore senza perdere i dati.",
+   limit:"I passaggi sono manuali e i codici inventati. Nessun corriere viene interrogato.",
+   label:"Vedi i ritiri",route:["tab:1"]
+  },
+  substances:{
+   name:"Substances",title:"Separare quanto registri dalla scorta",
+   flow:"Apri un elemento e prova Custom dose. Usa un valore superiore alla scorta, poi modifica la sola data nello storico e annulla la registrazione.",
+   decision:"La dose registrata resta intera. La scorta si ferma a zero. L’annullamento restituisce soltanto la quantità effettivamente sottratta.",
+   check:"L’unità rimane visibile nell’editor. Una quantità personalizzata vale per un solo evento e accetta sia il punto sia la virgola.",
+   limit:"Tutti i valori sono esempi grafici. La demo non offre indicazioni mediche e non imposta promemoria reali.",
+   label:"Apri la scorta",route:["tab:1"]
+  },
+  notifications:{
+   name:"Notifications",title:"Una lista privata e filtrabile",
+   flow:"Apri un messaggio, cambiane lo stato e ritrovalo nei salvati. Nascondi le anteprime e controlla i risultati di ricerca.",
+   decision:"Data e ora distinguono lo storico da oggi. Il segnalibro resta riconoscibile anche su un messaggio ancora da leggere.",
+   check:"Le regole distinguono la raccolta futura dalla consultazione dell’archivio. I testi nascosti sono esclusi anche dalla ricerca.",
+   limit:"La raccolta è disattivata all’inizio. Nessun messaggio del dispositivo viene letto o copiato.",
+   label:"Esplora le regole",route:["tab:3"]
+  },
+  wordpulse:{
+   name:"WordPulse",title:"Dalla prova alla correzione",
+   flow:"Scrivi la frase, confrontala con l’originale e consulta i progressi. Nella prova di reazione, tocca una volta in anticipo e poi attendi il segnale.",
+   decision:"Il testo ha una gerarchia distinta dai comandi. Il risultato mette originale e risposta sulla stessa schermata e offre un nuovo tentativo.",
+   check:"Verifica che il segnale sia leggibile senza basarti sul colore e che un tocco anticipato non entri nelle statistiche.",
+   limit:"I tempi del browser sono indicativi. Tastiera Android e latenza reale del dispositivo richiedono prove separate.",
+   label:"Prova la reazione",route:["tab:2","reaction"]
+  },
+  sesso:{
+   name:"Sesso",title:"Un diario discreto fin dall’apertura",
+   flow:"Salva una bozza con testo inventato. Riaprila, completa la voce e verifica cosa si vede nella lista, nel calendario e nelle statistiche.",
+   decision:"La lista mostra soltanto le date all’avvio. Il dettaglio ha un’azione per nascondere e chiudere. Tornando da un’altra anteprima la vista si richiude.",
+   check:"Valuta se i segnali nel calendario rispettano la tua preferenza di riservatezza. Etichette e campi sono interni al diario.",
+   limit:"La modalità discreta nasconde i dettagli a schermo. Non equivale a un blocco biometrico o alla cifratura del database.",
+   label:"Apri il calendario",route:["tab:1"]
+  }
+ };
+ const screens=[
+  ["01-settings","Impostazioni","L’applicazione e il profilo attivo precedono le azioni sui dati. Ogni installazione legge il proprio catalogo.","Prima di cambiare o esportare un profilo è importante distinguere subito in quale app si sta lavorando."],
+  ["02-more","Altre opzioni","La parte bassa della schermata iniziale raccoglie scorciatoie, privacy e diagnostica.","I comandi usati di rado restano raggiungibili senza affollare la sezione dei database."],
+  ["03-guide","Guida","La guida propone tre passaggi, dalla scelta del profilo alla verifica delle modifiche.","Ogni passo porta direttamente al comando pertinente. Le istruzioni per la chiave privata devono restare visibili."],
+  ["04-profiles","Profili","Il profilo attivo è separato dai comandi per partire da zero o duplicarlo.","Una copia ha un database proprio. Il profilo attivo è protetto dall’eliminazione."],
+  ["05-create","Nuovo profilo","La conferma è inattiva finché manca un nome valido.","Si può annullare senza creare il database. Il nome va controllato anche rispetto agli altri profili."],
+  ["06-backup","Backup","La schermata distingue protezione, destinazione e recupero. La cifratura è attiva inizialmente.","Anche con una cartella selezionata occorre un destinatario valido per produrre una copia cifrata."],
+  ["07-recipient","Destinatario","Il campo richiede la chiave pubblica compatibile. Le chiavi segrete vanno custodite separatamente.","Le vecchie copie richiedono la chiave corrispondente al momento della loro creazione."],
+  ["08-warning","Cifratura","La conferma indica quali nuove copie potrebbero essere lette da chi ha accesso alla cartella.","La scelta riguarda solo i backup successivi. Le copie esistenti non vengono riscritte."],
+  ["09-folder","Cartella SAF","Il selettore di sistema concede accesso alla cartella scelta. Questa immagine mostra il comando che lo apre.","Le prove sull’emulatore usano una cartella comune a due installazioni distinte e controllano i file conservati."],
+  ["10-transfer","Trasferimento","Il ripristino di tutti i profili è separato dalle operazioni su un singolo database SQLite.","Prima di confermare la sostituzione occorre riconoscere il profilo attivo e la portata dell’operazione."],
+  ["11-export","SQLite in chiaro","L’avviso indica che chiunque possa accedere al file potrà leggerlo.","Il file singolo è in chiaro anche quando le copie automatiche sono cifrate."],
+  ["12-monitoring","Monitoraggio","Uptime Kuma è facoltativo e disattivato. La configurazione richiede una cartella di backup accessibile.","Il messaggio parte soltanto dopo la verifica della copia. In questa immagine manca la destinazione."],
+  ["13-history","Cronologia","Il campo di ricerca rimane visibile anche quando il profilo non contiene eventi.","Il database usa millisecondi Unix interi. Solo l’interfaccia trasforma gli istanti in orari leggibili."],
+  ["14-shortcuts","Scorciatoie","I due comandi aprono la richiesta di conferma al launcher per impostazioni o backup.","La disponibilità dipende dal launcher. La scorciatoia appartiene all’app installata."],
+  ["15-privacy","Privacy","La pagina separa dati privati, copie affidate al gestore di file e connessioni opzionali.","La disinstallazione può lasciare file nelle cartelle scelte. Questo va spiegato prima della prima esportazione."],
+  ["16-diagnostics","Diagnostica","Identificativo, schema e revisione del codice permettono di risalire al sorgente in uso.","Il riepilogo esclude nomi dei profili, chiavi, indirizzi e percorsi privati."]
+ ];
+ const bankScreens=[
+  ["17-banks","Home banking","Il collegamento e il pull automatico partono spenti. La build di prova non ha una destinazione bancaria reale.","L’attivazione richiede un servizio autorizzato in sola lettura. Il limite è condiviso fra letture manuali e automatiche."],
+  ["20-consent","Attivazione","Il servizio simulato è già collegato. Prima di leggere in background, Soldi chiede una conferma specifica.","Puoi annullare senza attivare il pull. La prova Android usa un indirizzo riservato ai test e una credenziale casuale."],
+  ["21-connected","Pull automatico","Il controllo è acceso e mostra quando potrà partire la prossima lettura. I dati appartengono a due banche fittizie.","Questa prova Android della schermata usa un servizio simulato. Il comando manuale condivide lo stesso limite."],
+  ["18-balances","Saldi bancari","Le due banche di esempio usano valute diverse. Le cifre restano separate per conto e tipo di saldo.","Questa copia è disponibile offline dopo la disconnessione. Le credenziali rimangono escluse dal database."],
+  ["19-movements","Movimenti","Il filtro distingue movimenti contabilizzati e in sospeso. Le righe di esempio arrivano da due conti.","Le pagine entrano in SQLite solo dopo la verifica dell’intera lettura. Un fallimento intermedio lascia intatta la copia precedente."]
+ ];
+const pages=["proposals","real","audit"], products=Object.keys(apps);
+ const selected=()=>$(".nv-phone").dataset.app;
+ let target=selected(), branch="proposals",current=0,sequence=[];
+ const button=(label,cls,operation)=>'<button class="'+cls+'" data-visit="'+operation+'">'+label+arrow+'</button>';
+ function notes(){
+  const product=selected(),app=apps[product];
+  $("#review-notes").innerHTML='<div class="overline"><i></i>'+app.name+' · Proposta</div><h1>'+app.title+'</h1><p>'+app.flow+'</p>'+
+   button(app.label,"try","flow")+
+   '<div class="note-part"><h2>Scelta di progetto</h2><p>'+app.decision+'</p><h2>Da valutare</h2><p>'+app.check+'</p></div>'+
+   button("Vedi le schermate Android","outline","native")+'<p class="smallprint">'+app.limit+'</p>';
+ }
+ function screenList(){
+  const common=screens.map(([file,title,description,check],index)=>({
+   owner:index===0?target:"notifications",shared:index>0,file,title,description,check
+  }));
+  const items=target==="soldi"?bankScreens.map(([file,title,description,check])=>({owner:target,shared:false,file,title,description,check})):[];
+  sequence=[common[0],...items,{owner:target,shared:false,file:"22-narrow",title:"Testo ingrandito",description:"La pagina iniziale in tema scuro su uno schermo Android largo 320 dp, con testo al 130%.",check:"Controlla se nome, profilo e intestazioni restano leggibili. La pagina continua con lo scorrimento verticale."},...common.slice(1)];
+  $("#shots").innerHTML=sequence.map((s,i)=>'<button data-shot="'+i+'"><span>'+String(i+1).padStart(2,"0")+'</span>'+s.title+'</button>').join("");
+  $("#mini-shots").innerHTML=sequence.map((s,i)=>'<option value="'+i+'">'+s.title+'</option>').join("");
+  $("#real-app").value=target;
+ }
+ function selectShot(i){
+  if(i<0||i>=sequence.length)return;
+  current=i;
+  const item=sequence[i],src="android/"+item.owner+"-"+item.file+".webp";
+  $("#mini-shots").value=String(current);
+  for(const node of all("[data-shot]")){
+    if(Number(node.dataset.shot)===current){
+     node.setAttribute("aria-current","page");
+     const area=$("#shots"),delta=node.getBoundingClientRect().top-area.getBoundingClientRect().top;
+     if(delta+node.offsetHeight>area.clientHeight)area.scrollTop+=delta+node.offsetHeight-area.clientHeight+4;
+     if(delta<0)area.scrollTop+=delta-4;
+    }else node.removeAttribute("aria-current");
+  }
+  $("#prev").disabled=i===0;$("#next").disabled=i===sequence.length-1;
+  $("#counter").textContent=(i+1)+" di "+sequence.length;
+  $("#shot").alt=apps[item.owner].name+" · "+item.title+". "+item.description;
+  $("#shot-link").href=src;$("#shot").src=src;
+  $("#evidence").innerHTML='<div class="overline"><i></i> Android 15 · '+apps[item.owner].name+'</div><h1>'+item.title+'</h1><p>'+item.description+'</p>'+
+   '<div class="test-note"><h2>Da verificare a colpo d’occhio</h2><p>'+item.check+'</p></div>'+
+   '<p class="helper">'+(item.shared?"Questa schermata è comune alle nove app. La cattura viene da Notifications, usata come esempio.":"Cattura di "+apps[item.owner].name+" sull’emulatore con dati di prova.")+'</p>'+
+   button("Prova "+apps[target].name,"outline","prototype")+'<p class="smallprint">Tocca la schermata per ingrandirla. Le immagini mostrano il controllo eseguito, con l’ora del dispositivo di prova.</p>';
+ }
+ function product(key){
+  if(!products.includes(key))return;
+  if(selected()!==key)$('[data-pick="'+key+'"]').click();
+  target=key;notes();
+ }
+ function display(next,key,idx=0){
+  if(!pages.includes(next))return;
+  branch=next;
+  pages.forEach(id=>$("#"+id).hidden=next!==id);
+  all(".studio-nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.section===next)));
+  if(next==="proposals")product(key||selected());
+  if(next==="real"){
+   target=products.includes(key)?key:selected();
+   screenList();selectShot(idx);
+  }
+  window.scrollTo({top:0});
+ }
+ function runFlow(){
+  const k=selected();
+  if(!$(".nv-summary").hidden)$(".nv-summary [data-op=review]").click();
+  let i=0;
+  while($(".nv-phone").dataset.view!=="home"&&i++<25){
+   const b=$('.nv-bar [data-act="back"]');if(!b)break;b.click();
+  }
+  for(const act of apps[k].route){
+   const command=$('.nv-phone [data-act="'+act+'"]');
+   if(command)command.click();
+  }
+  $(".nv-phone").scrollIntoView({block:"nearest"});
+ }
+ function fromLink(){
+  const [mode,k]=location.hash.slice(1).split("-");
+  if(mode==="android")display("real",k);
+  else if(mode==="verifiche")display("audit");
+  else if(mode==="banche"){display("proposals","soldi");runFlow()}
+  else if(mode==="app"&&products.includes(k))display("proposals",k);
+ }
+ $("#real-app").innerHTML=products.map(key=>'<option value="'+key+'">'+apps[key].name+'</option>').join("");
+ $(".review-list").innerHTML=products.map(k=>'<button data-open="'+k+'"><b>'+apps[k].name+'</b><span>'+apps[k].decision+'</span>'+arrow+'</button>').join("");
+ $("#theme").addEventListener("click",()=>{
+  const wasDark=document.documentElement.style.colorScheme?document.documentElement.style.colorScheme==="dark":window.matchMedia("(prefers-color-scheme:dark)").matches;
+  document.documentElement.style.colorScheme=wasDark?"light":"dark";
+  $("#theme span").textContent=wasDark?"Chiaro":"Scuro";
+ });
+ $("#real-app").addEventListener("change",e=>display("real",e.target.value));
+ $("#mini-shots").addEventListener("change",e=>selectShot(Number(e.target.value)));
+ $("#next").addEventListener("click",()=>selectShot(current+1));
+ $("#prev").addEventListener("click",()=>selectShot(current-1));
+ window.addEventListener("keydown",event=>{
+  if(branch!=="real"||event.target.matches("input,textarea,select")||event.altKey||event.metaKey||event.ctrlKey)return;
+  if(event.key==="ArrowLeft")selectShot(current-1);
+  if(event.key==="ArrowRight")selectShot(current+1);
+ });
+ document.addEventListener("click",event=>{
+  const b=event.target.closest("button");if(!b)return;
+  const {section,open,shot,visit,pick}=b.dataset;
+  if(pick){target=selected();notes()}
+  if(section&&pages.includes(section))display(section,target);
+  if(open)display("proposals",open);
+  if(shot!==undefined)selectShot(Number(shot));
+  if(visit==="flow")runFlow();
+  if(visit==="native")display("real",selected());
+  if(visit==="prototype")display("proposals",target);
+ });
+ $(".nv-small-picker").addEventListener("change",e=>{target=e.target.value;notes()});
+ window.addEventListener("hashchange",fromLink);
+ notes();fromLink();
+ // GALLERY
+})();
+</script>
+</body>
+</html>
