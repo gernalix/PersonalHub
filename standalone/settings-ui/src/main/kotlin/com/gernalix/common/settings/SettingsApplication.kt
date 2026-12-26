@@ -3,6 +3,8 @@ package com.gernalix.common.settings
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.Composable
+import com.gernalix.common.storage.ProfileStore
 import com.gernalix.common.backup.BackupEngine
 import com.gernalix.common.backup.BackupOwner
 import com.gernalix.common.storage.ProductSchema
@@ -46,9 +48,19 @@ class ServiceOption(val key: String, val title: String, val integration: LocalIn
     }
 }
 
+/** A product owns its optional screen and uses its own active profile. */
+interface ProductSettings {
+    val title: Int
+    val summary: Int
+    val schema: ProductSchema
+    @Composable fun Content(profiles: ProfileStore, profileId: String, scope: String)
+    fun onStart(host: SettingsApplication) = Unit
+}
+
 /** Products can supply a domain schema and self-contained adapters. There is no app registry. */
 open class SettingsApplication : Application(), BackupOwner {
-    protected open val schema: ProductSchema = ProductSchema.SettingsOnly
+    open val productSettings: ProductSettings? = null
+    protected open val schema: ProductSchema get() = productSettings?.schema ?: ProductSchema.SettingsOnly
     internal val databaseVersion: Int get() = schema.version
     open val distribution: String get() = getString(R.string.play_build)
     protected open val workflowy: LocalIntegration? = null
@@ -61,6 +73,6 @@ open class SettingsApplication : Application(), BackupOwner {
     override fun onCreate() {
         super.onCreate()
         // Reconcile persisted work even when the first screen is a product feature.
-        CoroutineScope(Dispatchers.IO).launch { try { backups } catch (_: Exception) { /* Retried on access. */ } }
+        CoroutineScope(Dispatchers.IO).launch { try { backups; productSettings?.onStart(this@SettingsApplication) } catch (_: Exception) { /* Retried on access. */ } }
     }
 }

@@ -56,11 +56,11 @@ subprojects {
             productFlavors {
                 create("personal") {
                     dimension = "distribution"
-                    manifestPlaceholders["settingsOwner"] = "com.gernalix.personal.PersonalApplication"
+                    manifestPlaceholders["settingsOwner"] = product.getProperty("application", "com.gernalix.personal.PersonalApplication")
                 }
                 create("play") {
                     dimension = "distribution"
-                    manifestPlaceholders["settingsOwner"] = "com.gernalix.common.settings.SettingsApplication"
+                    manifestPlaceholders["settingsOwner"] = product.getProperty("application", "com.gernalix.common.settings.SettingsApplication")
                 }
             }
             buildTypes.named("debug") { applicationIdSuffix = ".qa" }

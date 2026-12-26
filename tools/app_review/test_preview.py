@@ -278,6 +278,7 @@ class Review:
         a("trainWord")
         f({"words": "sunrise"}, "corrections")
         assert "100%" in self.phone.inner_text()
+        a("tab:3", "home")
         a("tab:2")
         a("reaction")
         a("hit", "trial")

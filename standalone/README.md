@@ -1,6 +1,6 @@
 # App Android indipendenti
 
-Questo progetto Gradle offre le impostazioni complete a più app installabili separatamente. Le app attuali si aprono sulle impostazioni. Le funzioni specifiche di ciascun prodotto e la conversione dei dati personali sono passaggi successivi. Nomi, identificativi e versioni sono provvisori.
+Questo progetto Gradle offre le impostazioni complete a più app installabili separatamente. Le app attuali si aprono sulle impostazioni. Alcuni prodotti aggiungono una schermata specifica alla pagina delle impostazioni. La migrazione completa delle funzioni di dominio e la conversione dei dati personali sono passaggi successivi. Nomi, identificativi e versioni sono provvisori.
 
 Ogni directory in `apps/` contiene l’identità del prodotto, il simbolo dell’icona e una scheda in `docs/dati.md`. Il progetto include automaticamente i prodotti presenti. È possibile estrarre l’intera raccolta oppure un prodotto con le sole librerie comuni. Per gli aggiornamenti mantenere un unico albero dei sorgenti e generare le esportazioni dallo stesso commit.
 

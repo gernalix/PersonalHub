@@ -164,6 +164,7 @@ private fun Monitoring(status: BackupStatus, model: SettingsModel, busy: Boolean
         Text(stringResource(if (status.monitoring) R.string.on_label else R.string.off_label),
             style = MaterialTheme.typography.titleMedium)
         Detail(stringResource(R.string.monitoring_description))
+        if (!status.accessible) Detail(stringResource(R.string.monitor_need_folder))
         Action(if (status.monitoring) R.string.monitor_change else R.string.monitor_set, !busy && status.accessible, onClick = setup)
         if (status.monitoring) Action(R.string.monitor_stop, !busy) {
             model.execute(R.string.monitor_stopped) { monitoring("") }

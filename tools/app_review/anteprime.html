@@ -79,7 +79,7 @@
 #nove-app .nv-use{width:100%;padding:11px}
 #nove-app .nv-sent{font-size:13px;margin-top:6px}
 #nove-app .nv-display{display:flex;justify-content:center;min-width:0}
-#nove-app .nv-phone{position:relative;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);width:100%;max-width:390px;height:738px;border-radius:34px;border:1px solid color-mix(in srgb,var(--f) 21%,var(--panel));box-shadow:0 15px 40px #1b25341a,0 2px 5px #0001;letter-spacing:-.15px;font-family:Roboto,system-ui,sans-serif;font-size:14px;isolation:isolate;container:phone / inline-size}
+#nove-app .nv-phone{--shade:color-mix(in srgb,var(--accent) 10%,var(--panel));position:relative;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);width:100%;max-width:390px;height:738px;border-radius:34px;border:1px solid color-mix(in srgb,var(--f) 21%,var(--panel));box-shadow:0 15px 40px #1b25341a,0 2px 5px #0001;letter-spacing:-.15px;font-family:Roboto,system-ui,sans-serif;font-size:14px;isolation:isolate;container:phone / inline-size}
 #nove-app .nv-status{display:flex;align-items:center;justify-content:space-between;padding:11px 24px 4px;font-size:12px;line-height:15px;flex-shrink:0}
 #nove-app .nv-status b{font-weight:630;letter-spacing:.1px}
 #nove-app .nv-bar{display:flex;align-items:center;gap:6px;padding:4px 11px 6px;min-height:59px}
@@ -314,6 +314,9 @@
  #nove-app .nv-phone .cover{gap:9px}
  #nove-app .nv-phone .timeface .actions{width:100%}
 }
+#nove-app .nv-phone .nv-tags{display:inline-flex;gap:6px;align-items:center;color:var(--accent)}
+#nove-app .nv-phone .nv-tags span{display:inline-flex}
+#nove-app .nv-phone .nv-tags .alert-dot{margin:0}
 </style>
 <script>
 (function(){
@@ -381,10 +384,11 @@ const form=(kind,content,submit="Save")=>'<form class="editor" data-form="'+kind
 const filters=(k,options,current)=>'<div class="filters">'+options.map((v,i)=>'<button type="button" aria-pressed="'+(current===i)+'" data-act="'+k+':'+i+'">'+safe(v)+'</button>').join("")+'</div>';
 const at=(d,h=12,m=0)=>Date.UTC(2026,11,d,h,m);
 const instantText=t=>new Intl.DateTimeFormat("en-GB",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"UTC"}).format(t);
+const dateLabel=t=>new Intl.DateTimeFormat("en-GB",{month:"short",day:"numeric",timeZone:"UTC"}).format(t);
 const timeText=t=>new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"UTC"}).format(t);
 const apps={
  timer:{name:"Timer",tone:"#B1461B",night:"#ffb18a",nav:[["timer","Timer"],["bolt","Quick events"],["repeat","Chains"],["stats","Activity"]],singular:"session",add:"New session",sample:[
- ["Design review","Studio",at(20,9,23),"24","Work"],["Morning walk","Outdoors",at(20,8,24),"32","Personal"],["Read notes","Studio",at(20,8,2),"16","Work"],["Planning","Studio",at(20,7,40),"14","Work"]]},
+ ["Design review","Studio",at(20,8,56),"24","Work"],["Morning walk","Outdoors",at(20,8,24),"32","Personal"],["Read notes","Studio",at(20,8,2),"16","Work"],["Planning","Studio",at(20,7,40),"14","Work"]]},
  soldi:{name:"Soldi",tone:"#216845",night:"#95deb0",nav:[["soldi","Overview"],["card","Accounts"],["repeat","Recurring"],["stats","Spending"]],singular:"transaction",add:"New transaction",sample:[
  ["Local market","Groceries","-38.40","Everyday",at(20,9,14)],["Train ticket","Travel","-12.00","Everyday",at(20,8,8)],["Coffee shop","Dining","-4.50","Cash",at(19,12,30)],["Studio income","Income","1680","Everyday",at(18)],["Bookshop","Shopping","-21.90","Everyday",at(17)],["Rent","Home","-790","Everyday",at(2)]]},
  people:{name:"People",tone:"#086c5b",night:"#84dbc8",nav:[["people","Contacts"],["calendar","Events"],["tag","Groups"]],singular:"contact",add:"New contact",sample:[
@@ -394,7 +398,7 @@ const apps={
  shipments:{name:"Shipments",tone:"#925111",night:"#ffc480",nav:[["shipments","Packages"],["places","Pickups"],["archive","Archive"]],singular:"package",add:"Add a package",sample:[
  ["Desk lamp","Parcel Post","PP 000 807 21","Out for delivery",at(20,14,0),"Front door"],["Linen notebook","Fastline","FL 008 119 23","Ready for pickup",at(24,18),"Market St locker 04"],["Bike light","Parcel Post","PP 000 894 45","In transit",at(23,16),"Front door"],["Tea set","Parcel Post","PP 000 321 88","Delivered",at(18,9,30),"Front door"]]},
  substances:{name:"Substances",tone:"#794A9D",night:"#daaff8",nav:[["calendar","Today"],["archive","Stock"],["history","History"],["file","Records"]],singular:"item",add:"New item",sample:[
- ["Morning A","08:00","1","unit","21",true,1,false,at(20,8,2),"1 unit"],["Item B","12:30","1","unit","8",false],["Evening C","20:00","2","units","16",false]]},
+ ["Morning A","08:00","1","unit","21",[{dose:1,atMs:at(20,8,2)+43127,unit:"unit",delta:-1}],false],["Item B","12:30","1","unit","8",[],false],["Evening C","20:00","2","units","16",[],false]]},
  notifications:{name:"Notifications",tone:"#594EB1",night:"#c0bbff",nav:[["notifications","Inbox"],["star","Saved"],["grid","Apps"],["filter","Rules"]],singular:"note",add:"New local note",sample:[
  ["Studio team","Chat","The new cover is ready for review.",at(20,9,32),true,true],["Your monthly report","Mail","December summary is available.",at(20,9,10),false,true],["A quieter weekend","Weather","Clear skies, a light breeze and 12°.",at(20,8,42),false,false],["Reading list","Notes","Three books saved for later.",at(19,16,5),true,false],["Community garden","Chat","See you by the south entrance.",at(19,13,35),false,false],["Winter edition","Mail","The last newsletter of the year.",at(19,10,15),false,false]]},
  wordpulse:{name:"WordPulse",tone:"#3457AC",night:"#adc6ff",nav:[["wordpulse","Practice"],["book","Words"],["pulse","Reaction"],["stats","Progress"]],singular:"word",add:"Add a word",sample:[
@@ -408,7 +412,7 @@ let id="timer",data,app,records,stackNav=[], view="home",chosen=0,sub="",msgId,q
 const memory={}, votes={}, feedback={};
 const style={dense:false,radius:21,labels:true};
 function initial(key){
- return {tab:0,sel:0,items:apps[key].sample.map(t=>[...t]),profiles:["Personal"],profile:0,history:[],settings:{encrypt:true},session:[],filter:0,checks:{},elapsed:1092,since:0,focus:"Design review",stopped:false,marked:false,quick:[["Coffee",2],["Stretch",4],["Water",3]],chains:[["Deep focus","Focus · 25 min","Break · 5 min"],["Morning reset","Walk · 15 min","Read · 10 min"]],days:0,stats:[23,37,42,19,32,55,18],attempts:[289,263,302,271],sentence:"The morning light settles on the rooftops.",typed:"",locked:true,draft:null,budget:1600,recurring:[["Rent","€790.00 · Monthly",true],["Music","€9.90 · Monthly",true],["Transit pass","€38.00 · Monthly",false]],aliases:[],visited:[],collected:[],savedMoment:"",traces:[],account:0};
+ return {tab:0,sel:0,items:copy(apps[key].sample),profiles:["Personal"],profile:0,history:[],settings:{encrypt:true},session:[],filter:0,checks:{},elapsed:1092,since:0,focus:"Design review",stopped:false,marked:false,quick:[["Coffee",2],["Stretch",4],["Water",3]],chains:[["Deep focus","Focus · 25 min","Break · 5 min"],["Morning reset","Walk · 15 min","Read · 10 min"]],days:0,stats:[23,37,42,19,32,55,18],attempts:[289,263,302,271],sentence:"The morning light settles on the rooftops.",typed:"",locked:true,draft:null,budget:1600,recurring:[["Rent","€790.00 · Monthly",true],["Music","€9.90 · Monthly",true],["Transit pass","€38.00 · Monthly",false]],aliases:[],visited:[],collected:[],savedMoment:"",traces:[],account:0};
 }
 function mark(k){return '<span class="nv-mark" style="--mark:'+apps[k].tone+'">'+ico(k,20)+'</span>'}
 function bind(k){
@@ -494,7 +498,7 @@ function question(title,text,yes,accept,destructive=false){
  queued={title,text,yes,accept,destructive};go("confirm");
 }
 function navigateTab(n){data.tab=n;data.filter=0;home(false)}
-function choose(k){if(!keys.includes(k)||k===id)return;bind(k);home(false);picker();remember()}
+function choose(k){if(!keys.includes(k)||k===id)return;if(id==="sesso")data.locked=true;queued=null;bind(k);home(false);picker();remember()}
 function generalRow(r,i){
  const primary=id==="sesso"?day(r[0]):r[0];
  return row("item:"+i,stamp(id),primary,id==="sesso"&&data.locked?"Private entry":r[1]||"");
@@ -505,15 +509,22 @@ function chart(values,unit,labels=["M","T","W","T","F","S","S"]){
 }
 const elapsed=()=>data.elapsed+(data.since?Math.floor((Date.now()-data.since)/1000):0);
 function ticks(){const n=Math.min(60,Math.floor(elapsed()/30));return Array.from({length:61},(_,i)=>'<i class="'+(i===n?"now":i<n?"past":"")+'"></i>').join("")}
-function timerRow(r,i){return row("item:"+i,stamp(r[4]==="Work"?"clock":"sun",i%2?"tone1":"neutral"),r[0],timeText(r[2])+" · "+r[4],'<b>'+safe(r[3])+' min</b>')}
+function timerRow(r,i){return row("item:"+i,stamp(r[4]==="Work"?"clock":"sun",i%2?"tone1":"neutral"),r[0],(r[2]>=at(20,0)&&r[2]<at(21,0)?timeText(r[2]):instantText(r[2]))+" · "+r[4],'<b>'+safe(r[3])+' min</b>')}
 function timerContent(){
  const quick=data.quick.map(([name,count],i)=>button("quick:"+i,stamp(["coffee","bolt","sun"][i])+'<span>'+safe(name)+'</span><small>'+count+' today</small>',"mini-tile")).join("");
  if(data.tab===1)return intro("Quick events","Tap once to record an event.")+'<div class="actions">'+quick+'</div>'+line("Today")+group(data.quick.map(([k,n],i)=>row("quickDetail:"+i,stamp(["coffee","bolt","sun"][i]),k,n+" recorded",ico("arrow",17))).join(""))+line("Recent events")+(data.traces.length?group(data.traces.map(t=>titlePair(t[0],timeText(t[1]))).join("")):empty("New events will appear here.","bolt"));
  if(data.tab===2)return intro("Chains","Run a sequence of timed steps.")+data.chains.map((r,i)=>panel('<div class="spread"><strong>'+safe(r[0])+'</strong>'+pill("2 steps")+'</div>'+r.slice(1).map((v,n)=>'<div class="spread"><span class="eyebrow">'+(n+1)+'</span><span class="grow">'+safe(v)+'</span></div>').join("")+action("chain:"+i,"Start chain","play",""))).join("")+action("newChain","New chain","plus");
- if(data.tab===3)return line("This week")+panel('<div class="big">'+data.stats.reduce((a,b)=>a+b,0)+' min</div>'+chart(data.stats,"minutes"))+line("Sessions",link("new","Add session"))+listRows(timerRow);
+ if(data.tab===3){
+  const week=Array(7).fill(0);
+  for(const entry of records){
+   const dayIndex=Math.floor((entry[2]-at(14,0))/86400000);
+   if(dayIndex>=0&&dayIndex<7)week[dayIndex]+=number(entry[3]);
+  }
+  return line("This week")+panel('<div class="big">'+week.reduce((a,b)=>a+b,0)+' min</div>'+chart(week,"minutes"))+line("Sessions",link("new","Add session"))+listRows(timerRow);
+ }
  const live=!!data.since;
- const clock=panel('<span class="lever"><span class="dot"></span>'+(data.stopped?"Ready":live?"Running":"Paused")+'</span><div class="large-digits" id="nv-digits">'+duration(elapsed())+'</div><strong>'+safe(data.focus)+'</strong><div class="ticks" aria-hidden="true">'+ticks()+'</div>'+options(action("run",live?"Pause":data.stopped?"Start":"Resume",live?"pause":"play"),data.stopped?action("newRun","Set up","edit",""):action("finish","Finish","stop","")),"timeface");
- return clock+(data.chain?group(row('unlink',stamp('repeat'),data.chains[data.chain.n][0]+' · '+data.chain.index+' / 2','Detach chain and keep timer running')):'')+line("Quick events",link("tab:1","View all"))+'<div class="actions">'+quick+'</div>'+line("Today",link("new","Add session"))+listRows(timerRow,(_,i)=>i<3);
+ const clock=panel('<span class="lever"><span class="dot"></span>'+(data.stopped?"Ready":live?"Running":"Paused")+'</span><div class="large-digits" id="nv-digits">'+duration(elapsed())+'</div><strong>'+safe(data.focus)+'</strong><div class="ticks" aria-hidden="true">'+ticks()+'</div>'+options(action("run",live?"Pause":data.stopped?"Start again":"Resume",live?"pause":"play"),data.stopped?action("newRun","Set up","edit",""):action("finish","Finish","stop","")),"timeface");
+ return clock+(data.chain?group(row('unlink',stamp('repeat'),data.chains[data.chain.n][0]+' · '+data.chain.index+' / 2','Detach chain and keep timer running')):'')+line("Quick events",link("tab:1","View all"))+'<div class="actions">'+quick+'</div>'+line("Today",link("new","Add session"))+listRows(timerRow,r=>r[2]>=at(20,0)&&r[2]<at(21,0),"No sessions today.");
 }
 const categories=["Groceries","Travel","Dining","Shopping","Home","Income","Other"];
 const accounts=["Everyday","Cash","Savings"];
@@ -525,11 +536,13 @@ function moneyContent(){
  if(data.tab===1)return line("My accounts")+group(accounts.map((a,i)=>row("account:"+i,stamp(["card","soldi","archive"][i]),a,"EUR",'<b>'+cash(available(i))+'</b>')).join(""))+action("transfer","Transfer between accounts","repeat")+line("Recent transfers")+(data.traces.length?group(data.traces.map(t=>titlePair(t[0],timeText(t[1]))).join("")):empty("No transfers yet.","repeat"));
  if(data.tab===2)return line("Recurring payments")+group(data.recurring.map(([name,detail,on],i)=>toggle("recurring:"+i,name,detail,on)).join(""))+action("newRepeat","Add recurring payment","plus");
  if(data.tab===3){
-  const summary=categories.map(t=>[t,records.filter(r=>r[1]===t).reduce((n,r)=>n-Math.min(0,number(r[2])),0)]).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);
-  return line("December",link("limit","Edit budget"))+panel('<div class="big">'+cash(spent)+'</div>'+desc("of "+cash(data.budget)+" this month")+progress(spent/data.budget*100),"focus")+line("By category")+(summary.length?panel(summary.map(([c,v])=>'<div>'+titlePair(c,cash(v))+progress(v/spent*100)+'</div>').join("")):empty("No expenses yet."));
+  const month=records.filter(r=>r[4]>=at(1,0)&&r[4]<at(32,0));
+  const monthSpent=month.reduce((n,r)=>n-Math.min(0,number(r[2])),0);
+  const summary=categories.map(t=>[t,month.filter(r=>r[1]===t).reduce((n,r)=>n-Math.min(0,number(r[2])),0)]).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);
+  return line("December",link("limit","Edit budget"))+panel('<div class="big">'+cash(monthSpent)+'</div>'+desc("of "+cash(data.budget)+" this month")+progress(monthSpent/data.budget*100),"focus")+line("By category")+(summary.length?panel(summary.map(([c,v])=>'<div>'+titlePair(c,cash(v))+progress(v/monthSpent*100)+'</div>').join("")):empty("No expenses yet."));
  }
  const arcs='<div class="arc" aria-hidden="true">'+Array.from({length:11},(_,n)=>'<i style="transform:translateY('+n*7+'px) rotate('+n*5+'deg)"></i>').join("")+'</div>';
- return panel(arcs+'<span>Available balance</span><div class="big">'+cash(total)+'</div><div class="cashflow"><div><span>'+ico("down",15)+' Income</span><b>'+cash(inc)+'</b></div><div><span>'+ico("up",15)+' Expenses</span><b>'+cash(spent)+'</b></div></div>',"balance")+options(action("new","Expense","minus"),action("income","Income","plus",""))+line("Transactions",link("find","Search"))+listRows(moneyRow);
+ return panel(arcs+'<span>Available balance</span><div class="big">'+cash(total)+'</div><div class="cashflow"><div><span>'+ico("down",15)+' Income</span><b>'+cash(inc)+'</b></div><div><span>'+ico("up",15)+' Expenses</span><b>'+cash(spent)+'</b></div></div>',"balance")+options(action("new","Expense","minus"),action("income","Income","plus",""))+line("Transactions")+listRows(moneyRow);
 }
 const personRow=(r,i)=>row("item:"+i,avatar(r[0],i),r[0],r[1],r[5]?'<span class="eyebrow">'+ico("star",17)+'</span>':ico("arrow",16));
 function peopleContent(){
@@ -540,7 +553,7 @@ function peopleContent(){
  }
  const top=records.map((r,i)=>r[5]?button("item:"+i,avatar(r[0],i)+'<span>'+safe(r[0].split(" ")[0])+'</span>'):"").filter(Boolean).slice(0,5).join("");
  const sorted=records.map((r,i)=>[r,i]).sort(([a],[b])=>a[0].localeCompare(b[0]));
- return searchbox("Search name, phone or email")+(top?'<section data-section class="stack">'+line("Favorites")+'<div class="strip">'+top+'</div></section>':"")+line("All contacts",link("new","New contact"))+group(sorted.map(([r,i])=>personRow(r,i)).join(""))+emptySearch();
+ return searchbox("Name, phone or email")+(top?'<section data-section class="stack">'+line("Favorites")+'<div class="strip">'+top+'</div></section>':"")+line("All contacts",link("new","New contact"))+group(sorted.map(([r,i])=>personRow(r,i)).join(""))+emptySearch();
 }
 function streetMap(selected){
  const points=[[41,52],[72,33],[26,77],[83,73],[53,20],[15,26],[63,81]];
@@ -563,36 +576,38 @@ function parcelDrawing(){
 function shipmentContent(){
  const eligible=r=>data.tab===2?r[3]==="Delivered":data.tab===1?r[3]==="Ready for pickup":r[3]!=="Delivered";
  const first=records.findIndex(eligible), r=records[first];
- let html=data.tab===2?intro("Delivered","Completed orders are kept here."):line(data.tab===1?"Ready for pickup":"On the way",link("new","Add package"));
+ let html=data.tab===2?intro("Delivered","Completed orders are kept here."):line(data.tab===1?"Ready for pickup":"On the way");
  if(data.tab!==2&&r){
   const level=r[3]==="Ready for pickup"?2:Math.max(0,stages.indexOf(r[3]));
   html+=panel('<div class="parcel"><div class="grow"><span class="eyebrow">'+safe(r[3])+'</span><h2>'+safe(r[0])+'</h2><small>'+safe(r[1])+'</small></div>'+parcelDrawing()+'</div><div class="steps">'+stages.map((_,n)=>'<i class="'+(n<=level?"selected":"")+'"></i>').join("")+'</div><div class="spread"><strong>'+instantText(r[4])+'</strong>'+link("item:"+first,"Track")+'</div>',"focus");
  }
- if(data.tab===0&&r)html+=line("More packages");
- return html+listRows(parcelRow,(t,i)=>eligible(t)&&(data.tab===2||i!==first),data.tab===2?"No completed deliveries.":r?"No other packages.":"No pending packages.")+(data.tab===0?action("new","Add a package","plus"):"");
+ if(data.tab===0&&r&&records.filter(eligible).length>1)html+=line("More packages");
+ return html+(data.tab!==2&&r&&records.filter(eligible).length===1?"":listRows(parcelRow,(t,i)=>eligible(t)&&(data.tab===2||i!==first),data.tab===2?"No completed deliveries.":r?"No other packages.":"No pending packages."))+(data.tab===0?action("new","Add a package","plus"):"");
 }
 function scheduleStrip(){
  return '<div class="byday">'+["Fri","Sat","Sun","Mon","Tue","Wed","Thu"].map((t,i)=>'<button type="button" aria-pressed="'+(data.days===i-2)+'" data-act="day:'+i+'">'+t+'<b>'+(18+i)+'</b></button>').join("")+'</div>';
 }
-const stockRow=(r,i)=>row("item:"+i,stamp("substances",i%2?"tone1":""),r[0],(r[1]||"As needed")+" · "+r[2]+" "+r[3],'<b>'+safe(r[4])+' left</b>');
+function measure(q,unit){return q+" "+(/^units?$/.test(unit)?number(q)===1?"unit":"units":unit)}
+const stockRow=(r,i)=>row("item:"+i,stamp("substances",i%2?"tone1":""),r[0],(r[1]||"As needed")+" · "+measure(r[2],r[3]),'<b>'+safe(r[4])+' left</b>');
 function substanceContent(){
  if(data.tab===1)return line("Available stock",link("new","New item"))+listRows(stockRow)+desc("Select an item to update its stock or reminder.");
- if(data.tab===2)return line("Intake history")+(data.session.length?group(data.session.map(([n,t,q])=>titlePair(n+" · "+q,instantText(t))).join("")):"")+listRows((r,i)=>row("item:"+i,stamp("checkring","pale"),r[0],(r[8]?instantText(r[8]):r[1])+" · "+(r[9]||r[2]+" "+r[3])),r=>r[5],"No scheduled intake recorded.");
+ if(data.tab===2)return intakeHistory();
  if(data.tab===3)return intro("Local records","Keep notes and reminder rules on this device.")+group(row("recordNotes",stamp("file"),"Notes",data.notes||"Add a local note")+toggle("toggle:reminders","Reminders","Notify me at scheduled times.",!!data.settings.reminders))+line("Schedule")+listRows(stockRow);
  const dayItems=records.map((r,i)=>[r,i]).sort(([a],[b])=>a[1].localeCompare(b[1]));
- const doneCount=dayItems.filter(([r])=>r[5]&&data.days===0).length;
+ const doneCount=dayItems.filter(([r])=>intakeOfDay(r,data.days)>=0).length;
  return scheduleStrip()+panel('<div class="spread"><strong>'+(data.days===0?"Today":"Dec "+(20+data.days))+'</strong>'+pill(doneCount+" of "+records.length+" recorded")+'</div>'+progress(100*doneCount/Math.max(1,records.length)),"focus")+line("Schedule",link("new","Add item"))+group(dayItems.map(([r,i])=>{
-  const recorded=data.days===0&&r[5];
-  return '<div class="schedule"><span class="meta">'+(r[1]||"Any")+'</span>'+button("item:"+i,'<span class="grow"><strong>'+safe(r[0])+'</strong><small>'+safe(r[2]+" "+r[3])+' · '+(recorded?"Recorded":"Scheduled")+'</small></span>')+(data.days===0?button("take:"+i,ico(recorded?"check":"plus"),"take "+(recorded?"recorded":""),(recorded?"Undo ":"Record ")+r[0]):iconBtn("item:"+i,"arrow","View "+r[0]))+'</div>';
+  const recorded=intakeOfDay(r,data.days)>=0;
+  return '<div class="schedule"><span class="meta">'+(r[1]||"Any")+'</span>'+button("item:"+i,'<span class="grow"><strong>'+safe(r[0])+'</strong><small>'+safe(measure(r[2],r[3]))+' · '+(recorded?"Recorded":r[1]?"Scheduled":"As needed")+'</small></span>')+(data.days===0?button("take:"+i,ico(recorded?"check":"plus"),"take "+(recorded?"recorded":""),(recorded?"Undo ":"Record ")+r[0]):iconBtn("item:"+i,"arrow","View "+r[0]))+'</div>';
  }).join("")||empty("No items scheduled."))+desc("Example schedule only. Nothing here is a medical recommendation.");
 }
-const noteRow=(r,i)=>row("item:"+i,stamp(({"Mail":"mail","Chat":"chat","Weather":"sun","Notes":"file"})[r[1]]||"notifications",r[1]==="Weather"?"tone1":r[1]==="Chat"?"pale":""),r[0],r[2],'<span class="stack" style="align-items:end"><small>'+timeText(r[3])+'</small>'+(r[5]?'<i class="alert-dot" role="img" aria-label="Unread"></i>':r[4]?ico("star",14):"")+'</span>');
+const hiddenNote=(t,i)=>row("item:"+i,stamp("lock"),t[1],"Preview hidden");
+const noteRow=(r,i)=>row("item:"+i,stamp(({"Mail":"mail","Chat":"chat","Weather":"sun","Notes":"file"})[r[1]]||"notifications",r[1]==="Weather"?"tone1":r[1]==="Chat"?"pale":""),r[0],r[2],'<span class="stack" style="align-items:end"><small>'+(r[3]>=at(20,0)&&r[3]<at(21,0)?timeText(r[3]):dateLabel(r[3]))+'</small>'+((r[4]||r[5])?'<span class="nv-tags">'+(r[4]?'<span role="img" aria-label="Saved">'+ico("star",14)+'</span>':"")+(r[5]?'<i class="alert-dot" role="img" aria-label="Unread"></i>':"")+'</span>':"")+'</span>');
 function notesContent(){
  if(data.tab===2)return line("Sources")+group([...new Set(records.map(r=>r[1]))].map((k,i)=>row("source:"+i,stamp("grid"),k,records.filter(r=>r[1]===k).length+" archived")).join(""));
  if(data.tab===3)return intro("Collection","Control which notifications are kept on this device.")+group(toggle("toggle:collect","Capture notifications","Requires Android access. Off by default.",!!data.settings.collect)+toggle("toggle:previews","Hide message previews","Only show the app name in your archive.",!!data.settings.previews)+row("filterSources",stamp("filter"),"Excluded sources","Choose apps to ignore"))+desc("This preview uses sample messages and cannot read your phone.");
- const show=(r,i)=>data.settings.previews?row("item:"+i,stamp("lock"),r[1],"Preview hidden"):noteRow(r,i);
+ const show=data.settings.previews?hiddenNote:noteRow;
  if(data.tab===1)return line("Saved messages")+listRows(show,r=>r[4],"Star a message to save it.");
- return searchbox("Search this archive")+filters("filter",["All","Unread","Today"],data.filter)+line("Recent",link("readAll","Mark all read"))+listRows(show,r=>data.filter===0||(data.filter===1?r[5]:r[3]>=at(20,0)),"No matching messages.")+emptySearch();
+ return searchbox("Search this archive")+filters("filter",["All","Unread","Today"],data.filter)+line("Recent",link("readAll","Mark all read"))+listRows(show,r=>data.filter===0||(data.filter===1?r[5]:r[3]>=at(20,0)&&r[3]<at(21,0)),"No matching messages.")+emptySearch();
 }
 const emptySearch=()=>'<div data-none hidden role="status">'+empty("No results. Try a different search.","search")+'</div>';
 const startOfDemo=Date.now();
@@ -608,7 +623,7 @@ function soundWave(){
 function wordContent(){
  if(data.tab===1)return searchbox("Search words and corrections")+line("Word list",link("new","Add a word"))+listRows(wordRow)+emptySearch();
  if(data.tab===2)return panel('<div class="spread">'+stamp("pulse")+pill("Tap test")+'</div><h2>Reaction time</h2>'+desc("Tap once the signal appears. This short sample is for exploring the controls.")+action("reaction","Start a trial","play"),"focus")+line("Recent trials")+group(data.attempts.map((v,i)=>titlePair(i?"Trial "+(data.attempts.length-i):"Most recent",v+" ms")).join(""));
- if(data.tab===3)return line("Practice this week")+panel('<div class="big">'+data.stats.reduce((a,b)=>a+b,0)+' words</div>'+chart(data.stats,"words"))+line("Sessions")+(data.session.length?group(data.session.map(([when,score,count],i)=>row("practiceLog:"+i,stamp("wordpulse"),instantText(when),count+" words",pill(score+"%"))).join("")):empty("Finish a practice session for a breakdown.","wordpulse"))+line("Corrections")+listRows(wordRow,r=>!!r[1],"No corrections yet.");
+ if(data.tab===3)return line("Practice this week")+panel('<div class="big">'+data.stats.reduce((a,b)=>a+b,0)+' words</div>'+chart(data.stats,"words"))+line("Sessions")+(data.session.length?group(data.session.map(([when,score,count],i)=>row("practiceLog:"+i,stamp("wordpulse"),instantText(when),count+(count===1?" word":" words"),pill(score+"%"))).join("")):empty("Finish a practice session for a breakdown.","wordpulse"))+line("Corrections")+listRows(wordRow,r=>!!r[1],"No corrections yet.");
  const prompt=data.prompt||data.sentence;
  return '<div class="cover"><div class="spread"><span class="eyebrow">Daily practice</span>'+pill(prompt.split(/\s+/).length+(data.prompt?" word":" words"),"dim")+'</div><div class="quote">'+safe(prompt)+'</div>'+soundWave()+action("practice",data.typed?"Continue typing":"Start typing","play")+'</div>'+line("Review words",link("tab:1","All words"))+listRows(wordRow,(_,i)=>i<3,"Save words for practice here.")+group(row("tab:2",stamp("pulse"),"Reaction time","Try a short tap test"));
 }
@@ -656,9 +671,9 @@ function details(r){
   html=card(r[1],'<div class="spread">'+pill(r[3])+parcelDrawing()+'</div>')+group(titlePair("Tracking code",r[2])+titlePair(r[3]==="Delivered"?"Received":"Expected",instantText(r[4]))+titlePair("Destination",r[5]))+line("Tracking")+panel('<div>'+path.map((t,i)=>'<div class="shipment-lines"><span class="pinpoint '+(i<=n?"done":"")+'">'+(i<=n?ico("check",13):i+1)+'</span><span class="grow"><strong>'+t+'</strong></span></div>').join("")+'</div>'+(n===3?action("reopen","Back to in transit","back",""):action("advance",n===2?"Mark as delivered":"Mark as "+path[n+1].toLowerCase(),"checkring"))+desc("Update the status manually on this device.")); break;
  }
  case "substances":
-  html=card(r[1]||"As needed",'<div class="big">'+safe(r[2]+" "+r[3])+'</div>'+action("take:"+chosen,r[5]?"Undo today’s entry":"Record intake",r[5]?"back":"plus"))+group(titlePair("In stock",r[4]+" "+r[3])+titlePair("Scheduled time",r[1]||"No schedule")+(r[1]?toggle("remind","Reminder","For this item only.",!!r[7]):""))+action("adjust","Adjust stock","archive","")+desc("An empty stock count never prevents recording the full amount.");break;
+  html=card(r[1]||"As needed",'<div class="big">'+safe(measure(r[2],r[3]))+'</div>'+action("take:"+chosen,intakeOfDay(r)>=0?"Undo latest entry":"Record intake",intakeOfDay(r)>=0?"back":"plus")+action("custom","Custom dose","edit","")+(intakeOfDay(r)>=0?link("again","Record another"):""))+group(titlePair("In stock",measure(r[4],r[3]))+titlePair("Scheduled time",r[1]||"No schedule")+(r[1]?toggle("remind","Reminder","For this item only.",!!r[6]):""))+action("adjust","Adjust stock","archive","")+desc("An empty stock count never prevents recording the full amount.");break;
  case "notifications":
-  html=card(r[1]+" · "+instantText(r[3]),desc(r[2]))+options(action("star",r[4]?"Unsave":"Save","star",""),action("unread",r[5]?"Read":"Unread","mail",""))+line("From this source")+listRows(noteRow,(item,n)=>n!==chosen&&item[1]===r[1],"No other messages.");break;
+  html=card(r[1]+" · "+instantText(r[3]),desc(r[2]))+options(action("star",r[4]?"Unsave":"Save","star",""),action("unread",r[5]?"Mark read":"Mark unread","mail",""))+line("From this source")+listRows(data.settings.previews?hiddenNote:noteRow,(item,n)=>n!==chosen&&item[1]===r[1],"No other messages.");break;
  case "wordpulse":
   html=card(r[3]+" occurrences",'<div class="quote">'+safe(r[2]||r[0])+'</div>')+line("Corrections")+group(titlePair("Typed",r[1]||"No correction")+titlePair("Saved",r[0]))+action("trainWord","Practice this word","play");break;
  case "sesso":
@@ -669,10 +684,13 @@ function details(r){
 const required='required maxlength="74"';
 const short=(k,t,v="")=>field(k,t,v,"text",'maxlength="80"');
 const amount=(k,t,v="",minimum="0.01",step="0.01")=>field(k,t,v,"number",'min="'+minimum+'" max="9999999" step="'+step+'" required');
-const stampInput=(k,t,v)=>field(k,t,dateInput(v??now()),"datetime-local",'min="1900-01-01T00:00" max="2200-01-01T00:00" required');
+const stampInput=(k,t,v=now())=>field(k,t,dateInput(v),"datetime-local",'data-epoch-ms="'+v+'" min="1900-01-01T00:00" max="2200-01-01T00:00" required');
 const whenInput=(k,t,v)=>field(k,t,v,"date",'min="1900-01-01" max="2199-12-31" required');
 const nameInput=(t,v="")=>field("name",t,v,"text",required);
-const parseMoment=value=>Date.parse(value+"Z");
+function parseMoment(formEl,value){
+ const original=Number(formEl.elements.when.dataset.epochMs);
+ return dateInput(original)===value?original:Date.parse(value+"Z");
+}
 function editor(){
  const editing=view==="edit", cloning=sub==="repeat", r=editing||cloning?records[chosen]:sub==="draft"?data.draft||[]:[];
  let fields="";
@@ -680,7 +698,7 @@ function editor(){
  case "timer":
   fields=nameInput("Session name",r[0])+stampInput("when","Start time",r[2])+amount("minutes","Minutes",r[3]||"15","1","1")+pick("tag","Tag",["Work","Personal","Break","Other"],r[4])+short("label","Label",r[1]);break;
  case "soldi":
-  fields=pick("kind","Transaction",["Expense","Income"],sub==="income"||number(r[2])>0?"Income":"Expense")+amount("amount","Amount in euros",r[2]?Math.abs(number(r[2])):"")+nameInput("Description",r[0])+pick("category","Category",categories,r[1]||(sub==="income"?"Income":"Groceries"))+pick("account","Account",accounts,r[3])+stampInput("when","Transaction time",cloning?now():r[4]);break;
+  fields=pick("kind","Transaction",["Expense","Income"],sub==="income"||number(r[2])>0?"Income":"Expense")+amount("amount","Amount in euros",r[2]?Math.abs(number(r[2])).toFixed(2):"")+nameInput("Description",r[0])+pick("category","Category",categories,r[1]||(sub==="income"?"Income":"Groceries"))+pick("account","Account",accounts,r[3])+stampInput("when","Transaction time",cloning?now():r[4]);break;
  case "people":
   fields=nameInput("Name",r[0])+field("group","Group",r[1]||"Friends","text",required)+field("phone","Phone",r[3],"tel",'maxlength="40"')+field("email","Email",r[2],"email",'maxlength="100"')+area("notes","Notes and events",r[4])+short("custom","Custom field name",r[6])+short("detail","Custom value",r[7]);break;
  case "places":
@@ -700,13 +718,13 @@ function editor(){
 }
 const srcNames=()=>[...new Set(records.map(r=>r[1]))];
 const groupNames=()=>srcNames().sort();
-const microNames={newRun:"Set up timer",quickDetail:"Quick event",newChain:"New chain",account:"Account",transfer:"Transfer",limit:"Monthly budget",newRepeat:"Recurring payment",group:"Group",occasion:"Add an event",adjust:"Adjust stock",recordNotes:"Local notes",source:"Source",filterSources:"Excluded sources",practice:"Type the text",practiceLog:"Session details",reaction:"Reaction time",dayDetail:"Daily entries",find:"Search",item:"Details",trial:"Trial result",edit:"Edit",finish:"Finish session",corrections:"Review session"};
+const microNames={custom:"Custom dose",intakeEdit:"Edit entry",newRun:"Set up timer",quickDetail:"Quick event",newChain:"New chain",account:"Account",transfer:"Transfer",limit:"Monthly budget",newRepeat:"Recurring payment",group:"Group",occasion:"Add an event",adjust:"Adjust stock",recordNotes:"Local notes",source:"Source",filterSources:"Excluded sources",practice:"Type the text",practiceLog:"Session details",reaction:"Reaction time",dayDetail:"Daily entries",find:"Search",item:"Details",trial:"Trial result",edit:"Edit",finish:"Finish session",corrections:"Review session"};
 function domainPage(){
  const r=records[chosen];
  if(view==="item")return details(r);
  if(view==="new"||view==="edit")return editor();
  if(view==="find"){
-  const show=id==="notifications"&&data.settings.previews?(t,i)=>row("item:"+i,stamp("lock"),t[1],"Preview hidden"):displayRow[id];
+  const show=id==="notifications"&&data.settings.previews?hiddenNote:displayRow[id];
   return searchbox("Search "+app.name)+line("Results")+listRows(show)+emptySearch();
  }
  switch(view){
@@ -723,7 +741,8 @@ function domainPage(){
  case "newRepeat":return form("newRepeat",nameInput("Payment")+amount("amount","Amount in euros")+pick("interval","Repeat",["Weekly","Monthly","Yearly"],"Monthly")+pick("account","Account",accounts,"Everyday")+whenInput("next","First payment","2027-01-01"));
  case "group":return line(groupNames()[chosen]||sub)+listRows(personRow,t=>t[1]===groupNames()[chosen]);
  case "occasion":return records.length?form("occasion",pick("owner","Contact",records.map((t,i)=>(i+1)+" · "+t[0]),(chosen+1)+" · "+r[0])+nameInput("Event","Birthday")+whenInput("when","Date","2027-01-08")):empty("Add a contact first.")+action("new","New contact","plus");
- case "adjust":return form("adjust",intro(r[0],r[4]+" "+r[3]+" in stock")+pick("mode","Adjustment",["Add","Remove","Set stock to"],"Add")+amount("quantity","Quantity","1","0","0.001")+short("reason","Reason"));
+ case "custom":case "intakeEdit":return doseEditor(r,view==="intakeEdit");
+ case "adjust":return form("adjust",intro(r[0],measure(r[4],r[3])+" in stock")+pick("mode","Adjustment",["Add","Remove","Set stock to"],"Add")+amount("quantity","Quantity","1","0","0.001")+short("reason","Reason"));
  case "recordNotes":return form("recordNotes",area("body","Note for this profile",data.notes)+desc("The note stays with this profile."));
  case "source":return line(srcNames()[chosen])+listRows((t,i)=>data.settings.previews?row("item:"+i,stamp("lock"),t[1],"Preview hidden"):noteRow(t,i),t=>t[1]===srcNames()[chosen]);
  case "filterSources":return intro("Ignore these apps","Existing messages remain searchable.")+group(srcNames().map((n,i)=>toggle("exclude:"+i,n,"Exclude future messages",!!data.checks["excluded:"+n])).join("")||empty("No sources yet."));
@@ -734,7 +753,7 @@ function domainPage(){
  case "practiceLog":
  case "corrections":{
   const trial=data.session[chosen];
-  return panel('<span class="eyebrow">'+instantText(trial[0])+'</span><div class="big">'+trial[1]+'%</div>'+desc("Matching characters · "+trial[2]+" words"),"focus")+line("Original")+panel(desc(trial[3]))+line("Your text")+panel(desc(trial[4]))+action("retryPractice","Try again","repeat")+action("tab:3","View progress","stats","");
+  return panel('<span class="eyebrow">'+instantText(trial[0])+'</span><div class="big">'+trial[1]+'%</div>'+desc("Matching characters · "+trial[2]+(trial[2]===1?" word":" words")),"focus")+line("Original")+panel(desc(trial[3]))+line("Your text")+panel(desc(trial[4]))+action("retryPractice","Try again","repeat")+action("tab:3","View progress","stats","");
  }
  case "reaction":return intro("Wait for the signal","Tap the large area when it says Tap now.")+button("hit",ico("pulse",42)+'<strong>'+(data.signal?"Tap now":"Wait for it…")+'</strong>',"nv-practice"+(data.signal?" hit":""))+action("back","Cancel","","quiet");
  case "trial":return panel('<div class="big">'+(sub==="early"?"Too soon":data.attempts[0]+" ms")+'</div>'+desc(sub==="early"?"Wait for the signal. This attempt was discarded.":"Time between the visual signal and your tap.")+action("reaction","Try again","repeat"),"focus")+action("tab:2","Finish","","");
@@ -906,8 +925,8 @@ function storeRecord(formEl,p){
  if(id!=="sesso"&&!p.name)return blocked(formEl,"Enter a name or title.");
  let r;
  switch(id){
- case "timer":r=[p.name,p.label,parseMoment(p.when),p.minutes,p.tag];break;
- case "soldi":r=[p.name,p.kind==="Income"?"Income":p.category==="Income"?"Other":p.category,(number(p.amount)*(p.kind==="Expense"?-1:1)).toFixed(2),p.account,parseMoment(p.when)];break;
+ case "timer":r=[p.name,p.label,parseMoment(formEl,p.when),p.minutes,p.tag];break;
+ case "soldi":r=[p.name,p.kind==="Income"?"Income":p.category==="Income"?"Other":p.category,(number(p.amount)*(p.kind==="Expense"?-1:1)).toFixed(2),p.account,parseMoment(formEl,p.when)];break;
  case "people":
   if(!p.group)return blocked(formEl,"Add a group for the contact.");
   r=[p.name,p.group,p.email,p.phone,p.notes,!!old[5],p.custom,p.detail];break;
@@ -917,13 +936,14 @@ function storeRecord(formEl,p){
  case "shipments":
   if(!p.code||!p.carrier)return blocked(formEl,"Enter a tracking code and carrier.");
   if(records.some((t,i)=>t[1]===p.carrier&&t[2]===p.code&&(!editing||i!==n)))return blocked(formEl,"This tracking code is already saved.");
-  r=[p.name,p.carrier,p.code,p.status,parseMoment(p.when),p.address||"Not set"];break;
+  r=[p.name,p.carrier,p.code,p.status,parseMoment(formEl,p.when),p.address||"Not set"];break;
  case "substances":
   if(!p.unit)return blocked(formEl,"Enter a unit.");
-  r=[p.name,p.time,p.quantity,p.unit,p.stock,!!old[5],old[6]??0,!!old[7]&&!!p.time,old[8]??null,old[9]??null];break;
+  if(old[5]?.length&&p.unit!==old[3])return blocked(formEl,"Changing units would change existing entries. Create a new item instead.");
+  r=[p.name,p.time,p.quantity,p.unit,p.stock,old[5]??[],!!old[6]&&!!p.time];break;
  case "notifications":
   if(!p.source||!p.body)return blocked(formEl,"Enter a source and message.");
-  r=[p.name,p.source,p.body,parseMoment(p.when),!!old[4],false];break;
+  r=[p.name,p.source,p.body,parseMoment(formEl,p.when),!!old[4],false];break;
  case "wordpulse":r=[p.name,p.before,p.example,old[3]||"1"];break;
  case "sesso":r=journalEntry(p);if(!editing)data.draft=null;break;
  }
@@ -981,6 +1001,12 @@ function submitForm(el){
   records[i][4]=[records[i][4],p.name+" · "+day(p.when)].filter(Boolean).join(" / ");
   break;
  }
+ case "dose":{
+  const value=p.dose.replace(",",".");
+  if(!/^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(value)||!(Number(value)>0)||Number(value)>9999999)return blocked(el,"Enter a positive amount with up to three decimals.");
+  const pos=view==="intakeEdit"?Number(sub):-1,idx=chosen,t=parseMoment(el,p.when);
+  back();intake(idx,Number(value),t,pos);return;
+ }
  case "adjust":{
   const r=records[chosen], amt=number(p.quantity),before=r[4];
   r[4]=quantityText(p.mode==="Add"?number(before)+amt:p.mode==="Remove"?Math.max(0,number(before)-amt):amt);
@@ -1010,7 +1036,7 @@ function startTimer(title,tag="Work",chain=null){
 function saveSession(){
  const seconds=elapsed(),minutes=Math.max(1,Math.round(seconds/60));
  records.unshift([data.focus,"",now()-seconds*1000,String(minutes),data.timerTag||"Work"]);
- data.stats[6]+=minutes;
+ 
  data.stopped=true;data.since=0;data.elapsed=0;changed("Session saved");
 }
 function quickEvent(n){
@@ -1027,18 +1053,39 @@ function checkIn(i){
  });
 }
 const quantityText=v=>String(Math.round(v*1000)/1000);
-function intake(n){
- const r=records[n],before=[...r],take=!r[5],stock=number(r[4]),amount=number(r[2]);
- if(take){
-  r[6]=Math.min(stock,amount);r[8]=now();r[9]=r[2]+" "+r[3];r[4]=quantityText(stock-r[6]);
- }else{
-  r[4]=quantityText(stock+number(r[6]));r[6]=0;r[8]=null;r[9]=null;
- }
- r[5]=take;
- changed(take?"Intake recorded":"Intake undone");render(false);
- notify(take?amount>stock?"Recorded in full. Stock is now zero.":"Intake recorded.":"Entry undone.",()=>{
-  records[n]=before;changed(take?"Intake undone":"Entry restored");
+function intakeOfDay(item,offset=0){
+ return item[5].findIndex(x=>x.atMs>=at(20+offset,0)&&x.atMs<at(21+offset,0));
+}
+function intakeHistory(){
+ const list=records.flatMap((r,n)=>r[5].map((e,i)=>({n,i,e,name:r[0]}))).sort((a,b)=>b.e.atMs-a.e.atMs);
+ return line("Intake history")+(list.length?group(list.map(({n,i,e,name})=>row("intakeEdit:"+n+":"+i,stamp("checkring","pale"),name,instantText(e.atMs),'<b>'+safe(measure(e.dose,e.unit))+'</b>')).join("")):empty("No entries recorded.","history"));
+}
+function doseEditor(r,edit){
+ const e=edit?r[5][Number(sub)]:null, unit=e?.unit||r[3];
+ return form("dose",intro(r[0],measure(r[4],r[3])+" in stock")+
+  field("dose","Dose ("+unit+")",e?.dose??r[2],"text",'inputmode="decimal" maxlength="12" required')+
+  stampInput("when","Recorded at",e?.atMs??now())+
+  desc(edit?"A change to the time alone leaves the stock count unchanged.":"The default amount stays the same. A low stock count does not limit the recorded amount."),edit?"Save changes":"Record intake")+
+  (edit?action("deleteIntake","Delete entry","trash","bad"):"");
+}
+function intake(n,dose,when=now(),replace=-1){
+ const r=records[n], before=copy(r), prior=r[5][replace];
+ if(prior&&prior.dose===dose&&prior.atMs===when){notify("Unchanged.");return}
+ const timeOnly=prior&&prior.dose===dose, stock=number(r[4])-(prior?.delta??0);
+ const delta=timeOnly?prior.delta:-Math.min(stock,dose);
+ if(!timeOnly)r[4]=quantityText(stock+delta);
+ const entry={dose,atMs:when,unit:r[3],delta};
+ if(prior)r[5][replace]=entry;else r[5].unshift(entry);
+ changed(prior?"Entry updated":"Intake recorded");render(false);
+ notify(timeOnly?"Time updated.":dose>stock?"Recorded in full. Stock is now zero.":prior?"Entry updated.":"Intake recorded.",()=>{
+  records[n]=before;changed(prior?"Change undone":"Intake undone");
  });
+}
+function withdrawIntake(n,i){
+ const r=records[n],before=copy(r),[e]=r[5].splice(i,1);
+ r[4]=quantityText(number(r[4])-e.delta);
+ changed("Intake withdrawn");render(false);
+ notify("Entry removed.",()=>{records[n]=before;changed("Entry restored")});
 }
 function triggerTrial(){
  clearTimeout(reactionTimeout);
@@ -1059,7 +1106,7 @@ function actionHandler(input){
   go("item",n);return;
  case "new":go("new");return;
  case "edit":go("edit");return;
- case "remove":question("Delete this "+app.singular+"?","This will remove it from the active profile.","Delete",()=>{
+ case "remove":question("Delete this "+app.singular+"?",id==="substances"?"This removes the item and all its recorded entries from this profile.":"This will remove it from the active profile.","Delete",()=>{
   const idx=chosen,prior=records.splice(idx,1)[0];
   if(id==="places")data.sel=0;
   changed("Deleted "+app.singular);home(false);
@@ -1076,7 +1123,7 @@ function actionHandler(input){
  case "duplicate":go("new",chosen,"repeat");return;
  case "startSimilar":go("newRun",chosen,"similar");return;
  case "run":
-  if(data.stopped){go("newRun");return}
+  if(data.stopped){startTimer(data.focus,data.timerTag);return}
   if(data.since){data.elapsed=elapsed();data.since=0;changed("Timer paused")}
   else{data.since=Date.now();changed("Timer resumed")}
   render(false);return;
@@ -1105,8 +1152,12 @@ function actionHandler(input){
   changed("Package status updated");render(false);notify(r[3],()=>{r[3]=old;r[4]=time;changed("Status restored")});return;
  }
  case "day":data.days=n-2;render(false);return;
- case "take":intake(n);return;
- case "remind":r[7]=!r[7];changed("Reminder preference changed");render(false);return;
+ case "take":{const i=intakeOfDay(records[n]);if(i>=0)withdrawIntake(n,i);else intake(n,number(records[n][2]));return}
+ case "again":intake(chosen,number(r[2]));return;
+ case "custom":go("custom");return;
+ case "intakeEdit":go("intakeEdit",n,input.split(":")[2]);return;
+ case "deleteIntake":question("Delete entry?","Only stock deducted for this entry will be returned.","Delete",()=>{const owner=chosen,index=Number(sub);back();withdrawIntake(owner,index)},true);return;
+ case "remind":r[6]=!r[6];changed("Reminder preference changed");render(false);return;
  case "exclude":{const k="excluded:"+srcNames()[n];data.checks[k]=!data.checks[k];render(false);return}
  case "star":r[4]=!r[4];changed("Saved message list updated");render(false);return;
  case "unread":r[5]=!r[5];changed("Read status changed");back();return;

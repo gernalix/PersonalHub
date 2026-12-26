@@ -31,6 +31,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,10 +44,11 @@ import com.gernalix.common.storage.EpochMillis
 internal enum class Page(val title: Int) {
     HOME(R.string.settings_title), GUIDE(R.string.guide_title), PROFILES(R.string.profiles_title),
     BACKUP(R.string.backup_title), HISTORY(R.string.history_title), PRIVACY(R.string.privacy_title),
-    SHORTCUTS(R.string.shortcuts_title), DIAGNOSTICS(R.string.diagnostics),
+    SHORTCUTS(R.string.shortcuts_title), DIAGNOSTICS(R.string.diagnostics), PRODUCT(R.string.settings_title),
 }
 
 class SettingsActivity : ComponentActivity() {
+    private val host get() = application as SettingsApplication
     private val model by viewModels<SettingsModel>()
     private val product by lazy { applicationInfo.loadLabel(packageManager).toString() }
 
@@ -53,12 +58,19 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         val openBackup = intent.action == packageName + ".BACKUP_SETTINGS"
         setContent {
+            val brand = colorResource(R.color.product_color)
             val scheme = if (isSystemInDarkTheme()) darkColorScheme(
-                primary = Color(0xFF80D6C1), primaryContainer = Color(0xFF004D40), onPrimaryContainer = Color(0xFFAFF3DF),
-                onPrimary = Color(0xFF00382D), surface = Color(0xFF101513), surfaceContainerLow = Color(0xFF1A221F),
+                primary = lerp(brand, Color.White, .64f), primaryContainer = lerp(brand, Color.Black, .30f),
+                onPrimaryContainer = Color.White, onPrimary = Color(0xFF121619),
+                surface = Color(0xFF111519), surfaceContainerLow = Color(0xFF1B2024),
+                surfaceContainerHigh = Color(0xFF242B31), onSurface = Color(0xFFEDF3F3),
+                onSurfaceVariant = Color(0xFFCFD7DA), outline = Color(0xFF8F9DA0),
             ) else lightColorScheme(
-                primary = Color(0xFF006B5A), primaryContainer = Color(0xFFCDF3E8), onPrimaryContainer = Color(0xFF003C31),
-                surface = Color(0xFFFCFDFB), surfaceContainerLow = Color(0xFFF0F4F1), onSurface = Color(0xFF17201D),
+                primary = brand, primaryContainer = lerp(brand, Color.White, .87f),
+                onPrimaryContainer = lerp(brand, Color.Black, .55f), onPrimary = Color.White,
+                surface = Color(0xFFF6F7F8), surfaceContainerLow = Color.White,
+                surfaceContainerHigh = Color.White, onSurface = Color(0xFF172224),
+                onSurfaceVariant = Color(0xFF455153), outline = Color(0xFF697474),
             )
             MaterialTheme(colorScheme = scheme) { Settings(openBackup) }
         }
@@ -87,6 +99,7 @@ class SettingsActivity : ComponentActivity() {
         fun navigate(destination: Page) {
             messages.currentSnackbarData?.dismiss()
             model.clearMessage()
+            if (page == Page.PRODUCT) model.refresh()
             page = destination
             if (destination == Page.HISTORY) model.history(true)
         }
@@ -97,7 +110,7 @@ class SettingsActivity : ComponentActivity() {
             topBar = {
                 Column {
                     TopAppBar(
-                        title = { Text(stringResource(page.title)) },
+                        title = { Text(stringResource(if (page == Page.PRODUCT) host.productSettings?.title ?: page.title else page.title)) },
                         navigationIcon = {
                             if (page != Page.HOME) IconButton({ navigate(Page.HOME) }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
@@ -128,6 +141,9 @@ class SettingsActivity : ComponentActivity() {
                             Page.PRIVACY -> Privacy()
                             Page.SHORTCUTS -> Shortcuts()
                             Page.DIAGNOSTICS -> Diagnostics(data, model, state.busy)
+                            Page.PRODUCT -> key(data.serviceScope) {
+                                host.productSettings?.Content(host.backups.profiles, data.profiles.active.id, data.serviceScope)
+                            }
                             Page.HISTORY -> Unit
                         }
                     }
@@ -139,7 +155,12 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun Home(title: String, data: SettingsSnapshot, busy: Boolean, navigate: (Page) -> Unit) {
         Panel(highlight = true) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(color = colorResource(R.color.product_color), shape = MaterialTheme.shapes.medium) {
+                    Image(painterResource(R.drawable.product_mark), null, Modifier.size(40.dp))
+                }
+                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            }
             Text(stringResource(R.string.overview_active, data.profiles.active.name), style = MaterialTheme.typography.titleMedium)
             Detail(stringResource(R.string.device_ready))
         }
@@ -152,7 +173,11 @@ class SettingsActivity : ComponentActivity() {
             HorizontalDivider()
             Route(R.string.history_title, stringResource(R.string.history_summary)) { navigate(Page.HISTORY) }
         }
-        if (data.services.isNotEmpty()) Heading(R.string.optional_services)
+        val extra = host.productSettings
+        if (extra != null || data.services.isNotEmpty()) Heading(R.string.optional_services)
+        if (extra != null) Panel {
+            Route(extra.title, stringResource(extra.summary)) { navigate(Page.PRODUCT) }
+        }
         data.services.forEach { (service, enabled) ->
             var consent by remember { mutableStateOf(false) }
             fun toggle(next: Boolean) {

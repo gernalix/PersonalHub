@@ -1,0 +1,5 @@
+<resources>
+    <!-- Applications override both values with their own launcher color and vector. -->
+    <color name="product_color">#006B5A</color>
+    <item type="drawable" name="product_mark">@drawable/ic_settings</item>
+</resources>

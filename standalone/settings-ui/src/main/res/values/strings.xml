@@ -35,13 +35,13 @@
     <string name="read_failed">The local data could not be opened safely. Try again before changing any files.</string>
     <string name="change_failed">The change could not be saved. Check the selection and available storage.</string>
     <string name="loading">Opening settings…</string>
-    <string name="setup_local">1   Choose a profile</string>
+    <string name="setup_local">1. Choose a profile</string>
     <string name="setup_local_text">Each profile is a separate SQLite database on this device. You can start empty or copy the active profile.</string>
     <string name="setup_local_action">Manage profiles</string>
-    <string name="setup_copy">2   Protect your data</string>
+    <string name="setup_copy">2. Protect your data</string>
     <string name="setup_copy_text">Add a public age recipient and choose a folder in the Android file picker. Keep your secret recovery key somewhere safe, away from the backups.</string>
     <string name="setup_copy_action">Set up backups</string>
-    <string name="setup_review">3   Review local history</string>
+    <string name="setup_review">3. Review local history</string>
     <string name="setup_review_text">Review changes recorded in this profile. History stays inside the database and is included in complete backups.</string>
     <string name="setup_review_action">Open history</string>
     <string name="history_empty">No recorded changes yet.</string>
@@ -52,7 +52,7 @@
     <string name="privacy_export_text">Automatic copies go only to a folder you select. Its provider may sync files online. Anyone with access can read unencrypted copies. Files you export can remain after uninstalling.</string>
     <string name="privacy_services">Optional connections</string>
     <string name="privacy_services_text">Backup monitoring is off by default. When enabled it sends a success message to your HTTPS endpoint after a verified backup. No profile contents, keys or file names are sent. The server may see your IP address.</string>
-    <string name="privacy_service_text">Optional services are disabled initially. You can turn each one off here. Local service preferences and folder permissions stay on this device.</string>
+    <string name="privacy_service_text">Optional services are disabled initially. You can turn each one off in its settings. Local service preferences and folder permissions stay on this device.</string>
     <string name="shortcut_info">Create a shortcut on this device. Your launcher will ask for confirmation.</string>
     <string name="shortcut_settings">Pin settings</string>
     <string name="shortcut_backup">Pin backups</string>
@@ -125,6 +125,7 @@
     <string name="off_label">Off</string>
     <string name="monitoring">Uptime Kuma</string>
     <string name="monitoring_description">Optionally report verified backups to a private HTTPS push endpoint. A success message contains no profile data. The endpoint stays on this device.</string>
+    <string name="monitor_need_folder">Choose a writable backup folder to set up monitoring.</string>
     <string name="monitor_set">Set up monitoring</string>
     <string name="monitor_change">Change endpoint</string>
     <string name="monitor_stop">Stop monitoring</string>

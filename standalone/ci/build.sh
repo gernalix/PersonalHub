@@ -7,8 +7,15 @@ cd "$(dirname "$0")/.."
 mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort)
 (( ${#products[@]} > 0 ))
 tasks=()
-for product in "${products[@]:0:2}"; do
-  tasks+=(":apps:${product##*/}:assemblePersonalDebugAndroidTest")
+for i in "${!products[@]}"; do
+  product=${products[$i]}
+  name="${product##*/}"
+  if (( i < 2 )) || [[ -d "$product/src/androidTest" ]]; then
+    tasks+=(":apps:$name:assemblePersonalDebugAndroidTest")
+  fi
+  if [[ -d "$product/src/test" ]]; then
+    tasks+=(":apps:$name:testPersonalDebugUnitTest" ":apps:$name:lintPersonalDebug")
+  fi
 done
 ./gradlew --no-daemon --continue --max-workers=2 --console=plain \
   :backup:testDebugUnitTest :storage:testDebugUnitTest :settings-ui:testDebugUnitTest \

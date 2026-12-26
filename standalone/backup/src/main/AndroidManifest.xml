@@ -1,4 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Used only when a user opts into verified backup monitoring. -->
+    <!-- Backup monitoring and explicitly authorized product integrations require network access. -->
     <uses-permission android:name="android.permission.INTERNET"/>
 </manifest>

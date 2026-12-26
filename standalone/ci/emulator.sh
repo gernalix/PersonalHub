@@ -11,7 +11,12 @@ export ANDROID_SERIAL="${devices[0]}"
 [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
 run_suite() {
   local package="$1" minimum="$2" second="$3" result
-  result=$(adb shell am instrument -w -e synthetic true -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
+  local -a selector=()
+  if [[ -n "${4:-}" ]]; then
+    [[ "$4" =~ ^[A-Za-z0-9._]+$ ]]
+    selector=(-e class "$4")
+  fi
+  result=$(adb shell am instrument -w "${selector[@]}" -e synthetic true -e second "$second" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')
   printf '%s\n' "$result"
   [[ "$result" =~ OK\ \(([0-9]+)\ tests?\) && "${BASH_REMATCH[1]}" -ge "$minimum" ]] || return 1
   ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|Process crashed|Tests run: 0' <<<"$result"
@@ -26,6 +31,16 @@ mapfile -t products < <(find apps -name product.properties -printf '%h\n' | sort
 adb shell mkdir -p /sdcard/Documents/IndependentTest
 second=false
 suites=0
+special=0
+expected_special=0
+expected_common=0
+for i in "${!products[@]}"; do
+  if grep -q '^deviceSuite=' "${products[$i]}/product.properties"; then
+    ((expected_special+=1))
+  elif (( i < 2 )); then
+    ((expected_common+=1))
+  fi
+done
 for product in "${products[@]}"; do
   package="$(sed -n 's/^id=//p' "$product/product.properties").qa"
   [[ "$package" =~ ^[a-z][a-z0-9_.]+\.qa$ ]]
@@ -68,17 +83,25 @@ for product in "${products[@]}"; do
   echo "$package opened its own profile catalog"
   if [[ -d "$product/build/outputs/apk/androidTest/personal/debug" ]]; then
     adb install "$product"/build/outputs/apk/androidTest/personal/debug/*.apk
-    run_suite "$package" 2 "$second" || failed=1
+    suite=$(sed -n 's/^deviceSuite=//p' "$product/product.properties")
+    if [[ -n "$suite" ]]; then
+      minimum=$(sed -n 's/^deviceTests=//p' "$product/product.properties")
+      [[ "$minimum" =~ ^[1-9][0-9]*$ ]]
+      run_suite "$package" "$minimum" false "$suite" || failed=1
+      ((special+=1))
+    else
+      run_suite "$package" 2 "$second" || failed=1
+      second=true
+      ((suites+=1))
+    fi
     while IFS= read -r name; do
       [[ "$name" =~ ^[0-9][0-9]-[a-z]+\.png$ ]] || continue
       adb exec-out run-as "$package" cat "cache/review/$name" > "$review/${product##*/}-$name"
     done < <(adb shell run-as "$package" ls cache/review | tr -d '\r')
-    second=true
-    ((suites+=1))
   fi
 done
-(( suites == (${#products[@]} > 1 ? 2 : 1) ))
+(( special == expected_special && suites == expected_common ))
 (( failed == 0 ))
 count=$(find "$review" -type f -name '*.png' -size +4k | wc -l)
-(( count >= ${#products[@]} + 15 ))
+(( count >= ${#products[@]} + (suites > 0 ? 15 : 0) ))
 echo "$count synthetic Android captures from ${#products[@]} independent packages"

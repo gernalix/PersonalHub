@@ -12,7 +12,7 @@ def single(directory, pattern):
     return candidates[0]
 
 
-def verify_package(path, personal, app_id):
+def verify_package(path, personal, app_id, worker):
     with ZipFile(path) as archive:
         dex = [file for file in archive.namelist() if file.endswith(".dex")]
         if not dex:
@@ -22,6 +22,8 @@ def verify_package(path, personal, app_id):
             descriptor = f"Lcom/gernalix/common/{component};".encode()
             if not any(descriptor in part for part in code):
                 raise SystemExit(f"Missing {component} in {path}")
+        if worker and not any(("L" + worker.replace(".", "/") + ";").encode() in part for part in code):
+            raise SystemExit(f"Declared worker missing from {path}")
         for neighbor in ids - {app_id}:
             for marker in (neighbor.encode(), neighbor.replace(".", "/").encode(), neighbor.encode("utf-16le")):
                 if any(marker in part for part in code) or any(
@@ -49,8 +51,9 @@ if len(ids) != len(products):
     raise SystemExit("Product identities must be unique")
 for item in products:
     outputs = item.parent / "build/outputs"
-    verify_package(single(outputs, "apk/personal/debug/*.apk"), True, identities[item])
-    verify_package(single(outputs, "bundle/playRelease/*.aab"), False, identities[item])
+    worker = next((line.split("=", 1)[1] for line in item.read_text().splitlines() if line.startswith("requiredWorker=")), "")
+    verify_package(single(outputs, "apk/personal/debug/*.apk"), True, identities[item], worker)
+    verify_package(single(outputs, "bundle/playRelease/*.aab"), False, identities[item], worker)
     print(f"{item.parent.name}: shared settings in personal and Play, personal code excluded from Play")
 
 reports = []
@@ -59,6 +62,12 @@ for module in ("storage", "backup"):
     if not module_reports:
         raise SystemExit(f"Missing test reports from {module}")
     reports.extend(module_reports)
+for item in products:
+    if (item.parent / "src/test").is_dir():
+        results = list((item.parent / "build/test-results/testPersonalDebugUnitTest").glob("TEST-*.xml"))
+        if not results:
+            raise SystemExit(f"Missing product tests for {item.parent.name}")
+        reports.extend(results)
 count = 0
 for report in reports:
     suite = ET.parse(report).getroot()

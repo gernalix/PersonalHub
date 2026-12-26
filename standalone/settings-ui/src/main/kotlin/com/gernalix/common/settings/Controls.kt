@@ -26,19 +26,19 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 
 @Composable
-internal fun Heading(title: Int) {
+fun Heading(title: Int) {
     Text(stringResource(title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 8.dp).semantics { heading() })
 }
 
 @Composable
-internal fun Detail(text: String, warning: Boolean = false) {
+fun Detail(text: String, warning: Boolean = false) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = if (warning) MaterialTheme.colorScheme.error
         else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-internal fun Panel(highlight: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(highlight: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(color = if (highlight) colors.primaryContainer else colors.surfaceContainerLow,
         shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
@@ -47,7 +47,7 @@ internal fun Panel(highlight: Boolean = false, content: @Composable ColumnScope.
 }
 
 @Composable
-internal fun Route(title: Int, detail: String, onClick: () -> Unit) {
+fun Route(title: Int, detail: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -59,7 +59,7 @@ internal fun Route(title: Int, detail: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun Toggle(title: String, value: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+fun Toggle(title: String, value: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(value, enabled, Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -68,13 +68,13 @@ internal fun Toggle(title: String, value: Boolean, enabled: Boolean, onChange: (
 }
 
 @Composable
-internal fun Action(label: Int, enabled: Boolean = true, primary: Boolean = false, onClick: () -> Unit) {
+fun Action(label: Int, enabled: Boolean = true, primary: Boolean = false, onClick: () -> Unit) {
     if (primary) Button(onClick, Modifier.fillMaxWidth(), enabled = enabled) { Text(stringResource(label)) }
     else OutlinedButton(onClick, Modifier.fillMaxWidth(), enabled = enabled) { Text(stringResource(label)) }
 }
 
 @Composable
-internal fun Confirm(title: String, detail: String, action: Int, dismiss: () -> Unit, accept: () -> Unit) {
+fun Confirm(title: String, detail: String, action: Int, dismiss: () -> Unit, accept: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },
@@ -87,7 +87,7 @@ internal fun Confirm(title: String, detail: String, action: Int, dismiss: () -> 
 /** Sensitive fields are ephemeral, hidden in screenshots and never written to saved instance state. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Prompt(
+fun Prompt(
     title: String, label: Int, action: Int, dismiss: () -> Unit, initial: String = "",
     detail: String? = null, secret: Boolean = false, error: Int? = null,
     valid: (String) -> Boolean = { true }, accept: (String) -> Unit,
