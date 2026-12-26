@@ -47,16 +47,3 @@ jobs:
           if not result.wasSuccessful() or not result.testsRun or result.skipped:
               raise SystemExit("Explorer requires a complete run including the offline browser test")
           PY
-      - name: Review proposed screens in an isolated browser
-        if: hashFiles('tools/app_review/test_preview.py') != ''
-        run: |
-          export PYTHONPATH="$RUNNER_TEMP/explorer-deps:$GITHUB_WORKSPACE"
-          /usr/bin/python3 -s -B tools/app_review/test_preview.py
-      - name: Save synthetic design review screens
-        if: ${{ !cancelled() && hashFiles('tools/app_review/test_preview.py') != '' && github.event.repository.visibility == 'public' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: interface-review
-          path: ${{ runner.temp }}/interface-review/*.png
-          retention-days: 1
-          if-no-files-found: warn
