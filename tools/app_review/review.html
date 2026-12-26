@@ -63,7 +63,7 @@ button{border:none;background:none;line-height:1.3}
 #real select{display:block;border:1px solid var(--rule);border-radius:12px;color:var(--ink);background:var(--sheet);padding:10px 13px;font-size:16px;width:100%;min-height:44px}
 #real #mini-shots{display:none}
 #real .screen-menu .helper{font-size:13px;margin:8px 0 14px}
-#shots{display:grid;gap:3px;max-height:calc(100dvh - 270px);overflow-y:auto;padding:5px;margin:0 -4px;scrollbar-width:thin}
+#shots{display:grid;gap:3px;max-height:calc(100dvh - 270px);overflow-y:auto;padding:5px;margin:0;scrollbar-width:thin}
 #shots button{border-radius:11px;color:var(--dim);display:flex;gap:10px;justify-content:start;align-items:center;text-align:left;font-size:14px;min-height:40px;padding:6px 10px;line-height:1.35}
 #shots button[aria-current=page]{background:var(--sheet);font-weight:640;box-shadow:0 0 0 1px var(--rule);color:var(--ink)}
 #shots button span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--studio)}
@@ -205,7 +205,7 @@ const $=selector=>document.querySelector(selector);
    flow:"Riprendi la sessione, registra un evento rapido e chiudi il timer. Prova ad annullare il salvataggio.",
    decision:"Tempo e azione successiva restano insieme. Il riepilogo settimanale si calcola dalle sessioni, anche dopo una modifica.",
    check:"Il cronometro deve restare leggibile con nomi lunghi. Gli eventi rapidi hanno una conferma reversibile e non fermano il conteggio.",
-   limit:"Le catene illustrano la sequenza dei passaggi. Gli avvisi a schermo spento e i widget richiedono una prova Android.",
+   limit:"Le catene illustrano la sequenza dei passaggi. La prova dei widget sullo schermo iniziale richiede Android.",
    label:"Prova una catena",route:["tab:2"]
   },
   soldi:{

@@ -10,8 +10,8 @@ from review_output import emit
 
 BASE = Path(__file__).parent
 APPS = {
-    "timer": 4, "soldi": 4, "people": 3, "places": 3, "shipments": 3, "substances": 4,
-    "notifications": 4, "wordpulse": 4, "sesso": 3,
+    "timer": 5, "soldi": 5, "people": 4, "places": 4, "shipments": 4, "substances": 5,
+    "notifications": 5, "wordpulse": 5, "sesso": 4,
 }
 FIRST_TAB_WITH_LIST = {"places": 1, "substances": 1, "wordpulse": 1}
 OUT = Path(os.environ["RUNNER_TEMP"]) / "interface-review"
@@ -49,10 +49,10 @@ class Review:
         assert self.phone.get_attribute("data-app") == self.app
         assert self.page.locator(".nv-bar h1").inner_text().strip()
         assert self.page.locator(".nv-content").inner_text().strip()
-        self.visited.add((self.app, screen, self.page.locator(".nv-tabs [aria-current]").all_inner_texts().__str__()))
+        self.visited.add((self.app, screen, self.page.locator(".nv-bar h1").inner_text(), self.page.locator(".nv-tabs [aria-current]").all_inner_texts().__str__()))
         result = self.page.evaluate("""() => {
             const overflow = [];
-            for (const el of document.querySelectorAll('html,body,#nove-app,.nv-rail,.nv-picker,.nv-content,.nv-bar,.nv-tabs,.entry,.pane,.act,.editor,.grow,.chart,.calendar,.filters,.spread,.nv-feedback,.nv-phone .actions,.nv-phone strong,.nv-phone h2')) {
+            for (const el of document.querySelectorAll('html,body,#nove-app,.nv-rail,.nv-picker,.nv-content,.nv-bar,.nv-tabs,.nv-tabs button,.entry,.pane,.act,.editor,.pair,.paper,.tag-cloud,.grow,.chart,.calendar,.filters,.spread,.nv-feedback,.nv-phone .actions,.nv-phone strong,.nv-phone h2')) {
                 if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3 && !el.classList.contains('balance')) {
                     overflow.push([el.className || el.nodeName, el.scrollWidth - el.clientWidth]);
                 }
@@ -97,6 +97,14 @@ class Review:
             for n in range(count):
                 self.action("tab:" + str(n), "home")
                 assert self.phone.locator("[aria-current=page]").count() == 1
+            routes = self.phone.locator('[data-act^="extra:"]').evaluate_all("els=>els.map(el=>el.dataset.act)")
+            assert len(routes) >= 3, (product, routes)
+            if product == "timer":
+                assert "extra:periods" not in routes and "extra:timerAlerts" not in routes
+            for route in routes:
+                self.action(route, "extra")
+                assert self.phone.locator(".nv-content").inner_text().strip() != "undefined", (product, route)
+                self.action("back", "home")
             self.action("tab:" + str(FIRST_TAB_WITH_LIST.get(product, 0)))
             self.phone.locator('button[data-act^="item:"]').first.click()
             self.check("item")
@@ -242,6 +250,169 @@ class Review:
         a("banks")
         a("back")
         a("back")
+
+    def additional_tools(self):
+        a, f = self.action, self.form
+
+        def more(product, route):
+            self.select(product)
+            a(f"tab:{APPS[product]-1}")
+            a("extra:" + route, "extra")
+
+        more("timer", "random")
+        f({"lo": "8", "hi": "6"}, "extra")
+        assert "at least" in self.phone.locator(".err").inner_text()
+        f({"lo": "8", "hi": "8"})
+        a("more:reveal")
+        assert "8 min" in self.phone.inner_text()
+        a("back")
+        a("extra:eventKit")
+        self.phone.locator('[name="check0"]').check()
+        self.phone.locator('[name="check1"]').check()
+        f({"name": "First group"})
+        a("more:macro:0")
+        a("undo")
+        a("back")
+        a("extra:widgets")
+        a("quick:0")
+        a("undo")
+        a("shortcuts", "shortcuts")
+        print("Timer groups and widget passed", flush=True)
+
+        more("soldi", "receipt")
+        a("more:attach:0")
+        a("more:takePhoto")
+        assert "Remove photo" in self.phone.inner_text()
+        a("hide")
+        self.capture("11-photo")
+        a("more:removePhoto")
+        a("accept")
+        a("back")
+        a("more:scan")
+        self.capture("12-scan")
+        f({"total": "13.25"}, "home")
+        assert self.phone.locator('[data-act^="item:"]').count() == 7
+        a("item:0")
+        assert "Pears" in self.phone.inner_text() and "13.25" in self.phone.inner_text()
+        a("back")
+        a("tab:4")
+        a("extra:assets")
+        assert "Sourdough" in self.phone.inner_text()
+        a("back")
+        a("extra:cards")
+        f({"name": "Example card", "digits": "0123"})
+        a("more:card:1")
+        assert "Paused" in self.phone.inner_text()
+        a("back")
+        a("extra:fx")
+        f({"fee": "5", "rate": "1.25"})
+        assert "118.75" in self.phone.inner_text()
+        a("back")
+        a("extra:mailReview")
+        a("more:match:2")
+        a("more:unmatch:2")
+        a("back")
+        a("extra:moneyAlerts")
+        f({"name": "Example"})
+        a("more:stopAlert:0")
+        print("Soldi photo-only, receipt, one posting, card, quote, mail and reminder passed", flush=True)
+
+        more("people", "plans")
+        f({"name": "Project"})
+        a("more:plan:0")
+        a("back")
+        a("extra:savedQuery")
+        f({"name": "Ada"})
+        a("more:query:0")
+        a("item:0", "item")
+        more("places", "visitLog")
+        f({"until": "2026-12-19T13:00"})
+        assert "order" in self.phone.locator(".err").inner_text()
+        f({"until": "2026-12-19T15:15"})
+        assert "75 min" in self.phone.inner_text()
+        a("hide")
+        self.capture("05-visit")
+        a("back")
+        a("extra:boundaries")
+        a("toggle:overlap")
+        assert self.phone.locator('[data-act="toggle:overlap"]').get_attribute("aria-checked") == "false"
+        more("shipments", "pickup")
+        f({"mode": "On"})
+        assert "Reminder ·" in self.phone.inner_text()
+        a("back")
+        a("extra:orders")
+        f({"name": "Office"})
+        a("back")
+        a("extra:parcelImport")
+        f({}, "home")
+        assert "Reading light" in self.phone.inner_text()
+        print("Contacts, past visits and order controls passed", flush=True)
+
+        more("substances", "prescription")
+        f({"count": "4"})
+        assert "4 remaining" in self.phone.inner_text()
+        a("back")
+        a("extra:adjustments")
+        a("more:stock:1")
+        f({"quantity": "3", "reason": "Test"})
+        assert "8 → 11" in self.phone.inner_text()
+        a("undo")
+        a("back")
+        a("extra:bundles")
+        self.phone.locator('[name="check0"]').check()
+        self.phone.locator('[name="check1"]').check()
+        f({"name": "Example pair"})
+        a("more:bundle:0")
+        a("accept")
+        a("undo")
+        a("back")
+        a("tab:1")
+        assert "21 left" in self.phone.inner_text() and "8 left" in self.phone.inner_text()
+        more("notifications", "threads")
+        a("back")
+        a("tab:3")
+        a("toggle:previews")
+        a("tab:4")
+        for route in ("threads", "sourceLog"):
+            a("extra:" + route)
+            assert "Studio team" not in self.phone.inner_text()
+            a("back")
+        print("Stock group, undo, and hidden notification text passed", flush=True)
+
+        more("wordpulse", "wordsBySession")
+        a("practice")
+        f({"words": "small sample"})
+        a("tab:4")
+        a("extra:wordsBySession")
+        f({"goal": "small sample", "words": "small sample"})
+        assert "100%" in self.phone.inner_text()
+        a("back")
+        a("extra:sleep")
+        a("more:sleep")
+        a("accept")
+        assert "7 h 38" in self.phone.inner_text()
+        a("more:sleep")
+        more("sesso", "journalDraft")
+        a("new")
+        f({"when": "2026-12-20T14:00", "until": "2026-12-20T13:00"})
+        assert "end" in self.phone.locator(".err").inner_text()
+        self.phone.locator(".nv-optional summary").click()
+        f({"until": "2026-12-20T14:45", "rating": "8", "group": "Yes", "groupDetail": "Example"}, "home")
+        a("tab:3")
+        a("extra:intimacy")
+        assert "Average rating" not in self.phone.inner_text()
+        a("mask")
+        assert "8.0 / 10" in self.phone.inner_text()
+        a("back")
+        a("tab:0")
+        a("item:1")
+        a("edit")
+        stamp = self.phone.locator("[name=when]").get_attribute("data-epoch-ms")
+        assert int(stamp) % 60000 == 17243
+        f({"mood": "Calm"}, "item")
+        a("edit")
+        assert stamp == self.phone.locator("[name=when]").get_attribute("data-epoch-ms")
+        print("Session editing, discreet mode, conditional details and epoch precision passed", flush=True)
 
     def journeys(self):
         a, f = self.action, self.form
@@ -487,6 +658,7 @@ def main():
             detail.profiles_and_backups()
             detail.journeys()
             print("All 9 synthetic product journeys passed, including profile and backup simulations", flush=True)
+            Review(browser, 320, dark=True, coarse=True).additional_tools()
             review_gallery(browser, 1240)
             review_gallery(browser, 320, dark=True)
         finally:

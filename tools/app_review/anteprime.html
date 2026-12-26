@@ -317,6 +317,21 @@
 #nove-app .nv-phone .nv-tags{display:inline-flex;gap:6px;align-items:center;color:var(--accent)}
 #nove-app .nv-phone .nv-tags span{display:inline-flex}
 #nove-app .nv-phone .nv-tags .alert-dot{margin:0}
+#nove-app .nv-phone .check-list{display:grid;gap:4px}
+#nove-app .nv-phone .check-list label{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px;overflow-wrap:anywhere}
+#nove-app .nv-phone .check-list input[type=checkbox]{width:21px;height:21px;accent-color:var(--accent);flex-shrink:0}
+#nove-app .nv-phone .nv-tabs button{min-width:0}
+#nove-app .nv-phone .nv-tabs i{max-width:100%}
+#nove-app .nv-phone .nv-tabs:has(>button:nth-child(5)){column-gap:0;padding-inline:1px}
+#nove-app .nv-phone .nv-tabs:has(>button:nth-child(5)) span{letter-spacing:-.3px;font-size:11px}
+#nove-app .nv-phone .tag-cloud{display:flex;flex-wrap:wrap;gap:8px}
+#nove-app .nv-phone .tag-cloud button{border-radius:16px;background:var(--soft);min-height:44px;padding:8px 13px;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#nove-app .nv-phone .paper{display:grid;gap:6px;max-width:236px;margin:6px auto;padding:18px;background:var(--panel);color:var(--f);text-align:center;box-shadow:0 6px 12px color-mix(in srgb,var(--f) 10%,transparent);font:14px/1.35 ui-monospace,monospace;overflow-wrap:anywhere}
+#nove-app .nv-phone .paper .pair{justify-content:space-between;font-size:13px;border-top:1px dashed color-mix(in srgb,var(--f) 20%,transparent);padding:4px 0}
+#nove-app .nv-phone .code-bars{display:block;width:94px;height:22px;margin:2px auto;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 7px,currentColor 7px 8px,transparent 8px 10px)}
+#nove-app .nv-phone .nv-optional summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--accent);font-weight:600}
+#nove-app .nv-phone .private-question{display:grid;gap:8px;margin:12px 0}
+#nove-app .nv-phone .private-question [hidden]{display:none}
 </style>
 <script>
 (function(){
@@ -326,6 +341,8 @@ const $=q=>root.querySelector(q);
 const phone=$(".nv-phone"), body=$(".nv-content"), tabs=$(".nv-tabs"), bar=$(".nv-bar");
 const safe=t=>String(t??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 const paths={
+ camera:"M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+ more:"M5 12h.2M12 12h.2M19 12h.2M4 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0M11 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0M18 12a1 1 0 1 1 2 0a1 1 0 1 1-2 0",
  bank:"M3 9 12 3l9 6zM5 10v8M10 10v8M14 10v8M19 10v8M3 19h18M2 22h20",
  timer:"M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0M10 2h4M12 2v3M18 7l2-2M12 10v4l3 2",
  soldi:"M4 6h15q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V6q0-2 3-2l10-2 1 4M21 11h-5a2.5 2.5 0 0 0 0 5h5M17 13.5h.2",
@@ -397,7 +414,7 @@ const apps={
  places:{name:"Places",tone:"#146c86",night:"#83d6f1",nav:[["map","Map"],["places","Saved"],["history","Visits"]],singular:"place",add:"Save a place",sample:[
  ["Studio North","14 Bridge Lane","Work",at(20,9,5),"120"],["Riverside Park","Waterside Path","Outdoors",at(20,8,24),"180"],["Reading room","9 Market Street","Study",at(19,17,20),"70"],["Harbor Cafe","5 Ferry Square","Dining",at(19,12,45),"90"]]},
  shipments:{name:"Shipments",tone:"#925111",night:"#ffc480",nav:[["shipments","Packages"],["places","Pickups"],["archive","Archive"]],singular:"package",add:"Add a package",sample:[
- ["Desk lamp","Parcel Post","PP 000 807 21","Out for delivery",at(20,14,0),"Front door"],["Linen notebook","Fastline","FL 008 119 23","Ready for pickup",at(24,18),"Market St locker 04"],["Bike light","Parcel Post","PP 000 894 45","In transit",at(23,16),"Front door"],["Tea set","Parcel Post","PP 000 321 88","Delivered",at(18,9,30),"Front door"]]},
+ ["Desk lamp","Parcel Post","PP 000 807 21","Out for delivery",at(20,14,0),"Front door","Studio order"],["Linen notebook","Fastline","FL 008 119 23","Ready for pickup",at(24,18),"Market St locker 04","Studio order"],["Bike light","Parcel Post","PP 000 894 45","In transit",at(23,16),"Front door"],["Tea set","Parcel Post","PP 000 321 88","Delivered",at(18,9,30),"Front door"]]},
  substances:{name:"Substances",tone:"#794A9D",night:"#daaff8",nav:[["calendar","Today"],["archive","Stock"],["history","History"],["file","Records"]],singular:"item",add:"New item",sample:[
  ["Morning A","08:00","1","unit","21",[{dose:1,atMs:at(20,8,2)+43127,unit:"unit",delta:-1}],false],["Item B","12:30","1","unit","8",[],false],["Evening C","20:00","2","units","16",[],false]]},
  notifications:{name:"Notifications",tone:"#594EB1",night:"#c0bbff",nav:[["notifications","Inbox"],["star","Saved"],["grid","Apps"],["filter","Rules"]],singular:"note",add:"New local note",sample:[
@@ -407,13 +424,111 @@ const apps={
  sesso:{name:"Sesso",tone:"#96395A",night:"#f3a8bf",nav:[["book","Journal"],["calendar","Calendar"],["stats","Patterns"]],singular:"entry",add:"New entry",sample:[
  ["2026-12-19","Close","Quiet evening","Private",""],["2026-12-14","Calm","A good conversation","Private",""],["2026-12-12","Unspecified","","Private",""],["2026-12-04","Happy","Walk by the water","Private",""],["2026-12-02","Calm","","Private",""]]}
 };
+const guides={
+ timer:[
+
+  ["random","timer","Random timer","Choose the shortest and longest interval"],
+  ["eventKit","bolt","Event templates","Quick buttons and reusable groups"],
+
+  ["labels","tag","Tags","Organize sessions with local labels"],
+  ["widgets","grid","Widgets","Preview event and session buttons"]
+ ],
+ soldi:[
+  ["banks","bank","Home banking","Read-only balances and movements"],
+  ["ledgerCalendar","calendar","Calendar","Daily balances and scheduled payments"],
+  ["cards","card","Cards","Payment methods by account"],
+  ["receipt","camera","Receipt photos","Attach an image or review scanned items"],
+  ["assets","shop","Purchased items","Products and original purchase records"],
+  ["fx","repeat","Currency exchange","Quoted rate, fees and amount received"],
+  ["costLabels","tag","Categories and tags","Group and filter transactions"],
+  ["subscriptions","repeat","Subscriptions","Review imported renewal dates"],
+  ["mailReview","mail","Email receipts","Match a receipt to one payment"],
+  ["moneyAlerts","notifications","Reminders","One-off and recurring payments"]
+ ],
+ people:[
+  ["savedQuery","search","Saved searches","Reuse a name, number or group"],
+  ["plans","calendar","Initiatives","Plan the next conversation"],
+  ["fields","file","Custom fields","Review the extra details you use"],
+  ["caller","people","Caller display","Optional, limited to saved contacts"]
+ ],
+ places:[
+  ["explore","map","Explore","Sort around a temporary reference"],
+  ["visitLog","history","Add a past visit","Set both arrival and departure"],
+  ["boundaries","places","Automatic visits","Review overlapping areas and permissions"],
+  ["travel","arrow","Directions","Route length and saved coordinates"],
+  ["placeTags","tag","Categories","Browse locally saved places by category"]
+ ],
+ shipments:[
+  ["orders","shipments","Orders","Group multiple packages in one order"],
+  ["pickup","notifications","Pickup reminders","Choose a time for each collection"],
+  ["parcelImport","mail","Message import","Review a sample before adding a parcel"]
+ ],
+ substances:[
+  ["prescription","file","Prescriptions","Track a count with or without a schedule"],
+  ["bundles","grid","Quick groups","Record a group and undo it together"],
+  ["rules","info","Personal rules","Review self-entered reminders"],
+  ["adjustments","archive","Stock changes","Inspect manual adjustments by item"],
+  ["widgets","grid","Widgets","Preview a quick record button"]
+ ],
+ notifications:[
+  ["threads","chat","Conversations","Read messages grouped by source"],
+  ["sourceLog","list","Archive activity","Browse saved events by date"],
+  ["visuals","grid","Saved icons","Inspect sources and visual assets"]
+ ],
+ wordpulse:[
+  ["wordsBySession","book","Sessions and corrections","Edit original text and review differences"],
+  ["alertness","stats","Performance","Compare reaction times and accuracy"],
+  ["sleep","history","Sleep context","Optional permission for a sleep summary"],
+  ["practiceAlarm","notifications","Practice reminders","Set a time for daily practice"]
+ ],
+ sesso:[
+  ["journalDraft","file","Draft","Resume or discard the current draft"],
+  ["intimacy","stats","Optional details","Summaries from answered questions"],
+  ["discretion","hidden","Privacy controls","Hide details and review storage"]
+ ]
+};
+for(const key of Object.keys(apps))apps[key].nav.push(["more","More"]);
+function moreHome(){
+ return line("More in "+app.name)+group(guides[id].map(([key,icon,title,sub])=>row(key==="banks"?key:"extra:"+key,stamp(icon),title,sub)).join(""))+
+  line("On this device")+group(row("settings",stamp("gear"),"Settings",data.profiles[data.profile]+" · Backups and privacy"));
+}
+function extraName(key){if(key==="photo")return "Receipt photo";if(key==="scan")return "Review scan";return guides[id].find(r=>r[0]===key)?.[2]||"Details"}
+function extraPage(){
+ const state=data.extra??={};
+ const renderer=extras[id];
+ if(renderer)return renderer(sub,state);
+ throw new Error("Missing "+id+" page "+sub);
+}
+const extras={};
+const commands={};
+const saves={};
+function runExtra(key,arg){
+ const handler=commands[id];
+ if(!handler)throw new Error("Missing action for "+id);
+ handler(key,arg,data.extra??={});
+}
+function saveExtra(formEl,p){
+ const owner=saves[id];
+ if(!owner)throw new Error("Missing editor for "+id);
+ const previous=view,box=data.extra??={};
+ if(owner(sub,p,box,formEl)===false)return;
+ changed("Saved "+extraName(sub).toLowerCase());
+ if(previous===view)render(false);
+ notify("Saved.");
+}
+const addRow=(key,title,icon="plus")=>action("more:"+key,title,icon,"");
+const sectionForm=(title,fields,save="Save")=>line(title)+form("extra",fields,save);
+const timeSetup=(time,enabled,txt)=>form("extra",pick("mode","Reminder",["Off","On"],enabled?"On":"Off")+field("time","Time",time||"09:00","time","required")+desc(txt));
+const checkList=(options,selected=[])=>'<div class="check-list">'+options.map(([idx,s])=>'<label><input type="checkbox" name="check'+idx+'" '+(selected.includes(idx)?"checked":"")+'>'+safe(s)+'</label>').join("")+'</div>';
 const keys=Object.keys(apps);
 const shared={settings:"Settings",profiles:"Profiles",backup:"Database & backup",guide:"Data setup guide",local:"Local history",privacy:"Privacy",shortcuts:"Home screen shortcuts",diagnostics:"Diagnostics",profileEdit:"Profile name",confirm:"Confirm",recipient:"Encryption",monitor:"Uptime Kuma",recovery:"Restore & transfer"};
 let id="timer",data,app,records,stackNav=[], view="home",chosen=0,sub="",msgId,queued=null,undo=null;
 const memory={}, votes={}, feedback={};
 const style={dense:false,radius:21,labels:true};
 function initial(key){
- return {tab:0,sel:0,items:copy(apps[key].sample),profiles:["Personal"],profile:0,history:[],settings:{encrypt:true},session:[],filter:0,checks:{},elapsed:1092,since:0,focus:"Design review",stopped:false,marked:false,quick:[["Coffee",2],["Stretch",4],["Water",3]],chains:[["Deep focus","Focus · 25 min","Break · 5 min"],["Morning reset","Walk · 15 min","Read · 10 min"]],days:0,stats:[23,37,42,19,32,55,18],attempts:[289,263,302,271],sentence:"The morning light settles on the rooftops.",typed:"",locked:true,draft:null,budget:1600,recurring:[["Rent","€790.00 · Monthly",true],["Music","€9.90 · Monthly",true],["Transit pass","€38.00 · Monthly",false]],aliases:[],visited:[],collected:[],savedMoment:"",traces:[],account:0};
+ const items=copy(apps[key].sample);
+ if(key==="sesso")items.forEach((r,i)=>{const a=Date.parse(r[0]+"T19:30:17.243Z");r.push(a,a+1800000,null,{})});
+ return {tab:0,sel:0,items,profiles:["Personal"],profile:0,history:[],settings:{encrypt:true,overlap:true},session:[],filter:0,checks:{},elapsed:1092,since:0,focus:"Design review",stopped:false,marked:false,quick:[["Coffee",2],["Stretch",4],["Water",3]],chains:[["Deep focus","Focus · 25 min","Break · 5 min"],["Morning reset","Walk · 15 min","Read · 10 min"]],days:0,stats:[23,37,42,19,32,55,18],attempts:[289,263,302,271],sentence:"The morning light settles on the rooftops.",typed:"",locked:true,draft:null,budget:1600,recurring:[["Rent","€790.00 · Monthly",true],["Music","€9.90 · Monthly",true],["Transit pass","€38.00 · Monthly",false]],aliases:[],visited:[],collected:[],savedMoment:"",traces:[],account:0};
 }
 function mark(k){return '<span class="nv-mark" style="--mark:'+apps[k].tone+'">'+ico(k,20)+'</span>'}
 function bind(k){
@@ -645,7 +760,7 @@ function streetMap(selected){
 const placeRow=(r,i)=>row("item:"+i,stamp(["home","sun","book","coffee"][i]||"places"),r[0],r[1]);
 function placesContent(){
  if(data.tab===1)return searchbox("Search places")+line("Saved places",link("new","Add place"))+listRows(placeRow)+emptySearch();
- if(data.tab===2)return line("Visit history")+group(records.map((r,i)=>[r,i]).filter(([r])=>Number.isFinite(r[3])).sort(([a],[b])=>b[3]-a[3]).map(([r,i])=>row("item:"+i,stamp("places"),r[0],instantText(r[3]))).join("")||empty("Check in to record your first visit."))+line("Earlier check-ins")+(data.visited.length?group(data.visited.map(([n,t])=>titlePair(n,instantText(t))).join("")):empty("Your next visit will be added to this timeline.","history"));
+ if(data.tab===2)return line("Visit history",link("extra:visitLog","Add past visit"))+group(records.map((r,i)=>[r,i]).filter(([r])=>Number.isFinite(r[3])).sort(([a],[b])=>b[3]-a[3]).map(([r,i])=>row("item:"+i,stamp("places"),r[0],instantText(r[3]))).join("")||empty("Check in to record your first visit."))+line("Earlier check-ins")+(data.visited.length?group(data.visited.map(([n,t])=>titlePair(n,instantText(t))).join("")):empty("Your next visit will be added to this timeline.","history"));
  const i=Math.min(data.sel,Math.max(0,records.length-1)),r=records[i];
  if(!r)return empty("Save a place to start your map.","map")+action("new","Save a place","plus");
  return streetMap(i)+panel('<div class="spread">'+stamp("places")+'<div class="grow"><strong>'+safe(r[0])+'</strong><small>'+safe(r[1])+'</small></div>'+pill(r[2])+'</div>'+options(action("visit:"+i,"Check in","checkring"),action("item:"+i,"Details","list","")))+line("Saved nearby",link("new","Add place"))+listRows(placeRow,(_,n)=>n!==i&&n<4,"No other saved places nearby.");
@@ -711,7 +826,7 @@ function wordContent(){
 }
 const diaryRow=(r,i)=>row("item:"+i,'<span class="stamp date-mark"><b>'+Number(r[0].slice(8))+'</b><small>'+new Date(r[0]+"T12:00:00").toLocaleDateString("en-GB",{month:"short"})+'</small></span>',data.locked?day(r[0]):r[1],data.locked?"Details hidden":r[2]||day(r[0]),data.locked?ico("hidden",17):ico("arrow",17));
 function orderedDiary(fn=()=>true){
- const list=records.map((r,i)=>[r,i]).filter(([r])=>fn(r)).sort(([a],[b])=>b[0].localeCompare(a[0]));
+ const list=records.map((r,i)=>[r,i]).filter(([r])=>fn(r)).sort(([a],[b])=>b[5]-a[5]);
  return list.length?group(list.map(([r,i])=>diaryRow(r,i)).join("")):empty("No entries for these dates.","book");
 }
 function journalContent(){
@@ -743,14 +858,14 @@ function details(r){
  case "timer":
   html=card(instantText(r[2]),'<div class="big">'+safe(r[3])+' min</div>')+group(titlePair("Tag",r[4])+titlePair("Label",r[1]||"No label"))+action("startSimilar","Start a similar timer","play");break;
  case "soldi":
-  html=card(instantText(r[4]),'<div class="big">'+cash(number(r[2]))+'</div>',moneyIcon(r))+group(titlePair("Account",r[3])+titlePair("Category",r[1])+titlePair("Type",number(r[2])<0?"Expense":"Income"))+action("duplicate","Repeat transaction","repeat");break;
+  html=card(instantText(r[4]),'<div class="big">'+cash(number(r[2]))+'</div>',moneyIcon(r))+group(titlePair("Account",r[3])+titlePair("Category",r[1])+titlePair("Type",number(r[2])<0?"Expense":"Income"))+action("duplicate","Repeat transaction","repeat")+transactionReceipt(r);break;
  case "people":
   html=panel('<div class="spread">'+avatar(r[0],chosen)+'<div class="grow"><h2>'+safe(r[0])+'</h2><small>'+safe(r[1])+'</small></div>'+iconBtn("favorite",r[5]?"checkring":"star",r[5]?"Remove from favorites":"Add to favorites")+'</div>'+desc(r[5]?"In your favorites":"Saved in this address book"),"focus")+line("Contact details")+group(titlePair("Phone",r[3]||"Not set")+titlePair("Email",r[2]||"Not set")+(r[6]?titlePair(r[6],r[7]||"Not set"):""))+line("Notes and events")+panel(desc(r[4]||"No notes yet.")+action("occasion","Add an event","calendar",""));break;
  case "places":
   html=card(r[1],titlePair("Category",r[2])+action("visit:"+chosen,"Check in","checkring"))+group(titlePair("Last visit",r[3]?instantText(r[3]):"No visits")+titlePair("Radius",r[4]+" m")+titlePair("Alias",r[5]||"None")+toggle("geofence","Automatic check-ins","Location permission is needed on Android.",!!r[6]))+action("mapPlace","Show on map","map","");break;
  case "shipments":{
   const path=r[3]==="Ready for pickup"?[...stages.slice(0,2),"Ready for pickup","Delivered"]:stages, n=path.indexOf(r[3]);
-  html=card(r[1],'<div class="spread">'+pill(r[3])+parcelDrawing()+'</div>')+group(titlePair("Tracking code",r[2])+titlePair(r[3]==="Delivered"?"Received":"Expected",instantText(r[4]))+titlePair("Destination",r[5]))+line("Tracking")+panel('<div>'+path.map((t,i)=>'<div class="shipment-lines"><span class="pinpoint '+(i<=n?"done":"")+'">'+(i<=n?ico("check",13):i+1)+'</span><span class="grow"><strong>'+t+'</strong></span></div>').join("")+'</div>'+(n===3?action("reopen","Back to in transit","back",""):action("advance",n===2?"Mark as delivered":"Mark as "+path[n+1].toLowerCase(),"checkring"))+desc("Update the status manually on this device.")); break;
+  html=card(r[1],'<div class="spread">'+pill(r[3])+parcelDrawing()+'</div>')+group(titlePair("Tracking code",r[2])+titlePair(r[3]==="Delivered"?"Received":"Expected",instantText(r[4]))+titlePair("Destination",r[5])+titlePair("Order",r[6]||"Unassigned")+(r[7]&&r[3]!=="Delivered"?titlePair("Reminder",instantText(r[7])):""))+line("Tracking")+panel('<div>'+path.map((t,i)=>'<div class="shipment-lines"><span class="pinpoint '+(i<=n?"done":"")+'">'+(i<=n?ico("check",13):i+1)+'</span><span class="grow"><strong>'+t+'</strong></span></div>').join("")+'</div>'+(n===3?action("reopen","Back to in transit","back",""):action("advance",n===2?"Mark as delivered":"Mark as "+path[n+1].toLowerCase(),"checkring"))+desc("Update the status manually on this device.")); break;
  }
  case "substances":
   html=card(r[1]||"As needed",'<div class="big">'+safe(measure(r[2],r[3]))+'</div>'+action("take:"+chosen,intakeOfDay(r)>=0?"Undo latest entry":"Record intake",intakeOfDay(r)>=0?"back":"plus")+action("custom","Custom dose","edit","")+(intakeOfDay(r)>=0?link("again","Record another"):""))+group(titlePair("In stock",measure(r[4],r[3]))+titlePair("Scheduled time",r[1]||"No schedule")+(r[1]?toggle("remind","Reminder","For this item only.",!!r[6]):""))+action("adjust","Adjust stock","archive","")+desc("An empty stock count never prevents recording the full amount.");break;
@@ -759,7 +874,7 @@ function details(r){
  case "wordpulse":
   html=card(r[3]+" occurrences",'<div class="quote">'+safe(r[2]||r[0])+'</div>')+line("Corrections")+group(titlePair("Typed",r[1]||"No correction")+titlePair("Saved",r[0]))+action("trainWord","Practice this word","play");break;
  case "sesso":
-  html=card("Journal entry",'<div class="spread"><strong>'+safe(r[1])+'</strong>'+pill("Private")+'</div>')+line("Notes")+panel(desc(r[2]||"No notes for this entry."))+group(titlePair("Setting",r[3])+titlePair("Additional details",r[4]||"Unspecified"))+action("conceal","Hide and close","hidden","");break;
+  html=card(instantText(r[5])+" – "+instantText(r[6]),'<div class="spread"><strong>'+safe(r[1])+'</strong>'+pill("Private")+'</div>')+line("Notes")+panel(desc(r[2]||"No notes for this entry."))+group(titlePair("Setting",r[3])+titlePair("Additional details",r[4]||"Unspecified")+titlePair("Rating",r[7]?r[7]+" / 10":"Not set")+privateSummary(r))+action("conceal","Hide and close","hidden","");break;
  }
  return html+edit;
 }
@@ -780,13 +895,13 @@ function editor(){
  case "timer":
   fields=nameInput("Session name",r[0])+stampInput("when","Start time",r[2])+amount("minutes","Minutes",r[3]||"15","1","1")+pick("tag","Tag",["Work","Personal","Break","Other"],r[4])+short("label","Label",r[1]);break;
  case "soldi":
-  fields=pick("kind","Transaction",["Expense","Income"],sub==="income"||number(r[2])>0?"Income":"Expense")+amount("amount","Amount in euros",r[2]?Math.abs(number(r[2])).toFixed(2):"")+nameInput("Description",r[0])+pick("category","Category",categories,r[1]||(sub==="income"?"Income":"Groceries"))+pick("account","Account",accounts,r[3])+stampInput("when","Transaction time",cloning?now():r[4]);break;
+  fields=pick("kind","Transaction",["Expense","Income"],sub==="income"||number(r[2])>0?"Income":"Expense")+amount("amount","Amount in euros",r[2]?Math.abs(number(r[2])).toFixed(2):"")+nameInput("Description",r[0])+pick("category","Category",categories,r[1]||(sub==="income"?"Income":"Groceries"))+pick("account","Account",accounts,r[3])+stampInput("when","Transaction time",cloning?now():r[4])+short("tag","Tag",r[7]);break;
  case "people":
   fields=nameInput("Name",r[0])+field("group","Group",r[1]||"Friends","text",required)+field("phone","Phone",r[3],"tel",'maxlength="40"')+field("email","Email",r[2],"email",'maxlength="100"')+area("notes","Notes and events",r[4])+short("custom","Custom field name",r[6])+short("detail","Custom value",r[7]);break;
  case "places":
   fields=nameInput("Place name",r[0])+field("address","Address or coordinates",r[1],"text",required)+pick("category","Category",["Work","Outdoors","Study","Dining","Other"],r[2])+short("alias","Alias",r[5])+amount("radius","Radius in meters",r[4]||100,"1","1")+desc("Manual check-ins work without location access.");break;
  case "shipments":
-  fields=nameInput("Order name",r[0])+field("carrier","Carrier",r[1],"text",required)+field("code","Tracking code",r[2],"text",required)+pick("status","Status",[...stages.slice(0,3),"Ready for pickup","Delivered"],r[3])+stampInput("when","Estimated or actual delivery",r[4]||at(23,14))+short("address","Delivery or pickup point",r[5]);break;
+  fields=nameInput("Package name",r[0])+short("order","Order, if shared",r[6])+field("carrier","Carrier",r[1],"text",required)+field("code","Tracking code",r[2],"text",required)+pick("status","Status",[...stages.slice(0,3),"Ready for pickup","Delivered"],r[3])+stampInput("when","Estimated or actual delivery",r[4]||at(23,14))+short("address","Delivery or pickup point",r[5]);break;
  case "substances":
   fields=nameInput("Item name",r[0])+amount("quantity","Amount per entry",r[2]||1,"0.001","0.001")+field("unit","Unit",r[3]||"unit","text",'required maxlength="20"')+amount("stock","Current stock",r[4]??0,"0","0.001")+field("time","Daily time, if scheduled",r[1],"time")+desc("Leave time blank for an item used as needed.");break;
  case "notifications":
@@ -794,7 +909,7 @@ function editor(){
  case "wordpulse":
   fields=nameInput("Correct word",r[0])+short("before","Previously typed as",r[1])+area("example","Example sentence",r[2]);break;
  case "sesso":
-  fields=whenInput("day","Date",r[0]||(/^\d{4}-\d\d-\d\d$/.test(sub)?sub:"2026-12-20"))+pick("mood","Feeling",moments,r[1]||"Unspecified")+pick("setting","Setting",["Private","Other","Unspecified"],r[3]||"Unspecified")+area("body","Notes",r[2])+short("details","Additional details",r[4])+(editing?"":action("saveDraft","Save draft","file",""))+desc("Use example text only in this preview.");break;
+  fields=journalFields(r,editing);break;
  }
  return form("record",fields,editing?"Save changes":id==="places"?"Save place":"Save "+app.singular);
 }
@@ -985,14 +1100,15 @@ function render(reset=true){
  const prev=body.scrollTop;
  clearTimeout(reactionTimeout);clearTimeout(clockTimeout);hideMessage();
  const base=view==="home";
- const title=base?app.name:view==="new"?app.add:view==="edit"?"Edit "+app.singular:(shared[view]||microNames[view]);
+ const title=base?app.name:view==="extra"?extraName(sub):view==="new"?app.add:view==="edit"?"Edit "+app.singular:(shared[view]||microNames[view]);
  const titleTag='<h1 class="'+(base?"":"nv-subtitle")+'" aria-live="polite">'+safe(title)+'</h1>';
- const addition=(id==="people"&&data.tab===0)||(id==="soldi"&&data.tab===0)||(id==="places"&&data.tab===0)||(id==="sesso"&&data.tab===0)||(id==="shipments"&&data.tab===0)||(id==="substances"&&data.tab===0)||(id==="timer"&&data.tab===0);
- const hasSearch=(id==="people"&&data.tab===0)||(id==="places"&&data.tab===1)||(id==="notifications"&&data.tab===0)||(id==="wordpulse"&&data.tab===1)||id==="sesso"&&data.locked;
+ const toolsTab=data.tab===app.nav.length-1;
+ const addition=toolsTab||(id==="people"&&data.tab===0)||(id==="soldi"&&data.tab===0)||(id==="places"&&data.tab===0)||(id==="sesso"&&data.tab===0)||(id==="shipments"&&data.tab===0)||(id==="substances"&&data.tab===0)||(id==="timer"&&data.tab===0);
+ const hasSearch=toolsTab||(id==="people"&&data.tab===0)||(id==="places"&&data.tab===1)||(id==="notifications"&&data.tab===0)||(id==="wordpulse"&&data.tab===1)||id==="sesso"&&data.locked;
  bar.innerHTML=base?mark(id)+titleTag+(!hasSearch?iconBtn("find","search","Search "+app.name):"")+(!addition?iconBtn("new","plus",app.add):"")+iconBtn("settings","gear","Settings"):iconBtn("back","back","Back")+titleTag;
  tabs.hidden=!base;
  tabs.innerHTML=base?app.nav.map(([icon,name],i)=>'<button type="button" aria-label="'+safe(name)+'" data-act="tab:'+i+'"'+(i===data.tab?' aria-current="page"':'')+'><i>'+ico(icon,22)+'</i><span>'+safe(name)+'</span></button>').join(""):"";
- body.innerHTML=base?homeScreens[id]():Object.hasOwn(shared,view)?commonPage():domainPage();
+ body.innerHTML=base?(toolsTab?moreHome():homeScreens[id]()):view==="extra"?extraPage():Object.hasOwn(shared,view)?commonPage():domainPage();
  phone.setAttribute("data-app",id);phone.setAttribute("data-view",view);
  body.scrollTop=reset?0:prev;
  stylePhone();tickClock();
@@ -1006,7 +1122,14 @@ function render(reset=true){
 }
 function blocked(formEl,text){formEl.querySelector(".err").textContent=text;return false}
 function changed(text){log(text);data.settings.pending=true}
-function journalEntry(p){return [p.day,p.mood,p.body,p.setting,p.details]}
+function journalEntry(p,el){
+ const a=millis(el,p,"when"),b=millis(el,p,"until");
+ if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||b<a)return blocked(el,"The end must be at or after the start.");
+ const rating=p.rating==="Not set"?null:Number(p.rating);
+ if(rating!==null&&(!Number.isInteger(rating)||rating<1||rating>10))return blocked(el,"Choose a rating from 1 to 10.");
+ const answers=Object.fromEntries(privateFields.map(([name])=>[name,p[name]==="Yes"?p[name+"Detail"]||"Yes":p[name]==="No"?"No":null]));
+ return [dateInput(a).slice(0,10),p.mood,p.body,p.setting,p.details,a,b,rating,answers];
+}
 function getForm(formEl){return Object.fromEntries([...new FormData(formEl)].map(([k,v])=>[k,String(v).trim()]))}
 function storeRecord(formEl,p){
  const editing=view==="edit",old=editing?records[chosen]:[],n=editing?chosen:0;
@@ -1014,7 +1137,7 @@ function storeRecord(formEl,p){
  let r;
  switch(id){
  case "timer":r=[p.name,p.label,parseMoment(formEl,p.when),p.minutes,p.tag];break;
- case "soldi":r=[p.name,p.kind==="Income"?"Income":p.category==="Income"?"Other":p.category,(number(p.amount)*(p.kind==="Expense"?-1:1)).toFixed(2),p.account,parseMoment(formEl,p.when)];break;
+ case "soldi":r=[p.name,p.kind==="Income"?"Income":p.category==="Income"?"Other":p.category,(number(p.amount)*(p.kind==="Expense"?-1:1)).toFixed(2),p.account,parseMoment(formEl,p.when),old[5]||null,old[6]||[],p.tag||"",old[8]||null];break;
  case "people":
   if(!p.group)return blocked(formEl,"Add a group for the contact.");
   r=[p.name,p.group,p.email,p.phone,p.notes,!!old[5],p.custom,p.detail];break;
@@ -1024,16 +1147,17 @@ function storeRecord(formEl,p){
  case "shipments":
   if(!p.code||!p.carrier)return blocked(formEl,"Enter a tracking code and carrier.");
   if(records.some((t,i)=>t[1]===p.carrier&&t[2]===p.code&&(!editing||i!==n)))return blocked(formEl,"This tracking code is already saved.");
-  r=[p.name,p.carrier,p.code,p.status,parseMoment(formEl,p.when),p.address||"Not set"];break;
+  r=[p.name,p.carrier,p.code,p.status,parseMoment(formEl,p.when),p.address||"Not set",p.order||"",old[7]||null];break;
  case "substances":
   if(!p.unit)return blocked(formEl,"Enter a unit.");
   if(old[5]?.length&&p.unit!==old[3])return blocked(formEl,"Changing units would change existing entries. Create a new item instead.");
-  r=[p.name,p.time,p.quantity,p.unit,p.stock,old[5]??[],!!old[6]&&!!p.time];break;
+  r=[p.name,p.time,p.quantity,p.unit,p.stock,old[5]??[],!!old[6]&&!!p.time,old[7]??null,old[8]??null,old[9]||[]];
+  if(editing&&number(p.stock)!==number(old[4]))r[9]=[[now(),old[4],p.stock,"Item editor"],...r[9]];break;
  case "notifications":
   if(!p.source||!p.body)return blocked(formEl,"Enter a source and message.");
   r=[p.name,p.source,p.body,parseMoment(formEl,p.when),!!old[4],false];break;
  case "wordpulse":r=[p.name,p.before,p.example,old[3]||"1"];break;
- case "sesso":r=journalEntry(p);if(!editing)data.draft=null;break;
+ case "sesso":r=journalEntry(p,formEl);if(!r)return;if(!editing)data.draft=null;break;
  }
  if(editing)records[n]=r;else records.unshift(r);
  changed((editing?"Updated ":"Added ")+app.singular);
@@ -1054,6 +1178,7 @@ function storeRecord(formEl,p){
 function submitForm(el){
  const kind=el.dataset.form,p=getForm(el);
  switch(kind){
+ case "extra":return saveExtra(el,p);
  case "record":return storeRecord(el,p);
  case "profile":{
   if(!p.name||data.profiles.some((n,i)=>!(i===chosen&&sub==="rename")&&n.toLowerCase()===p.name.toLowerCase()))return blocked(el,"Use a unique profile name.");
@@ -1098,15 +1223,16 @@ function submitForm(el){
  case "adjust":{
   const r=records[chosen], amt=number(p.quantity),before=r[4];
   r[4]=quantityText(p.mode==="Add"?number(before)+amt:p.mode==="Remove"?Math.max(0,number(before)-amt):amt);
-  changed("Stock adjusted"+(p.reason?" · "+p.reason:""));back();notify("Stock updated.",()=>{r[4]=before;changed("Stock adjustment undone.")});return;
+  (r[9]??=[]).unshift([now(),before,r[4],p.reason||p.mode]);
+  changed("Stock adjusted");back();notify("Stock updated.",()=>{r[4]=before;r[9].shift();changed("Stock adjustment undone.")});return;
  }
  case "recordNotes":data.notes=p.body;break;
  case "practice":{
   const task=data.prompt||data.sentence;
   if(!p.words)return blocked(el,"Type some text to check it.");
-  const match=Array.from(task).filter((c,i)=>p.words[i]===c).length;
+
   const count=p.words.split(/\s+/).length;
-  const score=Math.round(100*match/Math.max(task.length,p.words.length));
+  const score=practiceScore(task,p.words);
   data.session.unshift([now(),score,count,task,p.words]);
   data.stats[6]+=count;
   data.typed="";data.prompt=null;
@@ -1190,6 +1316,8 @@ function actionHandler(input){
  case "accept":{const command=queued?.accept;queued=null;back();command?.();return}
  case "settings":navigateTo("settings");return;
  case "tab":navigateTab(n);return;
+ case "extra":go("extra",0,arg);return;
+ case "more":runExtra(arg,input.split(":").slice(2).join(":"));return;
  case "item":
   if(id==="notifications"&&records[n][5]){records[n][5]=false;changed("Message read")}
   go("item",n);return;
@@ -1264,7 +1392,7 @@ function actionHandler(input){
  case "month":data.month=(data.month||0)+n;render();return;
  case "calendar":if(records.some(t=>t[0]===arg))go("dayDetail",0,arg);else go("new",0,arg);return;
  case "entryOnDate":go("new",0,sub);return;
- case "saveDraft":{const el=body.querySelector("form");if(!el.reportValidity())return;data.draft=journalEntry(getForm(el));changed("Draft saved");home();notify("Draft saved.");return}
+ case "saveDraft":{const el=body.querySelector("form");if(!el.reportValidity())return;const draft=journalEntry(getForm(el),el);if(!draft)return;data.draft=draft;changed("Draft saved");home();notify("Draft saved.");return}
  case "draft":go("new",0,"draft");return;
  default:changeSettings(act,n);
  }
@@ -1306,7 +1434,7 @@ root.addEventListener("input",event=>{
  const el=event.target;
  if(el.matches(".nv-feedback textarea")){feedback[id]=el.value;return}
  if(el.matches("[data-search]")){search(el.value);return}
- if(el.matches('textarea[name="words"]')){
+ if(view==="practice"&&el.matches('textarea[name="words"]')){
   data.typed=el.value;
   $(".nv-progress-text").innerHTML=progress(el.value.length*100/(data.prompt||data.sentence).length);
  }
@@ -1314,6 +1442,10 @@ root.addEventListener("input",event=>{
 root.addEventListener("change",event=>{
  const el=event.target;
  if(el.matches(".nv-small-picker"))choose(el.value);
+ if(el.matches(".private-question select")){
+  const detail=el.closest(".private-question").querySelector("input");
+  detail.disabled=detail.closest("label").hidden=el.value!=="Yes";
+ }
  if(el.matches(".nv-feedback textarea"))remember();
 });
 root.addEventListener("submit",event=>{event.preventDefault();if(event.target.matches(".editor"))submitForm(event.target)});
@@ -1323,6 +1455,422 @@ root.addEventListener("keydown",event=>{
  if(!$(".nv-message").hidden){hideMessage();return}
  if(view!=="home")back();
 });
+function showError(message){notify(message)}
+function itemsToggle(set,key){
+ const idx=set.indexOf(key);if(idx>=0)set.splice(idx,1);else set.push(key);
+ render(false);
+}
+function catalogList(groups,field){
+ return groups.length?groups.map(key=>line(key)+listRows(displayRow[id],r=>r[field]===key)).join(""):empty("Nothing to group yet.");
+}
+function uniqueNames(field){return Array.from(new Set(records.map(r=>r[field]).filter(Boolean))).sort()}
+function timeRange(label="Start",end="End",from=at(19,14),until=at(19,15)){
+ return stampInput("when",label,from)+stampInput("until",end,until);
+}
+function millis(el,p,name){
+ const old=Number(el.elements[name]?.dataset.epochMs);
+ return Number.isFinite(old)&&dateInput(old)===p[name]?old:Date.parse(p[name]+"Z");
+}
+function widgetPage(){
+ const isTimer=id==="timer";
+ const list=isTimer?data.quick:records;
+ return intro("Home screen preview","Try a button here. Pinning the widget is a separate Android action.")+
+  (list.length?panel('<div class="spread">'+mark(id)+'<strong class="grow">'+app.name+'</strong>'+pill(data.profiles[data.profile])+'</div><div class="tag-cloud">'+
+   list.slice(0,4).map((r,i)=>button(isTimer?"quick:"+i:"more:record:"+i,ico("plus",15)+safe(r[0]))).join("")+'</div>',"focus"):empty("Add an item first."))+
+  (isTimer?panel('<span class="eyebrow">Session</span><strong>'+safe(data.focus)+'</strong><div class="big">'+duration(elapsed())+'</div>'+action("tab:0","Open timer","timer","")):"")+
+  action("shortcuts","Home screen shortcuts","home","");
+}
+extras.timer=(key,v)=>{
+ switch(key){
+
+ case "random":{
+  const active=v.randomAtMs&&now()<v.randomAtMs;
+  return (active?panel('<h2>Interval running</h2>'+desc("The chosen duration stays hidden until the interval ends.")+action("more:reveal","Reveal and stop","stop",""),"focus"):v.randomMinutes?panel(titlePair("Last interval",v.randomMinutes+" min")):"")+
+   (active?"":sectionForm("New interval",amount("lo","Minimum minutes",5,"1","1")+amount("hi","Maximum minutes",15,"1","1")+desc("The timer runs while this preview is open."),"Start random timer"));
+ }
+ case "eventKit":
+  return line("Quick events")+group(data.quick.map((r,i)=>row("quickDetail:"+i,stamp("bolt"),r[0],r[1]+" today")).join(""))+
+   line("Record together")+(v.macros||[]).map(([name,ids],i)=>action("more:macro:"+i,name,"bolt","")).join("")+
+   sectionForm("New group",nameInput("Group name")+checkList(data.quick.map((r,i)=>[i,r[0]])),"Save group");
+
+ case "labels":return catalogList(uniqueNames(4),4)+action("new","Add tagged session","plus","");
+ case "widgets":return widgetPage();
+ }
+};
+saves.timer=(key,p,v,el)=>{
+ if(key==="random"){
+  if(number(p.hi)<number(p.lo))return blocked(el,"The maximum must be at least the minimum.");
+  v.randomMinutes=number(p.lo)+Math.floor(Math.random()*(number(p.hi)-number(p.lo)+1));
+  v.randomAtMs=now()+60000*v.randomMinutes;
+ }else if(key==="eventKit"){
+  const ids=data.quick.map((r,i)=>i).filter(i=>p["check"+i]);
+  if(!ids.length)return blocked(el,"Choose at least one event.");
+  (v.macros??=[]).push([p.name,ids]);
+ }
+};
+commands.timer=(key,arg,v)=>{
+ if(key==="reveal"){delete v.randomAtMs;render(false);return}
+
+ if(key==="macro"){
+  const [name,ids]=v.macros[Number(arg)],t=now();
+  ids.forEach(i=>{data.quick[i][1]++;data.traces.unshift([data.quick[i][0],t])});
+  changed("Event group added");render(false);notify(name+" recorded.",()=>{ids.forEach(i=>data.quick[i][1]--);data.traces.splice(0,ids.length);changed("Group undone")});
+ }
+};
+function selectRecord(label,field=0){return pick("owner",label,records.map((r,i)=>(i+1)+" · "+r[field]))}
+function matchingRecords(query){
+ const term=query.toLowerCase();
+ return records.map((r,i)=>[r,i]).filter(([r])=>r.filter(t=>typeof t==="string").join(" ").toLowerCase().includes(term));
+}
+extras.people=(k,v)=>{
+ if(k==="savedQuery"){
+  const list=v.queries??(data.emptyAccount?[]:["Studio","Friends"]);
+  return line("Saved searches")+(list.length?group(list.map((q,i)=>row("more:query:"+i,stamp("search"),q,matchingRecords(q).length+" results")).join("")):empty("Save your first search."))+
+   (v.query?line(v.query)+group(matchingRecords(v.query).map(([r,i])=>personRow(r,i)).join("")||empty("No contacts matched.")):"")+
+   sectionForm("Save a search",nameInput("Name, phone, email or group"),"Save search");
+ }
+ if(k==="plans")return line("Upcoming")+(v.plans?.length?group(v.plans.map(([title,name,when,done],i)=>row("more:plan:"+i,stamp(done?"checkring":"calendar"),title,name+" · "+day(when),pill(done?"Done":"Open"))).join("")):empty("No initiatives yet.","calendar"))+
+   (records.length?sectionForm("Plan a conversation",selectRecord("Contact")+nameInput("Subject")+whenInput("when","Date","2026-12-22")):action("new","New contact","plus"));
+ if(k==="fields")return intro("Extra contact details","Choose a contact to edit its local fields.")+listRows((r,i)=>row("item:"+i,avatar(r[0],i),r[0],r[6]?r[6]+" · "+(r[7]||"Empty"):"No custom field yet."));
+ if(k==="caller"){
+  const who=records[0];
+  return group(toggle("toggle:caller","Show caller details","Optional Android permission required.",!!data.settings.caller))+
+   (who&&data.settings.caller?line("Incoming call preview")+panel('<div class="spread">'+avatar(who[0],0)+'<div class="grow"><h2>'+safe(who[0])+'</h2><small>'+safe(who[1])+'</small></div></div>'+desc(who[3]||"No phone number"),"focus"):"")+desc("The preview does not read call history or handle phone calls.");
+ }
+};
+saves.people=(k,p,v,el)=>{
+ if(!p.name)return blocked(el,"Enter a value.");
+ if(k==="savedQuery"){
+  v.queries??=data.emptyAccount?[]:["Studio","Friends"];
+  if(!v.queries.includes(p.name))v.queries.unshift(p.name);v.query=p.name;
+ }else (v.plans??=[]).push([p.name,records[parseInt(p.owner,10)-1][0],p.when,false]);
+};
+commands.people=(key,arg,v)=>{
+ if(key==="query")v.query=(v.queries||["Studio","Friends"])[Number(arg)];
+ else{const r=v.plans[Number(arg)];r[3]=!r[3];changed("Conversation status changed")}
+ render(false);
+};
+extras.places=(key,v)=>{
+ if(!records.length)return empty("Add a place before exploring visits.")+action("new","Save a place","plus");
+ if(key==="explore"){
+  const ref=Math.min(v.ref||0,records.length-1);
+  const items=records.map((r,i)=>[r,i,Math.abs(i-ref)*340+24*i%47]).filter(([,i])=>i!==ref).sort((a,b)=>a[2]-b[2]);
+  return form("extra",pick("owner","Temporary reference",records.map((r,i)=>(i+1)+" · "+r[0]),(ref+1)+" · "+records[ref][0]),"Sort by distance")+
+    line("From "+records[ref][0])+group(items.map(([r,i,m])=>row("item:"+i,stamp("places"),r[0],r[1],pill(m+" m"))).join("")||empty("No other places yet."))+desc("Example distances only. This does not start a visit.");
+ }
+ if(key==="visitLog")return sectionForm("Past visit",selectRecord("Place")+timeRange("Arrived","Left"),"Save visit")+
+  line("Saved visits")+group((v.visits||[]).map(([name,start,end])=>titlePair(name,instantText(start)+" · "+Math.round((end-start)/60000)+" min")).join("")||empty("No manually added visits."));
+ if(key==="boundaries")return intro("Automatic visits","Review areas before turning on Android location access.")+
+  listRows((r,i)=>row("item:"+i,stamp("places"),r[0],r[4]+" m · "+(r[6]?"Requested":"Off")))+group(toggle("toggle:overlap","Ask if areas overlap","Choose a place before recording any ambiguous visit.",data.settings.overlap!==false))+
+  desc("Location access is never requested here. Manual check-ins remain available.");
+ if(key==="travel")return streetMap(Math.min(data.sel,records.length-1))+panel('<h2>'+safe(records[Math.min(data.sel,records.length-1)][0])+'</h2>'+desc(records[Math.min(data.sel,records.length-1)][1])+titlePair("Walking · Example","1.2 km · 16 min")+titlePair("Cycling · Example","1.5 km · 6 min"))+desc("Choose a numbered pin to change the destination. No location or route service is contacted.");
+ if(key==="placeTags")return catalogList(uniqueNames(2),2);
+};
+saves.places=(key,p,v,el)=>{
+ const i=parseInt(p.owner,10)-1;
+ if(key==="explore"){v.ref=i;return}
+ const a=millis(el,p,"when"),b=millis(el,p,"until");
+ if(b<a||b>now())return blocked(el,"Check the order of the times. The visit must be in the past.");
+ (v.visits??=[]).unshift([records[i][0],a,b]);
+ data.visited.unshift([records[i][0],a]);
+};
+function transactionReceipt(r){
+ const items=r[6]||[];
+ return (r[7]?group(titlePair("Tag",r[7])):"")+
+  (items.length?line("Purchased items")+group(items.map(([name,qty,price])=>titlePair(name,qty+" × "+cash(price))).join("")):"")+
+  (r[8]?panel(titlePair("Email receipt",r[8])):"")+
+  (number(r[2])<0||r[5]?group(row("more:attach:"+chosen,stamp("camera"),r[5]?"Receipt photo":"Attach receipt photo",r[5]?"View or remove the attached sample":"Optional · Keep this expense unchanged")):"");
+}
+function paperReceipt(r){
+ const total=Math.abs(number(r[2]));
+ return panel('<div class="paper">'+
+  '<b>'+safe(r[0])+'</b><small>'+instantText(r[4])+'</small>'+
+  (r[6]?.length?r[6].map(([name,n,p])=>titlePair(n+" × "+name,cash(n*p))).join(""):titlePair("Purchase",cash(total)))+
+  titlePair("Total",cash(total))+'<span class="code-bars"></span><small>Example receipt</small></div>',"focus");
+}
+function receiptView(v){
+ const payments=records.map((r,i)=>[r,i]).filter(([r])=>number(r[2])<0||r[5]);
+ const scan=sub==="scan";
+ if(scan){
+  const r=["Corner store","Groceries",-13.50,"Everyday",at(20,9),null,[["Sourdough",1,5.5],["Pears",2,4]]];
+  return paperReceipt(r)+line("Review sample scan")+form("extra",
+   nameInput("Shop",r[0])+amount("total","Amount charged in euros",13.50)+pick("account","Account",accounts)+stampInput("when","When",r[4])+
+   [1,2].map(n=>short("item"+n,"Item "+n,r[6][n-1][0])+amount("qty"+n,"Quantity",r[6][n-1][1])+amount("cost"+n,"Unit price",r[6][n-1][2])).join("")+
+   pick("photo","Keep sample image?",["Yes","No"])+desc("Only the confirmed total changes your balance. Items are details of this payment."),"Save one expense");
+ }
+ return intro("Attach to an expense","Choose an existing payment to keep a photo without entering its items.")+
+  (payments.length?group(payments.map(([r,i])=>row("more:attach:"+i,stamp(r[5]?"checkring":"camera"),r[0],dateLabel(r[4])+(r[5]?" · Photo attached":""),'<b>'+cash(-number(r[2]))+'</b>')).join("")):empty("No expenses yet."))+
+  line("New expense")+action("more:scan","Review a sample scan","file","")+desc("Sample images and text only. Your camera and photos stay private.");
+}
+function photoView(){
+ const r=records[chosen];
+ return (r[5]?paperReceipt(r):panel('<div class="spread">'+stamp("camera")+'<div class="grow"><h2>'+safe(r[0])+'</h2><small>'+instantText(r[4])+'</small></div></div>'+titlePair("Amount",cash(r[2])),"focus"))+
+  (r[5]?action("more:removePhoto","Remove photo","trash","bad"):action("more:takePhoto","Attach sample photo","camera"))+
+  desc("Attaching a photo does not create a transaction or extract items.")+action("back","Done","","quiet");
+}
+function spendingDays(){
+ const groups=[...new Set(records.map(r=>dateInput(r[4]).slice(0,10)))].sort().reverse();
+ const cents=a=>Math.round(number(a)*100);
+ return line("Closing balances")+(groups.length?groups.map(d=>{
+  const match=r=>dateInput(r[4]).slice(0,10)===d;
+  const balance=records.filter(r=>dateInput(r[4]).slice(0,10)<=d).reduce((sum,r)=>sum+cents(r[2]),data.emptyAccount?0:213025);
+  return line(day(d),'<b>'+cash(balance/100)+'</b>')+listRows(moneyRow,match);
+ }).join(""):empty("No payments to show."))+action("tab:2","Scheduled payments","repeat","");
+}
+extras.soldi=(key,v)=>{
+ switch(key){
+ case "receipt":case "scan":return receiptView(v);
+ case "photo":return photoView();
+ case "assets":{
+  const lines=records.flatMap((r,i)=>(r[6]||[]).map(([name,qty,price])=>row("item:"+i,stamp("shop"),name,r[0]+" · "+dateLabel(r[4]),'<b>'+safe(qty)+' × '+cash(price)+'</b>')));
+  return (lines.length?group(lines.join("")):empty("Review a sample receipt to save the items you bought.","shop"))+action("extra:receipt","Receipt photos","camera","");
+ }
+ case "ledgerCalendar":return spendingDays();
+ case "cards":{
+  const cards=v.cards??(data.emptyAccount?[]:[["Everyday debit","Everyday","4210","Active"]]);
+  return (cards.length?group(cards.map(([name,owner,end,state],i)=>row("more:card:"+i,stamp("card"),name,owner+" · •• "+end,pill(state))).join("")):empty("No cards."))+
+   desc("Tap a card to pause it in this list. Bank settings are unaffected.")+
+   sectionForm("Add a sample card",nameInput("Card label")+pick("account","Account",accounts)+field("digits","Last four digits only","0000","text",'pattern="[0-9]{4}" maxlength="4" inputmode="numeric" required')+desc("Use sample digits only."),"Save card");
+ }
+ case "fx":return (v.quote?panel(titlePair("You pay",cash(v.quote.sent))+titlePair("Fee",cash(v.quote.fee))+titlePair("You receive",bankMoney(v.quote.net,v.quote.currency)),"focus"):"")+
+  sectionForm("Exchange calculator",amount("amount","Amount in euros",v.quote?.sent||100)+pick("currency","Receive",["USD","GBP","DKK"],v.quote?.currency)+amount("rate","One euro buys",v.quote?.rate||1.07,0.000001,0.000001)+amount("fee","Fee in euros",v.quote?.fee??1,0)+desc("Enter an example rate. This estimate never moves money."),"Calculate");
+ case "costLabels":return line("Categories")+catalogList(uniqueNames(1),1)+line("Tags")+(uniqueNames(7).length?catalogList(uniqueNames(7),7):empty("Edit a transaction to add a tag."));
+ case "subscriptions":return line("Payments to review")+group(data.recurring.map(([name,detail,on],i)=>toggle("recurring:"+i,name,detail,on)).join("")||empty("No recurring payments."))+action("newRepeat","Add subscription","plus","");
+ case "mailReview":{
+  const j=records.findIndex(r=>r[8]==="Train ticket");
+  const matches=records.map((r,i)=>[r,i]).filter(([r])=>number(r[2])===-12&&!r[8]);
+  return intro("Email receipt","Sample message. No mailbox access is requested.")+panel(titlePair("Train ticket","€12.00")+titlePair("Date","20 Dec 2026"),"focus")+
+   (j>=0?group(row("item:"+j,stamp("checkring"),records[j][0],"Linked to this receipt"))+action("more:unmatch:"+j,"Unlink receipt","minus",""):line("Same amount")+group(matches.map(([r,i])=>row("more:match:"+i,stamp("mail"),r[0],r[3]+" · "+instantText(r[4]),pill("Link"))).join("")||empty("No match in this profile.")))+
+   desc("Linking adds a reference to one payment. Your balance stays the same.");
+ }
+ case "moneyAlerts":return (v.alerts?.length?group(v.alerts.map(([name,t,rate],i)=>row("more:stopAlert:"+i,stamp("notifications"),name,instantText(t)+" · "+rate,pill("Remove"))).join("")):empty("No payment reminders."))+
+  sectionForm("New reminder",nameInput("Payment")+stampInput("when","Notify at",at(23,9))+pick("repeat","Repeat",["Once","Weekly","Monthly","Yearly"])+desc("Reminders are simulated. No payment is scheduled."),"Save reminder");
+ }
+};
+saves.soldi=(key,p,v,el)=>{
+ if(key==="scan"){
+  if(!p.name||!p.item1||!p.item2)return blocked(el,"Enter the shop and each item name.");
+  const items=[1,2].map(n=>[p["item"+n],number(p["qty"+n]),number(p["cost"+n])]);
+  const reading=millis(el,p,"when");
+  if(records.some(r=>r[0]===p.name&&r[4]===reading&&number(r[2])===-number(p.total)&&r[3]===p.account))return blocked(el,"This payment has already been saved.");
+  records.unshift([p.name,"Groceries",(-number(p.total)).toFixed(2),p.account,reading,p.photo==="Yes"?now():null,items]);
+  home();return;
+ }
+ if(key==="cards"){
+  if(!p.name)return blocked(el,"Enter a card label.");
+  v.cards??=data.emptyAccount?[]:[["Everyday debit","Everyday","4210","Active"]];
+  v.cards.push([p.name,p.account,p.digits,"Active"]);return;
+ }
+ if(key==="fx"){
+  const sent=number(p.amount),fee=number(p.fee),rate=number(p.rate);
+  if(fee>=sent)return blocked(el,"The fee must be below the amount.");
+  v.quote={sent,fee,rate,currency:p.currency,net:(sent-fee)*rate};body.scrollTop=0;return;
+ }
+ if(key==="moneyAlerts"){
+  const t=millis(el,p,"when");
+  if(!p.name||t<=now())return blocked(el,"Enter a payment and a future time.");
+  (v.alerts??=[]).push([p.name,t,p.repeat]);
+ }
+};
+commands.soldi=(key,arg,v)=>{
+ const i=Number(arg);
+ switch(key){
+ case "attach":go("extra",i,"photo");return;
+ case "takePhoto":records[chosen][5]=now();changed("Photo attached");render();notify("Sample photo attached.");return;
+ case "removePhoto":question("Remove photo?","The payment and its items will stay in this profile.","Remove",()=>{records[chosen][5]=null;changed("Photo removed");render()},true);return;
+ case "scan":go("extra",0,"scan");return;
+ case "card":{
+  v.cards??=[["Everyday debit","Everyday","4210","Active"]];
+  const r=v.cards[i];r[3]=r[3]==="Active"?"Paused":"Active";changed("Local card status updated");break;
+ }
+ case "stopAlert":v.alerts.splice(i,1);changed("Reminder removed");break;
+ case "match":case "unmatch":records[i][8]=key==="match"?"Train ticket":null;changed("Receipt link updated");break;
+ }
+ render(false);
+};
+extras.shipments=(key,v)=>{
+ if(key==="orders")return (uniqueNames(6).length?catalogList(uniqueNames(6),6):"")+
+  (records.some(r=>!r[6])?line("Unassigned")+listRows(parcelRow,r=>!r[6]):"")+
+  (records.length?sectionForm("Group a package",selectRecord("Package")+nameInput("Order name"),"Assign order"):action("new","Add a package","plus"));
+ if(key==="pickup"){
+  const waiting=records.map((r,i)=>[r,i]).filter(([r])=>r[3]==="Ready for pickup");
+  if(!waiting.length)return empty("No packages are ready for collection.")+action("tab:0","Open packages","shipments","");
+  return line("Ready for pickup")+group(waiting.map(([r,i])=>row("item:"+i,stamp("shipments"),r[0],r[7]?"Reminder · "+instantText(r[7]):"Collect by "+instantText(r[4]))).join(""))+
+   sectionForm("Pickup reminder",pick("owner","Package",waiting.map(([r,i])=>(i+1)+" · "+r[0]))+
+    pick("mode","Reminder",["On","Off"],waiting[0][0][7]?"On":"Off")+stampInput("when","Remind at",waiting[0][0][7]||at(22,9))+
+    desc("Choose a time before the pickup deadline. Alerts are simulated."),"Save reminder");
+ }
+ if(key==="parcelImport"){
+  const exists=records.findIndex(r=>r[1]==="Fastline"&&r[2]==="FL 123 000 00");
+  return intro("From a message","Use this sample notification. No mailbox or message access is needed.")+
+   panel('<div class="spread">'+stamp("mail")+'<b>Fastline</b></div>'+desc("Your reading light has shipped. Track FL 123 000 00 for delivery on 22 Dec."),"focus")+
+   (exists>=0?group(row("item:"+exists,stamp("checkring"),records[exists][0],"Already imported")):
+   sectionForm("Review details",nameInput("Package name","Reading light")+short("order","Order")+short("carrier","Carrier","Fastline")+short("code","Tracking code","FL 123 000 00")+stampInput("when","Expected",at(22,15)),"Save package"));
+ }
+};
+saves.shipments=(key,p,v,el)=>{
+ const i=parseInt(p.owner,10)-1;
+ if(key==="pickup"){
+  const t=millis(el,p,"when");
+  if(p.mode==="On"&&(t<=now()||t>=records[i][4]))return blocked(el,"Choose a future time before the deadline.");
+  records[i][7]=p.mode==="On"?t:null;return;
+ }
+ if(!p.name)return blocked(el,"Enter a name.");
+ if(key==="orders"){records[i][6]=p.name;return}
+ if(!p.carrier||!p.code)return blocked(el,"Enter a carrier and tracking code.");
+ if(records.some(r=>r[1]===p.carrier&&r[2]===p.code))return blocked(el,"This package is already saved.");
+ records.unshift([p.name,p.carrier,p.code,"In transit",millis(el,p,"when"),"Front door",p.order]);
+ home();
+};
+function bundleKey(r){
+ if(!r[7])r[7]=Math.max(0,...records.map(t=>t[7]||0),...(data.extra?.bundles||[]).flatMap(t=>t[1]))+1;
+ return r[7];
+}
+extras.substances=(key,v)=>{
+ if(key==="widgets")return widgetPage();
+ if(!records.length)return empty("Add an item first.")+action("new","New item","plus");
+ if(key==="prescription")return line("Prescriptions")+
+  listRows((r,i)=>row("item:"+i,stamp("file"),r[0],r[1]||"No daily schedule",pill(r[8].count+" remaining")),r=>!!r[8],"No prescription counts.")+
+  sectionForm("Update a count",selectRecord("Item")+amount("count","Prescribed quantity remaining",1,0,1)+short("info","Reference, if needed")+desc("This count is separate from your stock and daily schedule."),"Save count");
+ if(key==="bundles"){
+  const bundles=v.bundles||[];
+  return (bundles.length?group(bundles.map(([name,ids],i)=>row("more:bundle:"+i,stamp("grid"),name,ids.map(n=>records.find(r=>r[7]===n)?.[0]||"Missing item").join(" · "),pill("Review"))).join("")):empty("Record several items together.","grid"))+
+   sectionForm("New group",nameInput("Group name")+checkList(records.map((r,i)=>[i,r[0]+" · "+measure(r[2],r[3])])),"Save group");
+ }
+ if(key==="rules")return intro("Personal notes","These are your own reminders. No recommendation is generated.")+
+  ((v.rules||[]).length?group(v.rules.map(([name,text,on],i)=>toggle("more:rule:"+i,name,text,on)).join("")):"")+
+  sectionForm("New reminder",selectRecord("Item")+area("text","Reminder text"),"Save reminder");
+ if(key==="adjustments"){
+  const entries=records.flatMap((r,i)=>(r[9]||[]).map(([time,before,after,reason])=>[time,r,i,before,after,reason])).sort((a,b)=>b[0]-a[0]);
+  return (entries.length?group(entries.map(([time,r,i,before,after,why])=>row("item:"+i,stamp("archive"),r[0],instantText(time)+" · "+why,pill(before+" → "+after))).join("")):empty("No manual stock changes."))+
+   line("Choose an item")+listRows((r,i)=>row("more:stock:"+i,stamp("substances"),r[0],measure(r[4],r[3])));
+ }
+};
+saves.substances=(key,p,v,el)=>{
+ const owner=records[parseInt(p.owner,10)-1];
+ if(key==="prescription"){owner[8]={count:p.count,reference:p.info};return}
+ if(key==="rules"){
+  if(!p.text)return blocked(el,"Enter a reminder.");
+  (v.rules??=[]).push([owner[0],p.text,true]);return;
+ }
+ if(key==="bundles"){
+  const items=records.filter((r,i)=>p["check"+i]);
+  if(!items.length||!p.name)return blocked(el,"Name the group and select its items.");
+  (v.bundles??=[]).push([p.name,items.map(bundleKey)]);
+ }
+};
+commands.substances=(key,arg,v)=>{
+ const i=Number(arg);
+ if(key==="stock"){go("adjust",i);return}
+ if(key==="rule"){v.rules[i][2]=!v.rules[i][2];changed("Reminder updated");render(false);return}
+ if(key==="record"){intake(i,number(records[i][2]));return}
+ const [name,ids]=v.bundles[i],items=ids.map(n=>records.find(r=>r[7]===n));
+ if(items.some(r=>!r)){
+  question("Missing item","At least one item from this group was deleted. No entries will be recorded.","Remove group",()=>{v.bundles.splice(i,1);changed("Group removed");render(false)},true);return;
+ }
+ question("Record "+name+"?",items.map(r=>r[0]+" · "+measure(r[2],r[3])).join(" / "),"Record group",()=>{
+  const t=now(),before=copy(records);
+  for(const r of items){
+   const dose=number(r[2]),stock=number(r[4]),delta=-Math.min(stock,dose);
+   r[4]=quantityText(stock+delta);r[5].unshift({dose,atMs:t,unit:r[3],delta});
+  }
+  changed("Group recorded");render(false);
+  notify("Group recorded.",()=>{data.items=records=before;changed("Group undone")});
+ });
+};
+extras.notifications=(key,v)=>{
+ const show=data.settings.previews?hiddenNote:noteRow;
+ const sources=srcNames();
+ if(!sources.length)return empty("No local messages yet.")+action("new","Add a local note","plus");
+ if(key==="threads")return sources.map(s=>line(s)+listRows(show,r=>r[1]===s)).join("");
+ if(key==="sourceLog"){
+  const days=[...new Set(records.map(r=>dateInput(r[3]).slice(0,10)))].sort().reverse();
+  return days.map(d=>line(day(d))+listRows(show,r=>dateInput(r[3]).startsWith(d))).join("");
+ }
+ if(key==="visuals")return intro("Local icons","Open a source to inspect its archived messages.")+
+  group(sources.map((name,i)=>row("source:"+i,stamp(({"Chat":"chat","Mail":"mail","Weather":"sun","Notes":"file"})[name]||"notifications"),name,
+   records.filter(r=>r[1]===name).length+" archived · "+(data.checks["excluded:"+name]?"Excluded":"Included"))).join(""));
+};
+const practiceScore=(goal,words)=>{
+ const reference=Array.from(goal),input=Array.from(words);
+ return Math.round(100*reference.filter((c,i)=>input[i]===c).length/Math.max(1,reference.length,input.length));
+};
+extras.wordpulse=(key,v)=>{
+ if(key==="wordsBySession"){
+  const sessions=data.session;
+  if(!sessions.length)return empty("Complete an exercise to review its original text.","book")+action("practice","Practice now","play");
+  const i=Math.min(v.session||0,sessions.length-1),entry=sessions[i];
+  return group(sessions.map(([t,score,n],j)=>row("more:trial:"+j,stamp(i===j?"checkring":"book"),instantText(t),n+(n===1?" word":" words"),pill(score+"%"))).join(""))+
+   sectionForm("Edit this session",area("goal","Original text",entry[3])+area("words","Typed text",entry[4])+desc("Only this session will be rescored. The original start time is kept."),"Update session")+
+   action("practiceLog:"+i,"View results","stats","");
+ }
+ if(key==="alertness"){
+  const trials=data.attempts;
+  const sessions=data.session;
+  const avg=arr=>arr.length?Math.round(arr.reduce((a,b)=>a+b,0)/arr.length):null;
+  return line("This profile")+panel(titlePair("Average response",trials.length?avg(trials)+" ms":"No trials")+titlePair("Average accuracy",sessions.length?avg(sessions.map(r=>r[1]))+"%":"No practice")+titlePair("Samples",trials.length+" trials · "+sessions.length+" exercises"),"focus")+
+   options(action("tab:2","Reaction","pulse",""),action("tab:3","Practice log","book",""))+desc("Response time and typing accuracy are independent measures.");
+ }
+ if(key==="sleep")return group(toggle("more:sleep","Use sleep summary","Optional Android permission, off by default.",!!v.sleep))+
+  (v.sleep?panel(titlePair("Sample night","7 h 38 min")+titlePair("Woke up",instantText(at(20,7,10))),"focus"):"")+
+  desc("Example data only. The preview cannot read your health records.");
+ if(key==="practiceAlarm")return intro("Daily practice","Choose a local time for your practice reminder.")+timeSetup(v.clock,v.enabled,"No system alarm will be set by this preview.");
+};
+saves.wordpulse=(key,p,v,el)=>{
+ if(key==="practiceAlarm"){v.enabled=p.mode==="On";v.clock=p.time;return}
+ if(!p.goal||!p.words)return blocked(el,"Enter both texts to compare them.");
+ const i=Math.min(v.session||0,data.session.length-1),r=data.session[i];
+ const n=p.words.split(/\s+/).length;
+ data.stats[6]+=n-r[2];data.session[i]=[r[0],practiceScore(p.goal,p.words),n,p.goal,p.words];
+};
+commands.wordpulse=(key,arg,v)=>{
+ if(key==="sleep"&&!v.sleep){
+  question("Show sample night?","Simulate permission to display the latest sleep duration.","Show sample",()=>{v.sleep=true;render()});return;
+ }
+ if(key==="sleep")v.sleep=false;
+ if(key==="trial")v.session=Number(arg);
+ render(false);
+};
+const privateFields=[["anal","Anal"],["oral","Oral"],["manual","Manual"],["group","Group"],["cruising","Cruising"],["substances","Substance use"],["partner","Partner ejaculation"]];
+function privateSummary(r){
+ const pairs=privateFields.filter(([name])=>r[8]?.[name]);
+ return pairs.map(([name,label])=>titlePair(label,r[8][name])).join("");
+}
+function journalFields(r,editing){
+ const calendarDate=/^\d{4}-\d\d-\d\d$/.test(sub)?sub:null;
+ const end=r[6]??(calendarDate?Date.parse(calendarDate+"T09:00:00Z"):now());
+ const start=r[5]??(end-1800000);
+ const extra=privateFields.map(([name,label])=>{
+  const answer=r[8]?.[name],yes=!!answer&&answer!=="No";
+  return '<div class="private-question">'+pick(name,label,["Unanswered","Yes","No"],yes?"Yes":answer==="No"?"No":"Unanswered")+
+   '<label class="field" '+(yes?"":"hidden")+'>Optional note<input maxlength="60" name="'+name+'Detail" value="'+safe(yes&&answer!=="Yes"?answer:"")+'" '+(yes?"":"disabled")+'></label></div>';
+ }).join("");
+ return timeRange("Start","End",start,end)+pick("mood","Feeling",moments,r[1]||"Unspecified")+
+  pick("setting","Setting",["Private","Other","Unspecified"],r[3]||"Unspecified")+
+  area("body","Notes",r[2])+short("details","Additional details",r[4])+
+  pick("rating","Rating, if desired",["Not set",...Array.from({length:10},(_,i)=>String(i+1))],String(r[7]||"Not set"))+
+  '<details class="nv-optional"><summary>Optional questions</summary>'+extra+'</details>'+
+  (editing?"":action("saveDraft","Save draft","file",""))+desc("Use example text only in this preview.");
+}
+extras.sesso=(key,v)=>{
+ if(key==="journalDraft")return data.draft?panel('<h2>Unfinished entry</h2>'+desc(day(data.draft[0]))+action("draft","Resume draft","edit")+action("more:discard","Discard draft","trash","bad")):empty("No unfinished entries.","file")+action("new","New entry","plus");
+ if(key==="intimacy"){
+  if(data.locked)return panel(desc("Optional answers are hidden in discreet mode.")+action("mask","Reveal summaries","eye",""));
+  const rated=records.filter(r=>Number.isInteger(r[7]));
+  const list=privateFields.map(([name,label])=>{
+   const answered=records.filter(r=>r[8]?.[name]!=null);
+   return answered.length?titlePair(label,answered.filter(r=>r[8][name]!=="No").length+" of "+answered.length):"";
+  }).join("");
+  return group(titlePair("Entries with a rating",rated.length)+(rated.length?titlePair("Average rating",(rated.reduce((s,r)=>s+r[7],0)/rated.length).toFixed(1)+" / 10"):""))+line("Answered yes")+
+   (list?group(list):empty("No optional answers yet."))+desc("Unanswered questions are excluded.")+action("mask","Hide summaries","hidden","");
+ }
+ if(key==="discretion")return group(toggle("mask","Discreet mode","Hide details in the list and summaries.",data.locked))+
+  desc("Hiding entries changes what is visible on screen. It does not lock or encrypt the database.")+
+  group(row("privacy",stamp("lock"),"Privacy","Storage on this device")+row("backup",stamp("folder"),"Database & backup","Review encryption before exporting."));
+};
+commands.sesso=(key,arg,v)=>{
+ if(key==="discard")question("Discard draft?","Saved entries will not be changed.","Discard",()=>{data.draft=null;changed("Draft removed");render()},true);
+};
 bind("timer");picker();render();
 resume(window.openai?.widgetState);
 window.addEventListener("openai:set_globals",e=>{if(e.detail?.globals?.widgetState)resume(e.detail.globals.widgetState)});
