@@ -153,6 +153,7 @@ acceptance:
 - Every tracked path must map to the Actions reader. New unmapped paths fail CI.
 - The independent settings job exports committed sources, verifies both distributions
   on a public hosted runner and uses only synthetic profiles on a disposable Android 15 emulator.
+  The optional Soldi bank reader uses fixtures only. No live banking host or credentials are provisioned.
 - Check packaged QA and preview sources against the same feature boundaries as main.
 - Verify Explorer on synthetic snapshots. A browser or live export requires separate evidence.
 - The full Android Gradle check, Room migration on a device and final APK installation
@@ -161,7 +162,7 @@ references:
   megavault: ~/MegaVault/megavault.sqlite
   c2: https://github.com/gernalix/codex-roadmap/blob/main/docs/project-capsule/README.md
 freshness:
-  reviewed_commit: 612ec15143b99c1c17f0ba65f3003795723b4aea
+  reviewed_commit: daa74069adc1df166135312b7ea070eac3012f2f
   watch_paths:
   - standalone
   - app
