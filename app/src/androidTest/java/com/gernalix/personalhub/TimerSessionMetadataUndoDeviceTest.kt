@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -89,10 +90,19 @@ class TimerSessionMetadataUndoDeviceTest {
                 compose.onNode(button(title)).performSemanticsAction(SemanticsActions.OnClick) { check(it()) }
                 compose.mainClock.autoAdvance = true
             }
-            // The feedback can render before Android publishes the alarm change.
-            fun awaitAlarm(deadline: Long?) {
-                compose.waitUntil(10_000) { alarm.nextAlarmClock?.triggerTime == deadline }
-                assertEquals(deadline, alarm.nextAlarmClock?.triggerTime)
+            // Both the edit and reconciliation can replace the same alarm. Require
+            // repeated matching Android observations, even with the Compose clock paused.
+            fun awaitAlarm(deadline: Long?, timeoutMs: Long = 10_000) {
+                var matchingSince: Long? = null
+                var observed: Long? = null
+                compose.waitUntil(timeoutMs) {
+                    observed = alarm.nextAlarmClock?.triggerTime
+                    val now = SystemClock.elapsedRealtime()
+                    if (observed != deadline) matchingSince = null
+                    else if (matchingSince == null) matchingSince = now
+                    matchingSince?.let { now - it >= 250L } == true
+                }
+                assertEquals(deadline, observed)
             }
             fun verifyUndo(expected: SessionUi) {
                 compose.waitUntil(30_000) { core.readSessionById(expected.id) == expected }
@@ -180,9 +190,7 @@ class TimerSessionMetadataUndoDeviceTest {
                 core.readSessionById(silentId.get()) == beforeSilent
             }
             assertFalse(TimerHistoryUndo.available(sql, silentTransaction))
-            compose.waitUntil(30_000) {
-                alarm.nextAlarmClock?.triggerTime == beforeSilent.expectedEndMs
-            }
+            awaitAlarm(beforeSilent.expectedEndMs, timeoutMs = 30_000)
             assertEquals(beforeSilent, core.readSessionById(silentId.get()))
             File(context.filesDir, "timer-session-metadata-proof.json").writeText(JSONObject().put("status", "PASS")
                 .put("foreground_metadata_undo_clicks", 3).put("first_naming_restored_blank_same_session", true)
