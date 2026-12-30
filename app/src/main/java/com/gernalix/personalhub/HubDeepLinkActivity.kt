@@ -84,11 +84,12 @@ class HubDeepLinkActivity : ComponentActivity() {
 
 @Composable
 private fun HubDeepLinkEntry(uri: Uri?, onBack: () -> Unit) {
+    val canonicalUri = remember(uri) { HubDeepLinkContract.canonicalUri(uri) }
     val parsed = remember(uri) { HubDeepLinkContract.parse(uri) }
     when (val target = parsed.target) {
         is HubDeepLinkContract.EntityTarget -> {
-            if (uri != null && uri.getQueryParameters("profile").isNotEmpty()) {
-                WorkflowyEntryRoute(uri, target, onBack)
+            if (canonicalUri != null && canonicalUri.getQueryParameters("profile").isNotEmpty()) {
+                WorkflowyEntryRoute(canonicalUri, target, onBack)
             } else EntityDeepLink(target, onBack)
         }
         is HubDeepLinkContract.SinceWhenCreateTarget -> SinceWhenCreateScreen(

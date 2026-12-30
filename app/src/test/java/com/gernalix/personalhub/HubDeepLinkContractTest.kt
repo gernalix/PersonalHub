@@ -127,6 +127,41 @@ class HubDeepLinkContractTest {
     }
 
     @Test
+    fun appLinksReuseExistingReadOnlyTargetsAndEncodedQueries() {
+        val links = listOf(
+            HubDeepLinkContract.entityUri(HubEntityRef("people", "person", "id/with spaces")),
+            HubDeepLinkContract.contextUri("ctx-1"),
+            HubDeepLinkContract.eventUri("evt-1"),
+            HubDeepLinkContract.searchUri(modules = listOf("people", "places"), query = "synthetic+value"),
+            Uri.parse("personalhub://entity/v1/people/person/48?profile=test-digest"),
+        )
+        for (link in links) {
+            val https = requireNotNull(HubDeepLinkContract.appLink(link))
+            assertEquals("https", https.scheme)
+            assertEquals(HubDeepLinkContract.APP_LINK_HOST, https.host)
+            assertEquals(link, HubDeepLinkContract.canonicalUri(https))
+            assertEquals(HubDeepLinkContract.parse(link), HubDeepLinkContract.parse(https))
+        }
+    }
+
+    @Test
+    fun appLinksRejectOtherHostsAuthoritiesAndNonReadOnlyRoutes() {
+        val bad = listOf(
+            "https://ph.danielegalati.com.evil.example/entity/v1/people/person/48",
+            "https://ph.danielegalati.com@evil.example/entity/v1/people/person/48",
+            "https://user@ph.danielegalati.com/entity/v1/people/person/48",
+            "https://ph.danielegalati.com:443/entity/v1/people/person/48",
+            "https://ph.danielegalati.com/entity/v1/people/person/48#fragment",
+            "https://ph.danielegalati.com/since_when/v1/create?source=%7B%7D",
+            "https://ph.danielegalati.com/entity/v1/people/person/48?action=delete",
+            "https://ph.danielegalati.com/entity/v1/people/person/48?action=edit&action=view",
+            "https://ph.danielegalati.com/entity/v2/people/person/48",
+        )
+        for (link in bad) assertFalse(link, HubDeepLinkContract.parse(Uri.parse(link)).isSuccess)
+        assertNull(HubDeepLinkContract.appLink(Uri.parse("personalhub://since_when/v1/create?source=%7B%7D")))
+    }
+
+    @Test
     fun parserRejectsUnknownVersionAndDestructiveAction() {
         val old = HubDeepLinkContract.parse(Uri.parse("personalhub://entity/v2/people/person/48"))
         assertNull(old.target)

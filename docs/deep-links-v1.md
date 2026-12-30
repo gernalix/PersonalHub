@@ -34,6 +34,10 @@ Entity links accept one optional navigation hint:
 
 Search timestamps are ISO-8601 offset date-times, for example `2026-09-11T11:15:00+02:00`. `module` may be repeated. Missing `from` or `to` uses the Search screen default for that bound.
 
+## Verified Android App Links
+
+The same read-only entity, context, event, and search routes accept `https://ph.danielegalati.com/{endpoint}/v1/...`. The Android App Links filter verifies that exact host with Digital Asset Links at `https://ph.danielegalati.com/.well-known/assetlinks.json`. The public file contains only the package name and public signing-certificate fingerprint; it serves no PersonalHub data. Keep the existing `personalhub://` permalinks unchanged. The shared `appLink(uri)` helper converts existing read-only routes but is not a default external export: never copy sensitive query values into publicly shared or previewed web links. Since When proposals are excluded from the HTTPS transport.
+
 ## Stability rules
 
 - A canonical ID is the persistent record identity. Renaming an entity must not change its URI.

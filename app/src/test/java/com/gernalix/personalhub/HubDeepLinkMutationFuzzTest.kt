@@ -22,7 +22,9 @@ class HubDeepLinkMutationFuzzTest {
             "personalhub://event/v1/hello",
             "personalhub://entity/v1/a/b/c?action=delete",
             "personalhub://search/v1?from=invalid&to=invalid",
-            "personalhub://entity/v1/a/b/c?action=view&action=edit")
+            "personalhub://entity/v1/a/b/c?action=view&action=edit",
+            "https://ph.danielegalati.com/entity/v1/people/person/42",
+            "https://ph.danielegalati.com/search/v1?module=places")
         val r=Random(20261027)
         val alphabet="ab12ef%?&=/# +!$()[]{}:;_-"
         repeat(4_000) { i ->

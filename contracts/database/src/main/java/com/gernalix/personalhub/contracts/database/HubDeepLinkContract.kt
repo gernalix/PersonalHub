@@ -8,6 +8,7 @@ object HubDeepLinkContract {
     const val ACTION_CREATE_SINCE_WHEN_INTERNAL = "com.gernalix.personalhub.action.CREATE_SINCE_WHEN_INTERNAL"
     const val SCHEME = "personalhub"
     const val VERSION = "v1"
+    const val APP_LINK_HOST = "ph.danielegalati.com"
 
     const val ACTION_VIEW = "view"
     const val ACTION_EDIT = "edit"
@@ -190,9 +191,40 @@ object HubDeepLinkContract {
         return searchUri(modules = listOf(normalized), scopeModuleId = normalized)
     }
 
-    fun parse(uri: Uri?): ParseResult {
-        if (uri == null) return ParseResult(error = ParseError.MISSING_URI)
-        if (!uri.scheme.equals(SCHEME, ignoreCase = true)) return ParseResult(error = ParseError.INVALID_SCHEME)
+    /** Normalize only the verified public host into the existing permalink contract.
+     * Preserve encoded path/query and reject alternate origins, fragments and proposal routes.
+     * HTTPS is the only advertised transport; HTTP aliases remain read-only local navigation.
+     */
+    fun canonicalUri(uri: Uri?): Uri? {
+        if (uri == null) return null
+        if (uri.scheme.equals(SCHEME, ignoreCase = true)) return uri
+        if ((!uri.scheme.equals("https", ignoreCase = true) && !uri.scheme.equals("http", ignoreCase = true)) ||
+            !uri.encodedAuthority.equals(APP_LINK_HOST, ignoreCase = true) || uri.encodedFragment != null
+        ) return null
+        val path = uri.encodedPath ?: return null
+        val relative = path.removePrefix("/")
+        val endpoint = relative.substringBefore('/')
+        if (endpoint !in setOf(ENTITY, CONTEXT, EVENT, SEARCH) || '/' !in relative) return null
+        return Uri.Builder().scheme(SCHEME).authority(endpoint)
+            .encodedPath("/" + relative.substringAfter('/'))
+            .encodedQuery(uri.encodedQuery)
+            .build()
+    }
+
+    /** Ordinary HTTPS link for an existing read-only public permalink; never converts a creation proposal. */
+    fun appLink(uri: Uri): Uri? {
+        if (!uri.scheme.equals(SCHEME, ignoreCase = true) || uri.host !in setOf(ENTITY, CONTEXT, EVENT, SEARCH) ||
+            uri.encodedAuthority != uri.host || uri.encodedFragment != null || !parse(uri).isSuccess
+        ) return null
+        return Uri.Builder().scheme("https").authority(APP_LINK_HOST)
+            .encodedPath("/" + uri.host + uri.encodedPath.orEmpty())
+            .encodedQuery(uri.encodedQuery)
+            .build()
+    }
+
+    fun parse(input: Uri?): ParseResult {
+        if (input == null) return ParseResult(error = ParseError.MISSING_URI)
+        val uri = canonicalUri(input) ?: return ParseResult(error = ParseError.INVALID_SCHEME)
         val endpoint = uri.host?.lowercase() ?: return ParseResult(error = ParseError.UNKNOWN_ENDPOINT)
         val segments = uri.pathSegments
         if (segments.firstOrNull() != VERSION) return ParseResult(error = ParseError.UNSUPPORTED_VERSION)

@@ -89,6 +89,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="personalhub" android:host="since_when" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="ph.danielegalati.com" />
+                <data android:pathPrefix="/entity/v1/" />
+                <data android:pathPrefix="/context/v1/" />
+                <data android:pathPrefix="/event/v1/" />
+                <data android:path="/search/v1" />
+            </intent-filter>
         </activity>
 
 
