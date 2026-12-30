@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.gernalix.personalhub",
+      "sha256_cert_fingerprints": [
+        "C8:FF:58:D7:CD:66:BA:BB:7D:3A:D4:F4:B9:5E:6E:55:8E:B2:22:9A:09:53:DF:07:3D:26:37:95:D3:E3:5E:73"
+      ]
+    }
+  }
+]
